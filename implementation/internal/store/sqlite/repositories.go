@@ -1,0 +1,1013 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"h2mp.local/h2mp/internal/domain"
+	"h2mp.local/h2mp/internal/store"
+)
+
+// --- helpers ---
+
+func nullStringPtr(ns sql.NullString) *string {
+	if !ns.Valid {
+		return nil
+	}
+	v := ns.String
+	return &v
+}
+
+func nullTimePtr(ns sql.NullString) (*time.Time, error) {
+	if !ns.Valid || ns.String == "" {
+		return nil, nil
+	}
+	t, err := parseTS(ns.String)
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+func nullIDPtr(ns sql.NullString) *domain.ID {
+	if !ns.Valid || ns.String == "" {
+		return nil
+	}
+	v := domain.ID(ns.String)
+	return &v
+}
+
+func nullableString(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func nullableID(id domain.ID) any {
+	if id == "" {
+		return nil
+	}
+	return string(id)
+}
+
+// --- installation ---
+
+type installationRepo struct{ s *Store }
+
+func (s *Store) Installation() store.InstallationRepository { return installationRepo{s: s} }
+
+func (r installationRepo) Create(ctx context.Context, installation domain.Installation) error {
+	if err := installation.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO installation
+		(id, singleton_key, profile, instance_name, product_version, schema_version, timezone, settings, bootstrap_completed_at, created_at, updated_at)
+		VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(installation.ID), string(installation.Profile), installation.InstanceName, installation.ProductVersion,
+		installation.SchemaVersion, installation.Timezone, installation.Settings, formatNullableTS(installation.BootstrapCompletedAt),
+		formatTS(installation.CreatedAt), formatTS(installation.UpdatedAt))
+	return store.MapError(err)
+}
+
+func (r installationRepo) Get(ctx context.Context) (domain.Installation, error) {
+	var out domain.Installation
+	var profile, created, updated string
+	var bootstrap sql.NullString
+	err := r.s.q().QueryRowContext(ctx, `SELECT id, profile, instance_name, product_version, schema_version, timezone, settings,
+		bootstrap_completed_at, created_at, updated_at FROM installation WHERE singleton_key = 1`).Scan(
+		&out.ID, &profile, &out.InstanceName, &out.ProductVersion, &out.SchemaVersion, &out.Timezone, &out.Settings,
+		&bootstrap, &created, &updated)
+	if err != nil {
+		return out, store.MapError(err)
+	}
+	out.SingletonKey = 1
+	out.Profile = domain.InstallationProfile(profile)
+	out.BootstrapCompletedAt, err = nullTimePtr(bootstrap)
+	if err != nil {
+		return out, err
+	}
+	if out.CreatedAt, err = parseTS(created); err != nil {
+		return out, err
+	}
+	if out.UpdatedAt, err = parseTS(updated); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+func (r installationRepo) Update(ctx context.Context, installation domain.Installation) error {
+	if err := installation.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE installation SET profile=?, instance_name=?, product_version=?, schema_version=?,
+		timezone=?, settings=?, bootstrap_completed_at=?, updated_at=? WHERE id=?`,
+		string(installation.Profile), installation.InstanceName, installation.ProductVersion, installation.SchemaVersion,
+		installation.Timezone, installation.Settings, formatNullableTS(installation.BootstrapCompletedAt),
+		formatTS(installation.UpdatedAt), string(installation.ID))
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
+func requireAffected(res sql.Result) error {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return domain.NotFoundError("resource not found")
+	}
+	return nil
+}
+
+// --- tenants ---
+
+type tenantRepo struct{ s *Store }
+
+func (s *Store) Tenants() store.TenantRepository { return tenantRepo{s: s} }
+
+func (r tenantRepo) Create(ctx context.Context, tenant domain.Tenant) error {
+	if err := tenant.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO tenants (id, slug, name, status, settings, created_at, updated_at, deleted_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(tenant.ID), tenant.Slug, tenant.Name, string(tenant.Status), tenant.Settings,
+		formatTS(tenant.CreatedAt), formatTS(tenant.UpdatedAt), formatNullableTS(tenant.DeletedAt))
+	return store.MapError(err)
+}
+
+func (r tenantRepo) scan(row interface{ Scan(...any) error }) (domain.Tenant, error) {
+	var out domain.Tenant
+	var status, created, updated string
+	var deleted sql.NullString
+	if err := row.Scan(&out.ID, &out.Slug, &out.Name, &status, &out.Settings, &created, &updated, &deleted); err != nil {
+		return out, store.MapError(err)
+	}
+	out.Status = domain.TenantStatus(status)
+	var err error
+	if out.CreatedAt, err = parseTS(created); err != nil {
+		return out, err
+	}
+	if out.UpdatedAt, err = parseTS(updated); err != nil {
+		return out, err
+	}
+	if out.DeletedAt, err = nullTimePtr(deleted); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+func (r tenantRepo) Get(ctx context.Context, id domain.ID) (domain.Tenant, error) {
+	row := r.s.q().QueryRowContext(ctx, `SELECT id, slug, name, status, settings, created_at, updated_at, deleted_at FROM tenants WHERE id = ?`, string(id))
+	return r.scan(row)
+}
+
+func (r tenantRepo) GetBySlug(ctx context.Context, slug string) (domain.Tenant, error) {
+	row := r.s.q().QueryRowContext(ctx, `SELECT id, slug, name, status, settings, created_at, updated_at, deleted_at FROM tenants WHERE slug = ?`, slug)
+	return r.scan(row)
+}
+
+func (r tenantRepo) Update(ctx context.Context, tenant domain.Tenant) error {
+	if err := tenant.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE tenants SET slug=?, name=?, status=?, settings=?, updated_at=?, deleted_at=? WHERE id=?`,
+		tenant.Slug, tenant.Name, string(tenant.Status), tenant.Settings, formatTS(tenant.UpdatedAt), formatNullableTS(tenant.DeletedAt), string(tenant.ID))
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
+// --- administrators ---
+
+type administratorRepo struct{ s *Store }
+
+func (s *Store) Administrators() store.AdministratorRepository { return administratorRepo{s: s} }
+
+func (r administratorRepo) Create(ctx context.Context, scope domain.TenantScope, admin domain.Administrator) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if admin.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "administrator tenant does not match scope")
+	}
+	if err := admin.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO administrators
+		(id, tenant_id, username, email, display_name, password_hash, password_changed_at, status, totp_enabled,
+		 totp_secret_ciphertext, totp_last_counter, failed_login_count, locked_until, last_login_at, locale,
+		 created_at, updated_at, deleted_at, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(admin.ID), string(admin.TenantID), admin.Username, nullableStringPtr(admin.Email), admin.DisplayName,
+		admin.PasswordHash, formatNullableTS(admin.PasswordChangedAt), string(admin.Status), boolToInt(admin.TOTPEnabled),
+		nullableBytes(admin.TOTPSecretCiphertext), nullableInt64Ptr(admin.TOTPLastCounter), admin.FailedLoginCount,
+		formatNullableTS(admin.LockedUntil), formatNullableTS(admin.LastLoginAt), admin.Locale,
+		formatTS(admin.CreatedAt), formatTS(admin.UpdatedAt), formatNullableTS(admin.DeletedAt), int64(admin.Version))
+	return store.MapError(err)
+}
+
+func nullableStringPtr(value *string) any {
+	if value == nil {
+		return nil
+	}
+	return *value
+}
+
+func nullableInt64Ptr(value *int64) any {
+	if value == nil {
+		return nil
+	}
+	return *value
+}
+
+func nullableBytes(value []byte) any {
+	if value == nil {
+		return nil
+	}
+	return value
+}
+
+func scanAdministrator(row interface{ Scan(...any) error }) (domain.Administrator, error) {
+	var out domain.Administrator
+	var email, passwordChanged, lockedUntil, lastLogin, deleted sql.NullString
+	var status, locale, created, updated string
+	var totpEnabled int
+	var totpCounter sql.NullInt64
+	var version int64
+	if err := row.Scan(&out.ID, &out.TenantID, &out.Username, &email, &out.DisplayName, &out.PasswordHash,
+		&passwordChanged, &status, &totpEnabled, &out.TOTPSecretCiphertext, &totpCounter,
+		&out.FailedLoginCount, &lockedUntil, &lastLogin, &locale, &created, &updated, &deleted, &version); err != nil {
+		return out, store.MapError(err)
+	}
+	out.Email = nullStringPtr(email)
+	out.Status = domain.AdministratorStatus(status)
+	out.TOTPEnabled = totpEnabled != 0
+	if totpCounter.Valid {
+		v := totpCounter.Int64
+		out.TOTPLastCounter = &v
+	}
+	out.Locale = locale
+	out.Version = domain.Version(version)
+	var err error
+	if out.PasswordChangedAt, err = nullTimePtr(passwordChanged); err != nil {
+		return out, err
+	}
+	if out.LockedUntil, err = nullTimePtr(lockedUntil); err != nil {
+		return out, err
+	}
+	if out.LastLoginAt, err = nullTimePtr(lastLogin); err != nil {
+		return out, err
+	}
+	if out.DeletedAt, err = nullTimePtr(deleted); err != nil {
+		return out, err
+	}
+	if out.CreatedAt, err = parseTS(created); err != nil {
+		return out, err
+	}
+	if out.UpdatedAt, err = parseTS(updated); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+const administratorColumns = `id, tenant_id, username, email, display_name, password_hash, password_changed_at, status, totp_enabled,
+ totp_secret_ciphertext, totp_last_counter, failed_login_count, locked_until, last_login_at, locale, created_at, updated_at, deleted_at, version`
+
+func (r administratorRepo) Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.Administrator, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.Administrator{}, err
+	}
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+administratorColumns+` FROM administrators WHERE tenant_id = ? AND id = ?`, string(scope.TenantID), string(id))
+	return scanAdministrator(row)
+}
+
+func (r administratorRepo) GetByUsername(ctx context.Context, scope domain.TenantScope, username string) (domain.Administrator, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.Administrator{}, err
+	}
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+administratorColumns+` FROM administrators WHERE tenant_id = ? AND username = ?`, string(scope.TenantID), username)
+	return scanAdministrator(row)
+}
+
+// --- roles, permissions, bindings ---
+
+type roleRepo struct{ s *Store }
+
+func (s *Store) Roles() store.RoleRepository { return roleRepo{s: s} }
+
+func (r roleRepo) CreateRole(ctx context.Context, role domain.Role) error {
+	if err := role.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO roles (id, tenant_id, name, description, is_builtin) VALUES (?, ?, ?, ?, ?)`,
+		string(role.ID), nullIDValue(role.TenantID), role.Name, role.Description, boolToInt(role.IsBuiltin))
+	return store.MapError(err)
+}
+
+func (r roleRepo) GetRole(ctx context.Context, roleID domain.ID) (domain.Role, error) {
+	var out domain.Role
+	var tenant sql.NullString
+	var builtin int
+	err := r.s.q().QueryRowContext(ctx, `SELECT id, tenant_id, name, description, is_builtin FROM roles WHERE id = ?`, string(roleID)).Scan(
+		&out.ID, &tenant, &out.Name, &out.Description, &builtin)
+	if err != nil {
+		return out, store.MapError(err)
+	}
+	out.TenantID = nullIDPtr(tenant)
+	out.IsBuiltin = builtin != 0
+	return out, nil
+}
+
+func (r roleRepo) CreatePermission(ctx context.Context, permission domain.Permission) error {
+	if err := permission.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO permissions (id, code, description, category) VALUES (?, ?, ?, ?)`,
+		string(permission.ID), permission.Code, permission.Description, permission.Category)
+	return store.MapError(err)
+}
+
+func (r roleRepo) GetPermissionByCode(ctx context.Context, code string) (domain.Permission, error) {
+	var out domain.Permission
+	err := r.s.q().QueryRowContext(ctx, `SELECT id, code, description, category FROM permissions WHERE code = ?`, code).Scan(
+		&out.ID, &out.Code, &out.Description, &out.Category)
+	if err != nil {
+		return out, store.MapError(err)
+	}
+	return out, nil
+}
+
+func (r roleRepo) GrantPermission(ctx context.Context, roleID, permissionID domain.ID, createdAt time.Time) error {
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO role_permissions (role_id, permission_id, created_at) VALUES (?, ?, ?)`,
+		string(roleID), string(permissionID), formatTS(createdAt))
+	return store.MapError(err)
+}
+
+func (r roleRepo) AssignRole(ctx context.Context, scope domain.TenantScope, binding domain.RoleBinding) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if binding.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "role binding tenant does not match scope")
+	}
+	if err := binding.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO role_bindings (id, tenant_id, administrator_id, role_id, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?)`,
+		string(binding.ID), string(binding.TenantID), string(binding.AdministratorID), string(binding.RoleID), formatTS(binding.CreatedAt), nullIDValue(binding.CreatedBy))
+	return store.MapError(err)
+}
+
+// --- admin sessions ---
+
+type sessionRepo struct{ s *Store }
+
+func (s *Store) Sessions() store.AdminSessionRepository { return sessionRepo{s: s} }
+
+func (r sessionRepo) Create(ctx context.Context, scope domain.TenantScope, session domain.AdminSession) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if session.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "session tenant does not match scope")
+	}
+	if err := session.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO admin_sessions
+		(id, tenant_id, administrator_id, token_hash, csrf_secret_hash, created_at, last_used_at, expires_at, idle_expires_at, revoked_at, ip_hash, user_agent, auth_method, ip)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(session.ID), string(session.TenantID), string(session.AdministratorID), session.TokenHash,
+		nullableStringPtr(session.CSRFSecretHash), formatTS(session.CreatedAt), formatTS(session.LastUsedAt),
+		formatTS(session.ExpiresAt), formatTS(session.IdleExpiresAt), formatNullableTS(session.RevokedAt),
+		nullableStringPtr(session.IPHash), session.UserAgent, string(session.AuthMethod), nullableStringPtr(session.IP))
+	return store.MapError(err)
+}
+
+func (r sessionRepo) GetByTokenHash(ctx context.Context, tokenHash string) (domain.AdminSession, error) {
+	var out domain.AdminSession
+	var csrfHash, ipHash, ip sql.NullString
+	var created, lastUsed, expires, idleExpires string
+	var revoked sql.NullString
+	var authMethod string
+	err := r.s.q().QueryRowContext(ctx, `SELECT id, tenant_id, administrator_id, token_hash, csrf_secret_hash, created_at, last_used_at,
+		expires_at, idle_expires_at, revoked_at, ip_hash, user_agent, auth_method, ip FROM admin_sessions WHERE token_hash = ?`, tokenHash).Scan(
+		&out.ID, &out.TenantID, &out.AdministratorID, &out.TokenHash, &csrfHash, &created, &lastUsed, &expires, &idleExpires,
+		&revoked, &ipHash, &out.UserAgent, &authMethod, &ip)
+	if err != nil {
+		return out, store.MapError(err)
+	}
+	out.CSRFSecretHash = nullStringPtr(csrfHash)
+	out.IPHash = nullStringPtr(ipHash)
+	out.IP = nullStringPtr(ip)
+	out.AuthMethod = domain.SessionAuthMethod(authMethod)
+	if out.CreatedAt, err = parseTS(created); err != nil {
+		return out, err
+	}
+	if out.LastUsedAt, err = parseTS(lastUsed); err != nil {
+		return out, err
+	}
+	if out.ExpiresAt, err = parseTS(expires); err != nil {
+		return out, err
+	}
+	if out.IdleExpiresAt, err = parseTS(idleExpires); err != nil {
+		return out, err
+	}
+	if out.RevokedAt, err = nullTimePtr(revoked); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+func (r sessionRepo) Revoke(ctx context.Context, scope domain.TenantScope, id domain.ID, revokedAt time.Time) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE admin_sessions SET revoked_at = ? WHERE tenant_id = ? AND id = ? AND revoked_at IS NULL`,
+		formatTS(revokedAt), string(scope.TenantID), string(id))
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
+// --- API keys ---
+
+type apiKeyRepo struct{ s *Store }
+
+func (s *Store) APIKeys() store.APIKeyRepository { return apiKeyRepo{s: s} }
+
+func (r apiKeyRepo) Create(ctx context.Context, scope domain.TenantScope, key domain.APIKey) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if key.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "api key tenant does not match scope")
+	}
+	if err := key.Validate(); err != nil {
+		return err
+	}
+	scopes, err := json.Marshal(key.Scopes)
+	if err != nil {
+		return domain.ValidationError("scopes", "invalid scopes: %v", err)
+	}
+	_, err = r.s.q().ExecContext(ctx, `INSERT INTO api_keys
+		(id, tenant_id, administrator_id, name, prefix, key_hash, scopes, expires_at, last_used_at, last_used_ip_hash, revoked_at, revoked_reason, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(key.ID), string(key.TenantID), string(key.AdministratorID), key.Name, key.Prefix, key.KeyHash,
+		string(scopes), formatNullableTS(key.ExpiresAt), formatNullableTS(key.LastUsedAt), nullableStringPtr(key.LastUsedIPHash),
+		formatNullableTS(key.RevokedAt), nullableStringPtr(key.RevokedReason), formatTS(key.CreatedAt))
+	return store.MapError(err)
+}
+
+func scanAPIKey(row interface{ Scan(...any) error }) (domain.APIKey, error) {
+	var out domain.APIKey
+	var scopes string
+	var expires, lastUsed, revoked sql.NullString
+	var lastIP, revokedReason sql.NullString
+	var created string
+	if err := row.Scan(&out.ID, &out.TenantID, &out.AdministratorID, &out.Name, &out.Prefix, &out.KeyHash, &scopes,
+		&expires, &lastUsed, &lastIP, &revoked, &revokedReason, &created); err != nil {
+		return out, store.MapError(err)
+	}
+	if err := json.Unmarshal([]byte(scopes), &out.Scopes); err != nil {
+		return out, fmt.Errorf("decode api key scopes: %w", err)
+	}
+	out.LastUsedIPHash = nullStringPtr(lastIP)
+	out.RevokedReason = nullStringPtr(revokedReason)
+	var err error
+	if out.ExpiresAt, err = nullTimePtr(expires); err != nil {
+		return out, err
+	}
+	if out.LastUsedAt, err = nullTimePtr(lastUsed); err != nil {
+		return out, err
+	}
+	if out.RevokedAt, err = nullTimePtr(revoked); err != nil {
+		return out, err
+	}
+	if out.CreatedAt, err = parseTS(created); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+const apiKeyColumns = `id, tenant_id, administrator_id, name, prefix, key_hash, scopes, expires_at, last_used_at, last_used_ip_hash, revoked_at, revoked_reason, created_at`
+
+func (r apiKeyRepo) Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.APIKey, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.APIKey{}, err
+	}
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+apiKeyColumns+` FROM api_keys WHERE tenant_id = ? AND id = ?`, string(scope.TenantID), string(id))
+	return scanAPIKey(row)
+}
+
+func (r apiKeyRepo) GetByPrefix(ctx context.Context, prefix string) (domain.APIKey, error) {
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+apiKeyColumns+` FROM api_keys WHERE prefix = ?`, prefix)
+	return scanAPIKey(row)
+}
+
+func (r apiKeyRepo) Revoke(ctx context.Context, scope domain.TenantScope, id domain.ID, revokedAt time.Time, reason *string) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE api_keys SET revoked_at = ?, revoked_reason = ? WHERE tenant_id = ? AND id = ? AND revoked_at IS NULL`,
+		formatTS(revokedAt), nullableStringPtr(reason), string(scope.TenantID), string(id))
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
+// --- idempotency ---
+
+type idempotencyRepo struct{ s *Store }
+
+func (s *Store) Idempotency() store.IdempotencyRepository { return idempotencyRepo{s: s} }
+
+func (r idempotencyRepo) Get(ctx context.Context, scope domain.TenantScope, principalID, endpointScope, key string) (domain.IdempotencyRecord, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.IdempotencyRecord{}, err
+	}
+	var out domain.IdempotencyRecord
+	var status sql.NullInt64
+	var body []byte
+	var resource sql.NullString
+	var created, expires string
+	err := r.s.q().QueryRowContext(ctx, `SELECT id, tenant_id, principal_id, endpoint_scope, key, request_hash, response_status, response_body, resource_id, created_at, expires_at
+		FROM idempotency_keys WHERE tenant_id = ? AND principal_id = ? AND endpoint_scope = ? AND key = ?`,
+		string(scope.TenantID), principalID, endpointScope, key).Scan(
+		&out.ID, &out.TenantID, &out.PrincipalID, &out.EndpointScope, &out.Key, &out.RequestHash, &status, &body, &resource, &created, &expires)
+	if err != nil {
+		return out, store.MapError(err)
+	}
+	if status.Valid {
+		v := int(status.Int64)
+		out.ResponseStatus = &v
+	}
+	out.ResponseBody = body
+	out.ResourceID = nullIDPtr(resource)
+	if out.CreatedAt, err = parseTS(created); err != nil {
+		return out, err
+	}
+	if out.ExpiresAt, err = parseTS(expires); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+func (r idempotencyRepo) Insert(ctx context.Context, record domain.IdempotencyRecord) error {
+	if err := record.Validate(); err != nil {
+		return err
+	}
+	var status any
+	if record.ResponseStatus != nil {
+		status = *record.ResponseStatus
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO idempotency_keys
+		(id, tenant_id, principal_id, endpoint_scope, key, request_hash, response_status, response_body, resource_id, created_at, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(record.ID), string(record.TenantID), record.PrincipalID, record.EndpointScope, record.Key, record.RequestHash,
+		status, nullableBytes(record.ResponseBody), nullIDValue(record.ResourceID), formatTS(record.CreatedAt), formatTS(record.ExpiresAt))
+	return store.MapError(err)
+}
+
+// --- audit ---
+
+type auditRepo struct{ s *Store }
+
+func (s *Store) Audit() store.AuditRepository { return auditRepo{s: s} }
+
+func (r auditRepo) Append(ctx context.Context, input domain.AuditAppend) (domain.AuditEvent, error) {
+	var out domain.AuditEvent
+	err := r.s.WithTx(ctx, func(txStore store.Store) error {
+		tx := txStore.(*Store)
+		ts := input.TS
+		if ts.IsZero() {
+			ts = tx.now()
+		} else {
+			ts = ts.UTC()
+		}
+		id := input.ID
+		if id == "" {
+			var err error
+			id, err = tx.nextID()
+			if err != nil {
+				return err
+			}
+		}
+		metadata := input.Metadata
+		if strings.TrimSpace(metadata) == "" {
+			metadata = "{}"
+		}
+		var prevHash string
+		var query string
+		var args []any
+		if input.TenantID == nil {
+			query = `SELECT event_hash FROM audit_events WHERE tenant_id IS NULL ORDER BY ts DESC, id DESC LIMIT 1`
+		} else {
+			query = `SELECT event_hash FROM audit_events WHERE tenant_id = ? ORDER BY ts DESC, id DESC LIMIT 1`
+			args = []any{string(*input.TenantID)}
+		}
+		err := tx.q().QueryRowContext(ctx, query, args...).Scan(&prevHash)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return store.MapError(err)
+		}
+		event := domain.AuditEvent{
+			ID: id, TenantID: input.TenantID, TS: ts, ActorType: input.ActorType, ActorID: input.ActorID,
+			Action: input.Action, ResourceType: input.ResourceType, ResourceID: input.ResourceID,
+			Outcome: input.Outcome, IP: input.IP, UserAgent: input.UserAgent, RequestID: input.RequestID,
+			TaskID: input.TaskID, BeforeHash: input.BeforeHash, AfterHash: input.AfterHash,
+			Metadata: metadata, PrevHash: prevHash,
+		}
+		hash, err := domain.ComputeAuditEventHash(event)
+		if err != nil {
+			return err
+		}
+		event.EventHash = hash
+		if err := event.Validate(); err != nil {
+			return err
+		}
+		_, err = tx.q().ExecContext(ctx, `INSERT INTO audit_events
+			(id, tenant_id, ts, actor_type, actor_id, action, resource_type, resource_id, outcome, ip, user_agent, request_id, task_id, before_hash, after_hash, metadata, prev_hash, event_hash)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			string(event.ID), nullIDValue(event.TenantID), formatTS(event.TS), string(event.ActorType), nullableStringPtr(event.ActorID),
+			event.Action, event.ResourceType, nullableStringPtr(event.ResourceID), string(event.Outcome), nullableStringPtr(event.IP),
+			event.UserAgent, nullableStringPtr(event.RequestID), nullIDValue(event.TaskID), nullableStringPtr(event.BeforeHash),
+			nullableStringPtr(event.AfterHash), event.Metadata, event.PrevHash, event.EventHash)
+		if err != nil {
+			return store.MapError(err)
+		}
+		out = event
+		return nil
+	})
+	return out, err
+}
+
+const auditColumns = `id, tenant_id, ts, actor_type, actor_id, action, resource_type, resource_id, outcome, ip, user_agent, request_id, task_id, before_hash, after_hash, metadata, prev_hash, event_hash`
+
+func scanAuditEvent(row interface{ Scan(...any) error }) (domain.AuditEvent, error) {
+	var out domain.AuditEvent
+	var tenant, actorID, resourceID, ip, requestID, taskID, beforeHash, afterHash sql.NullString
+	var actorType, outcome, ts, action, resourceType, userAgent, metadata, prevHash, eventHash string
+	if err := row.Scan(&out.ID, &tenant, &ts, &actorType, &actorID, &action, &resourceType, &resourceID, &outcome, &ip,
+		&userAgent, &requestID, &taskID, &beforeHash, &afterHash, &metadata, &prevHash, &eventHash); err != nil {
+		return out, store.MapError(err)
+	}
+	out.TenantID = nullIDPtr(tenant)
+	out.ActorType = domain.AuditActorType(actorType)
+	out.Action = action
+	out.ResourceType = resourceType
+	out.ActorID = nullStringPtr(actorID)
+	out.ResourceID = nullStringPtr(resourceID)
+	out.Outcome = domain.AuditOutcome(outcome)
+	out.IP = nullStringPtr(ip)
+	out.RequestID = nullStringPtr(requestID)
+	out.TaskID = nullIDPtr(taskID)
+	out.BeforeHash = nullStringPtr(beforeHash)
+	out.AfterHash = nullStringPtr(afterHash)
+	out.UserAgent = userAgent
+	out.Metadata = metadata
+	out.PrevHash = prevHash
+	out.EventHash = eventHash
+	var err error
+	if out.TS, err = parseTS(ts); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+func (r auditRepo) List(ctx context.Context, scope *domain.TenantScope, limit int) ([]domain.AuditEvent, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 1000 {
+		limit = 1000
+	}
+	var rows *sql.Rows
+	var err error
+	if scope == nil {
+		rows, err = r.s.q().QueryContext(ctx, `SELECT `+auditColumns+` FROM audit_events WHERE tenant_id IS NULL ORDER BY ts DESC, id DESC LIMIT ?`, limit)
+	} else {
+		if err := scope.Validate(); err != nil {
+			return nil, err
+		}
+		rows, err = r.s.q().QueryContext(ctx, `SELECT `+auditColumns+` FROM audit_events WHERE tenant_id = ? ORDER BY ts DESC, id DESC LIMIT ?`, string(scope.TenantID), limit)
+	}
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var events []domain.AuditEvent
+	for rows.Next() {
+		event, scanErr := scanAuditEvent(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		events = append(events, event)
+	}
+	return events, rows.Err()
+}
+
+func (r auditRepo) VerifyChain(ctx context.Context, scope *domain.TenantScope) error {
+	var rows *sql.Rows
+	var err error
+	if scope == nil {
+		rows, err = r.s.q().QueryContext(ctx, `SELECT `+auditColumns+` FROM audit_events WHERE tenant_id IS NULL ORDER BY ts ASC, id ASC`)
+	} else {
+		if err := scope.Validate(); err != nil {
+			return err
+		}
+		rows, err = r.s.q().QueryContext(ctx, `SELECT `+auditColumns+` FROM audit_events WHERE tenant_id = ? ORDER BY ts ASC, id ASC`, string(scope.TenantID))
+	}
+	if err != nil {
+		return store.MapError(err)
+	}
+	defer rows.Close()
+	expectedPrev := ""
+	for rows.Next() {
+		event, scanErr := scanAuditEvent(rows)
+		if scanErr != nil {
+			return scanErr
+		}
+		if event.PrevHash != expectedPrev {
+			return domain.NewErrorf(domain.ProblemChecksumMismatch, "audit chain prev_hash mismatch at event %s", event.ID)
+		}
+		hash, hashErr := domain.ComputeAuditEventHash(event)
+		if hashErr != nil {
+			return hashErr
+		}
+		if hash != event.EventHash {
+			return domain.NewErrorf(domain.ProblemChecksumMismatch, "audit chain event_hash mismatch at event %s", event.ID)
+		}
+		expectedPrev = event.EventHash
+	}
+	return rows.Err()
+}
+
+// --- operation tasks ---
+
+type taskRepo struct{ s *Store }
+
+func (s *Store) Tasks() store.OperationTaskRepository { return taskRepo{s: s} }
+
+func (r taskRepo) Create(ctx context.Context, scope domain.TenantScope, task domain.OperationTask) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if task.TenantID == "" {
+		task.TenantID = scope.TenantID
+	}
+	if task.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "task tenant does not match scope")
+	}
+	if task.ID == "" {
+		id, err := r.s.nextID()
+		if err != nil {
+			return err
+		}
+		task.ID = id
+	}
+	if task.CreatedAt.IsZero() {
+		task.CreatedAt = r.s.now()
+	}
+	if task.Status == "" {
+		task.Status = domain.TaskQueued
+	}
+	if task.MaxAttempts == 0 {
+		task.MaxAttempts = 3
+	}
+	if strings.TrimSpace(task.Parameters) == "" {
+		task.Parameters = "{}"
+	}
+	if strings.TrimSpace(task.Preconditions) == "" {
+		task.Preconditions = "{}"
+	}
+	if err := task.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO operation_tasks
+		(id, tenant_id, type, target_type, target_id, server_id, parameters, idempotency_key, status, attempt, max_attempts,
+		 lease_owner, lease_expires_at, deadline, preconditions, result, error_code, error_message, rollback_of, created_by, created_at, started_at, completed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(task.ID), string(task.TenantID), task.Type, task.TargetType, task.TargetID, nullIDValue(task.ServerID),
+		task.Parameters, nullableStringPtr(task.IdempotencyKey), string(task.Status), task.Attempt, task.MaxAttempts,
+		nullableStringPtr(task.LeaseOwner), formatNullableTS(task.LeaseExpiresAt), formatNullableTS(task.Deadline),
+		task.Preconditions, nullableStringPtr(task.Result), nullableStringPtr(task.ErrorCode), nullableStringPtr(task.ErrorMessage),
+		nullIDValue(task.RollbackOf), nullIDValue(task.CreatedBy), formatTS(task.CreatedAt), formatNullableTS(task.StartedAt), formatNullableTS(task.CompletedAt))
+	return store.MapError(err)
+}
+
+const taskColumns = `id, tenant_id, type, target_type, target_id, server_id, parameters, idempotency_key, status, attempt, max_attempts,
+ lease_owner, lease_expires_at, deadline, preconditions, result, error_code, error_message, rollback_of, created_by, created_at, started_at, completed_at`
+
+func scanTask(row interface{ Scan(...any) error }) (domain.OperationTask, error) {
+	var out domain.OperationTask
+	var serverID, idempotencyKey, leaseOwner, leaseExpires, deadline, result, errorCode, errorMessage, rollbackOf, createdBy, startedAt, completedAt sql.NullString
+	var status, params, preconditions, created string
+	var attempt, maxAttempts int
+	if err := row.Scan(&out.ID, &out.TenantID, &out.Type, &out.TargetType, &out.TargetID, &serverID, &params,
+		&idempotencyKey, &status, &attempt, &maxAttempts, &leaseOwner, &leaseExpires, &deadline, &preconditions,
+		&result, &errorCode, &errorMessage, &rollbackOf, &createdBy, &created, &startedAt, &completedAt); err != nil {
+		return out, store.MapError(err)
+	}
+	out.ServerID = nullIDPtr(serverID)
+	out.Parameters = params
+	out.IdempotencyKey = nullStringPtr(idempotencyKey)
+	out.Status = domain.OperationTaskStatus(status)
+	out.Attempt = attempt
+	out.MaxAttempts = maxAttempts
+	out.LeaseOwner = nullStringPtr(leaseOwner)
+	out.Preconditions = preconditions
+	out.Result = nullStringPtr(result)
+	out.ErrorCode = nullStringPtr(errorCode)
+	out.ErrorMessage = nullStringPtr(errorMessage)
+	out.RollbackOf = nullIDPtr(rollbackOf)
+	out.CreatedBy = nullIDPtr(createdBy)
+	var err error
+	if out.LeaseExpiresAt, err = nullTimePtr(leaseExpires); err != nil {
+		return out, err
+	}
+	if out.Deadline, err = nullTimePtr(deadline); err != nil {
+		return out, err
+	}
+	if out.CreatedAt, err = parseTS(created); err != nil {
+		return out, err
+	}
+	if out.StartedAt, err = nullTimePtr(startedAt); err != nil {
+		return out, err
+	}
+	if out.CompletedAt, err = nullTimePtr(completedAt); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+func (r taskRepo) Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.OperationTask, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.OperationTask{}, err
+	}
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+taskColumns+` FROM operation_tasks WHERE tenant_id = ? AND id = ?`, string(scope.TenantID), string(id))
+	return scanTask(row)
+}
+
+func (r taskRepo) Claim(ctx context.Context, worker string, limit int, leaseDuration time.Duration) ([]domain.OperationTask, error) {
+	if strings.TrimSpace(worker) == "" {
+		return nil, domain.ValidationError("worker", "must not be empty")
+	}
+	if limit <= 0 {
+		limit = 1
+	}
+	if leaseDuration <= 0 {
+		return nil, domain.ValidationError("lease_duration", "must be positive")
+	}
+	now := r.s.now()
+	leaseUntil := now.Add(leaseDuration)
+	rows, err := r.s.q().QueryContext(ctx, `UPDATE operation_tasks
+		SET status = 'leased', lease_owner = ?, lease_expires_at = ?, attempt = attempt + 1, started_at = COALESCE(started_at, ?)
+		WHERE id IN (
+			SELECT id FROM operation_tasks
+			WHERE (status = 'queued' OR (status IN ('leased', 'dispatched') AND lease_expires_at IS NOT NULL AND lease_expires_at < ?))
+			  AND attempt < max_attempts
+			ORDER BY created_at ASC, id ASC
+			LIMIT ?
+		)
+		RETURNING `+taskColumns,
+		worker, formatTS(leaseUntil), formatTS(now), formatTS(now), limit)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var claimed []domain.OperationTask
+	for rows.Next() {
+		task, scanErr := scanTask(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		claimed = append(claimed, task)
+	}
+	return claimed, rows.Err()
+}
+
+func (r taskRepo) SetStatus(ctx context.Context, scope domain.TenantScope, id domain.ID, status domain.OperationTaskStatus) (domain.OperationTask, error) {
+	return r.transition(ctx, scope, id, status, nil, nil, nil, false)
+}
+
+func (r taskRepo) Finish(ctx context.Context, scope domain.TenantScope, id domain.ID, status domain.OperationTaskStatus, result *string, errorCode, errorMessage *string) (domain.OperationTask, error) {
+	return r.transition(ctx, scope, id, status, result, errorCode, errorMessage, true)
+}
+
+func (r taskRepo) transition(ctx context.Context, scope domain.TenantScope, id domain.ID, target domain.OperationTaskStatus, result *string, errorCode, errorMessage *string, finish bool) (domain.OperationTask, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.OperationTask{}, err
+	}
+	var out domain.OperationTask
+	err := r.s.WithTx(ctx, func(txStore store.Store) error {
+		tx := txStore.(*Store)
+		row := tx.q().QueryRowContext(ctx, `SELECT `+taskColumns+` FROM operation_tasks WHERE tenant_id = ? AND id = ?`, string(scope.TenantID), string(id))
+		task, err := scanTask(row)
+		if err != nil {
+			return err
+		}
+		if err := domain.ValidateOperationTaskTransition(task.Status, target); err != nil {
+			return err
+		}
+		now := tx.now()
+		var completedAt any
+		if target.IsTerminal() {
+			completedAt = formatTS(now)
+		}
+		var startedAt any
+		if task.StartedAt == nil && target == domain.TaskRunning {
+			startedAt = formatTS(now)
+		} else {
+			startedAt = formatNullableTS(task.StartedAt)
+		}
+		if finish {
+			res, err := tx.q().ExecContext(ctx, `UPDATE operation_tasks SET status = ?, result = ?, error_code = ?, error_message = ?, started_at = ?, completed_at = ?
+				WHERE tenant_id = ? AND id = ? AND status = ?`,
+				string(target), nullableStringPtr(result), nullableStringPtr(errorCode), nullableStringPtr(errorMessage),
+				startedAt, completedAt, string(scope.TenantID), string(id), string(task.Status))
+			if err != nil {
+				return store.MapError(err)
+			}
+			if err := requireAffected(res); err != nil {
+				return err
+			}
+		} else {
+			res, err := tx.q().ExecContext(ctx, `UPDATE operation_tasks SET status = ?, started_at = ? WHERE tenant_id = ? AND id = ? AND status = ?`,
+				string(target), startedAt, string(scope.TenantID), string(id), string(task.Status))
+			if err != nil {
+				return store.MapError(err)
+			}
+			if err := requireAffected(res); err != nil {
+				return err
+			}
+		}
+		updatedRow := tx.q().QueryRowContext(ctx, `SELECT `+taskColumns+` FROM operation_tasks WHERE tenant_id = ? AND id = ?`, string(scope.TenantID), string(id))
+		out, err = scanTask(updatedRow)
+		return err
+	})
+	return out, err
+}
+
+// --- agent assignments ---
+
+type assignmentRepo struct{ s *Store }
+
+func (s *Store) Assignments() store.AgentAssignmentRepository { return assignmentRepo{s: s} }
+
+func (r assignmentRepo) Create(ctx context.Context, scope domain.TenantScope, assignment domain.AgentAssignment) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if assignment.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "assignment tenant does not match scope")
+	}
+	if err := assignment.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO agent_assignments
+		(id, tenant_id, server_id, agent_id, operation_task_id, status, attempt, delivered_at, lease_expires_at, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(assignment.ID), string(assignment.TenantID), string(assignment.ServerID), string(assignment.AgentID),
+		string(assignment.OperationTaskID), string(assignment.Status), assignment.Attempt,
+		formatNullableTS(assignment.DeliveredAt), formatNullableTS(assignment.LeaseExpiresAt), formatTS(assignment.CreatedAt))
+	return store.MapError(err)
+}
+
+func (r assignmentRepo) Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.AgentAssignment, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.AgentAssignment{}, err
+	}
+	var out domain.AgentAssignment
+	var status, created string
+	var delivered, leaseExpires sql.NullString
+	err := r.s.q().QueryRowContext(ctx, `SELECT id, tenant_id, server_id, agent_id, operation_task_id, status, attempt, delivered_at, lease_expires_at, created_at
+		FROM agent_assignments WHERE tenant_id = ? AND id = ?`, string(scope.TenantID), string(id)).Scan(
+		&out.ID, &out.TenantID, &out.ServerID, &out.AgentID, &out.OperationTaskID, &status, &out.Attempt, &delivered, &leaseExpires, &created)
+	if err != nil {
+		return out, store.MapError(err)
+	}
+	out.Status = domain.AgentAssignmentStatus(status)
+	var parseErr error
+	if out.DeliveredAt, parseErr = nullTimePtr(delivered); parseErr != nil {
+		return out, parseErr
+	}
+	if out.LeaseExpiresAt, parseErr = nullTimePtr(leaseExpires); parseErr != nil {
+		return out, parseErr
+	}
+	if out.CreatedAt, parseErr = parseTS(created); parseErr != nil {
+		return out, parseErr
+	}
+	return out, nil
+}

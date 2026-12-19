@@ -1,7 +1,5 @@
-// Package store is an interface-only placeholder for persistence contracts.
-//
-// M0 intentionally contains no database drivers, SQL, schema, or repositories.
-// M1 defines dialect-neutral repository interfaces, migration runner contracts,
-// SQLite and PostgreSQL adapters, and transaction conventions after gate G-B13
-// (persistence design freeze) is closed. No driver imports may appear here in M0.
+// Package store defines dialect-neutral persistence contracts and shared
+// domain/store result types for M1 and later modules. Dialect-specific SQL
+// lives under internal/store/sqlite and internal/store/postgres; embedded
+// checksummed migrations live under internal/store/migrations.
 package store

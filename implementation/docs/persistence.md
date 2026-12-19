@@ -1,0 +1,71 @@
+# Persistence Design Freeze (M1 — G-B13 / G-B05 / G-B14)
+
+- **Status:** M1 implementation documentation (2026-12-20). Applies to Mode A SQLite and Mode B PostgreSQL adapters.
+- **Scope:** domain model, schema, migrations, repository contracts, audit chain, master-key custody and secret primitives. No M2+ service/API behavior is implemented here.
+
+## 1. Persistence decisions frozen in M1
+
+### G-B13 — Persistence design and dialect mapping
+
+- **Single logical model, two adapters:** `internal/store` defines dialect-neutral repository interfaces (`Store`, `InstallationRepository`, `TenantRepository`, `AdministratorRepository`, `RoleRepository`, `AdminSessionRepository`, `APIKeyRepository`, `IdempotencyRepository`, `AuditRepository`, `OperationTaskRepository`, `AgentAssignmentRepository`, `UsageRepository`). All SQL lives in `internal/store/sqlite` and `internal/store/postgres`; no SQL in domain or command packages.
+- **Identifiers:** UUIDv7 strings validated by `internal/domain` (`ID.Validate`); stored as `TEXT` in both dialects for portability and consistent scanning. This is a deliberate implementation choice; PostgreSQL native `uuid` may be considered later behind the same repository contract without changing the logical model.
+- **Timestamps:** UTC everywhere. SQLite stores fixed-width `TEXT` (`2006-01-02T15:04:05.000000000Z`) so lexicographic/time order agree; PostgreSQL uses `TIMESTAMPTZ`. Go repositories convert to/from UTC.
+- **JSON:** SQLite `TEXT` containing JSON objects/arrays; PostgreSQL `JSONB` with explicit `::jsonb` parameter casts. Repositories validate JSON where domain validation applies.
+- **Booleans:** SQLite `INTEGER` `0/1` with `CHECK (col IN (0,1))`; PostgreSQL `BOOLEAN`.
+- **Byte fields / ciphertext:** SQLite `BLOB`; PostgreSQL `BYTEA`.
+- **Tenant scoping:** tenant-owned repository methods take `domain.TenantScope` and every query filters `tenant_id`; cross-tenant lookups return `domain.ProblemNotFound` (404 semantics at API layer). `Tenants` and `Installation` are installation-root repositories; `Roles`/`Permissions` include global templates where applicable. Audit supports nil scope for installation-level events (`tenant_id IS NULL`).
+- **Migration rules:** embedded SQL files under `internal/store/migrations/{sqlite,postgres}`; filenames `NNNN_name.sql`; versions contiguous from 1 and names must match across dialects (parity test). Each file is split into individually executed statements by a line equal to `-- h2mp:statement` (preserves trigger/function semicolons). SHA-256 checksum of the raw file is stored in `schema_migrations`; startup/migration fails closed on checksum mismatch, unknown applied version, or database schema newer than the binary. Each migration runs in its own transaction; ledger insertion is in the same transaction, so failed migrations roll back DDL and ledger together. PostgreSQL migration runner takes a session advisory lock for single-migrator serialization.
+- **SQLite pragmas / concurrency:** DSN applies `busy_timeout(15000)`, `journal_mode(WAL)`, `synchronous(FULL)`, `foreign_keys(1)`, and `_txlock=immediate` so write transactions acquire the write lock up front and honor busy timeout under concurrent writers (avoids deferred read→write upgrade `SQLITE_BUSY`). Single CP process per DB; no shared SQLite across hosts. DB directory `0700`, DB/WAL/SHM owner-only `0600` on POSIX (mode enforcement is a no-op on Windows); existing regular file required, symlink/dir rejected. Online backup uses `VACUUM INTO` to a `0600` destination.
+- **PostgreSQL role preparation:** `internal/store/postgres/roles.sql` is a template for separate migration and application roles; application role has no DDL and no UPDATE/DELETE on `audit_events` (in addition to triggers). No default or embedded password; operator supplies credentials via environment/psql variables. Production packaging/TLS/PITR remains M12/M13 (C05 known limitation).
+- **Constraint tests:** dual-dialect shared contract suite (`internal/store/storetest`) runs against SQLite and PostgreSQL (real server, schema-isolated) covering repositories, tenant isolation, transaction rollback, task claims/leases/transitions, usage dedupe/conflicts/concurrency/totals, audit chain/append-only/rollback, and migrations/checksum/newer/failure behavior. Adapter-specific tests cover SQLite pragmas/permissions/backup/lock waiting/short timeout and PostgreSQL lock timeout/blocking writer.
+
+### G-B05 — Audit append-only and hash chain
+
+- **Mandatory per-tenant hash chain** in baseline (resolves data-model "optional" ambiguity in favor of ADR-015):
+  - Each event has `prev_hash` and `event_hash`; `event_hash = SHA-256` over length-prefixed canonical fields including `prev_hash`, `ts` (fixed UTC format), actor/resource/outcome, before/after hashes and canonicalized metadata JSON (keys sorted recursively). Empty `prev_hash` for the first event in a chain (per tenant, or installation-level when `tenant_id IS NULL`).
+  - Append occurs in a transaction. PostgreSQL takes a transaction-scoped advisory lock keyed by the tenant/installation chain; SQLite serializes writes through `BEGIN IMMEDIATE`/WAL. `VerifyChain` recomputes the chain in `(ts, id)` order and reports `checksum_mismatch` on any break.
+  - **Append-only enforcement:** SQLite triggers reject UPDATE/DELETE on `audit_events`; PostgreSQL trigger function rejects UPDATE/DELETE for every row; role template additionally removes UPDATE/DELETE privileges for the application role. SQLite has no role separation, so triggers + application discipline + hash-chain verification are the enforcement (documented limitation carried to M2/M11).
+  - Audit has no cascade FKs to tenants/actors, so tenant/user purge does not delete audit history.
+
+### G-B14 — Master-key custody and secret primitives
+
+- **Baseline custody:** local `master.key` file at `/var/lib/h2mp/master.key` (`DefaultMasterKeyPath`), 32 bytes, owner-only `0600`, parent dir `0700`, generated on bootstrap/install (M3), never stored in DB/backups/logs. Offline escrow responsibility documented; `MasterKey` formatting/JSON redacts itself. Rotation uses envelope rewrap (below), so existing ciphertext does not need re-encryption in place.
+- **Envelope encryption:** `internal/crypto.EnvelopeCipher`:
+  - per-record random 32-byte DEK and 12-byte GCM nonces;
+  - DEK wrapped with AES-256-GCM under the master key with AAD `h2mp:envelope:v1:dek`;
+  - payload encrypted with AES-256-GCM under the DEK with caller-supplied record AAD (bind table/row/tenant/field);
+  - versioned blob `1 || nonceWrap || wrappedDEK || noncePayload || ciphertext`; any malformed/truncated/wrong-version/wrong-key/wrong-AAD/tampered blob fails closed;
+  - `Rewrap` validates/decrypts payload under old master and re-wraps DEK under new master while preserving payload nonce/ciphertext; old master fails after rewrap.
+- **Keyed hash:** HMAC-SHA-256 helpers with constant-time verification for future session/API/subscription/enrollment tokens (M2+).
+- **Not in M1:** Argon2id password hashing (M2 auth policy), full secret-store service/repository integration (M2), installer key custody/escrow automation (M3/M11). These are not claimed complete.
+
+## 2. Schema/migration summary
+
+Migration files (same versions/names in both dialects; SQLite/PostgreSQL checksums differ per file):
+
+| Version | Name | Tables |
+|---:|---|---|
+| 1 | `identity_audit` | `installation`, `control_planes`, `tenants`, `administrators`, `admin_sessions`, `roles`, `permissions`, `role_bindings`, `role_permissions`, `api_keys`, `idempotency_keys`, `audit_events` (+ append-only triggers/function) |
+| 2 | `servers_instances_ops` | `servers`, `server_agents`, `server_credentials`, `hysteria_core_versions`, `hysteria_instances`, `server_configurations`, `port_allocations`, `firewall_rules`, `operation_tasks`, `agent_assignments`, `scheduled_jobs` |
+| 3 | `users_accounting` | `access_profiles`, `authentication_policies`, `users`, `user_credentials`, `client_devices`, `traffic_quotas`, `traffic_usage_events`, `traffic_usage_buckets`, `accounting_gaps`, `subscriptions`, `profile_instances` |
+| 4 | `certs_backups_monitoring` | `dns_providers`, `domains`, `certificates`, `backups`, `restore_operations`, `monitoring_metrics`, `alerts`, `notification_channels` |
+
+Ledger table `schema_migrations(version, name, checksum, applied_at)` is created by the runner with `CREATE TABLE IF NOT EXISTS`.
+
+### Key constraints and indexes implemented
+
+- Installation singleton unique index; control planes one active per installation (partial unique).
+- Tenants unique slug; administrators unique `(tenant_id, username)`, unique email per tenant where non-null, status/version checks; sessions unique token hash; API keys unique prefix/key hash; roles unique per tenant and unique builtin template names where tenant null; permissions unique code; role bindings unique `(administrator_id, role_id)`; idempotency unique `(tenant_id, principal_id, endpoint_scope, key)`.
+- Operation tasks: status/attempt/max_attempts checks; unique `(tenant_id, idempotency_key)` where non-null; **one active task per target** partial unique index (`status NOT IN terminal states`); assignment unique `(operation_task_id, attempt)`.
+- Server configurations: unique `(instance_id, generation)`, **one active config per instance** partial unique; port ranges checks; firewall owner tag always `h2mp`.
+- Users: unique `(tenant_id, username)`; credentials partial unique one active per `(user_id, kind)`; unique `(tenant_id, lookup_hash)`; quotas unique active per subject/period where enabled; usage events unique `(agent_id, agent_sequence)` and `(agent_id, event_id)`, non-negative bytes checks; usage buckets unique key; subscriptions unique token hash and partial unique active per user (schema choice: one active subscription per user, documented); alerts partial unique open fingerprint per tenant; audit triggers.
+- Feature tables for later modules are created as skeleton persistence tables in M1 (per milestone plan); no M2+ service/API logic is implemented.
+
+## 3. Known limitations (M1)
+
+- PostgreSQL production packaging/TLS/role/backup/PITR and multi-version compatibility validation defer to M12/M13; M1 validates against PostgreSQL 16.2 portable server in WSL with trust auth.
+- SQLite `-race` tests are not runnable on this host (no C compiler); see M1 completion report.
+- Argon2id password hashing, secret-store repository integration, role seeding/RBAC service logic, API/CLI/UI are M2+.
+- Full multi-tenant composite FKs are not added everywhere; repository signatures and service-layer checks enforce tenant scope (cross-tenant FK checks remain service responsibility; M2 tests must cover).
+- PostgreSQL physical backup/PITR and crash-recovery drills are M12/M13; SQLite online backup is validated in M1.
+- Audit chain ordering uses `(ts, id)`: callers supplying non-monotonic timestamps could make chain verification ordering surprising; application code should use the injected clock in order. M2 should enforce monotonic/canonical timestamps.
