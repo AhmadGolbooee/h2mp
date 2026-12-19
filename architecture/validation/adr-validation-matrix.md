@@ -1,0 +1,80 @@
+# Phase 4 — ADR Validation Matrix and Architecture Change Log (WP10)
+
+- **Status:** COMPLETE (2026-12-19). All ADR statuses are based on Phase 4 executed evidence or explicitly marked as requiring implementation-phase evidence.
+- **Baseline:** `architecture/technology-decisions.md` ADR-001..015 (accepted Phase 3 baseline). No ADR is silently modified; every change to a Phase 3 architecture document is listed in §4.
+- **Status vocabulary:** `Validated` = architecture-level decision supported by executed PoC/source evidence within documented limits; `Validated with modifications` = decision retained but scope/clarification changed with evidence; `Rejected` = contradicted by evidence (none); `Deferred` = postponed (none); `Requires additional evidence` = decision not contradicted and no architecture blocker, but the controlling behavior can only be validated during implementation/VM testing and is a milestone acceptance gate.
+
+## 1. ADR validation matrix
+
+| ADR | Decision | Status | Phase 4 evidence | Modifications / conditions |
+|---|---|---|---|---|
+| ADR-001 | Go modular monolith (`h2mp-server`, shared Go codebase) | **Validated** | Official core is Go and built with Go 1.27.3 in WP2; protocol/helper/accounting/offline/database/backup semantics validated in isolated PoCs; no language-specific blocker found | Production Go code not yet written; PoCs were Python. Go unit/race/fuzz/benchmark tests remain implementation gates |
+| ADR-002 | SQLite WAL (Mode A) + PostgreSQL (Mode B) behind repositories | **Validated** | WP7 executed migrations/checksums, constraints, dedupe, atomic transactions, concurrent claims, lease reclaim, locking, SQLite online backup, PostgreSQL logical backup/restore, crash recovery on SQLite 3.49.1 and portable PostgreSQL 16.2 | Conditions: Go drivers/DSN pragmas; complete schema; SQLite short transactions/`busy_timeout`; PostgreSQL production packaging/least-privilege role/TLS; full RLS/partitioning later |
+| ADR-003 | DB-backed operations engine, no broker | **Validated** | WP7 validated one-active-task partial unique index, 8-worker claim of 20 tasks with 0 duplicates/missing on both engines, lease expiry reclaim; WP3 validated at-least-once delivery, ack dedupe, crash recovery without re-execution | Conditions: full task state machine/retry/rollback/jobs scheduler; Go implementation; target locking and lease timeouts |
+| ADR-004 | Agent outbound mTLS HTTPS long-poll (Unix socket in Mode A) | **Validated** | WP3 executed mTLS with separate CAs, one-time enrollment, signed requests/replay/stale/tamper rejection, per-agent queue isolation, long-poll timeout/wakeup, redelivery/dedupe, crash recovery, rotation and revocation | Conditions: Go implementation; revocation cache TTL/per-request decision (OQ-24); rotation overlap policy (PoC tested immediate old-cert revocation); multi-replica wakeup; proxy/load-balancer long-poll tests (OQ-23) |
+| ADR-005 | Vue 3 + TypeScript + Vite embedded SPA | **Requires additional evidence** | No frontend PoC in Phase 4; no evidence contradicts the choice | Must validate CSP/build, session cookie+CSRF integration, accessibility, dependency scanning, embedded asset pipeline during implementation |
+| ADR-006 | Built-in Argon2id, opaque sessions, TOTP, scoped API keys | **Requires additional evidence** | WP8 validated Argon2id/AES-GCM primitives; WP6 validated credential/status/expiry/quota decision logic; WP3 used a static admin token only; no admin auth/session/TOTP/API-key implementation exists | Admin auth, CSRF, session rotation/revocation, TOTP replay counter, scoped hashed API keys, rate limiting and export redaction must be implemented and tested before auth milestone acceptance. No Phase 2 auth bypass pattern adopted |
+| ADR-007 | Unprivileged services + narrow typed root helper | **Validated** | WP4 executed Unix socket `0600`/parent `0700`, `SO_PEERCRED` policy enforcement, strict typed RPC validation (25 negative cases), no shell/exec ops, symlink/path confinement, malformed frames, safe errors, concurrency | Conditions: privileged VM tests required for real root `systemctl`/nftables (`inet h2mp`)/ownership/modes/cross-UID peercred/systemd sandbox; Go implementation; `openat2`/dir-fd confinement. WP4 ran unprivileged uid 1000 |
+| ADR-008 | Separate local auth adapter unit `h2mp-authd` | **Requires additional evidence** | WP6 validated signed snapshot, fail-closed TTL, clock skew/rollback, quota reservation, offline reconciliation; WP2 validated core callback shape `{addr, auth, tx}`; WP3 validated TLS/wrong-CA rejection | Architecture valid and not contradicted, but actual loopback HTTPS with private local CA trusted by core at `insecure: false` on target distros is not executed (OQ-08). Must test before M4 acceptance; HTTP loopback fallback requires explicit risk acceptance, never `insecure: true` on public links |
+| ADR-009 | Official Hysteria 2 core only; no embedded sing-box/multi-protocol | **Validated with modifications** | WP2 pinned commit/tags, built official Linux amd64 binary, executed config/auth/stats/online/kick/TLS/mTLS/update-check/reload tests; WP1 licence scan of official binary; Phase 2 source analysis of sing-box/GPL/closed-source alternatives | Modifications/clarifications recorded: (1) no `hysteria check` command — validation is startup-only; (2) managed units must explicitly disable core update check (source default enabled); (3) official `app` binary bundles GPL-3.0 `sagernet/sing` + `sing-tun` (client TUN path) and MPL-2.0 HashiCorp modules — legal review/decision required before distributing binaries; `core` module itself has no GPL deps; (4) `/kick` is one-shot, not durable revocation; (5) `/traffic`/`/online` in-memory reset on restart. Core choice retained; no reimplementation/embedded sing-box |
+| ADR-010 | Observability: DB rollups + journald logs + DB audit; no bundled stack | **Requires additional evidence** | No monitoring/audit/logging implementation or retention/volume test in Phase 4 | Must validate rollup/downsampling jobs, audit append-only enforcement/hash chain, redaction/canary tests, retention jobs and storage sizing during implementation |
+| ADR-011 | Native systemd Linux packaging; Docker optional for CP | **Requires additional evidence** | No installer, systemd unit, distro matrix, systemd-analyze security, or VM install/uninstall test executed; WSL lacked systemd/root privileges | Must validate on target distro matrix (OQ-02), signed installer, unit hardening, idempotent install/uninstall, no unrelated host changes before packaging milestone acceptance |
+| ADR-012 | Envelope AES-256-GCM, Argon2id, keyed HMAC tokens | **Validated** | WP8 executed per-record random DEK, AES-256-GCM with AAD binding/manifest HMAC, Argon2id KDF, wrong key/tamper fail closed, plaintext canary absent, master-key and backup-key rewrap; WP6 used Ed25519 snapshot signatures | Conditions: Linux key file `0600`/dir `0700` enforcement (Windows `chmod` gave `0o666`); final Argon2id parameters (OQ-15); keyed HMAC session/API/enrollment/subscription token implementation tests; constant-time timing review |
+| ADR-013 | Encrypted backup/restore with HMAC manifest and staged transactional restore | **Validated** | WP8 executed clean restore, partial restore, failed health-check rollback, missing/wrong master key rejection, archive/manifest tamper/truncation/rehash detection, path traversal rejection, backup-key and master-key rotation | Conditions: production Go implementation; separate master-key escrow and recovery-key custody (both required for DR); Linux file modes; CP/node backup integration with WP7 DB backup; pre-restore backup and step-up auth; version compatibility policy |
+| ADR-014 | Test/release engineering: Go/Vitest/Playwright/VM tests, signed SBOM releases | **Requires additional evidence** | Phase 4 executed isolated PoCs only; no CI pipeline, VM matrix, SAST/dependency/secret scans, signed release manifest, SBOM, or reproducible build pipeline exists | Must build CI, dual-dialect DB tests, VM e2e/privileged tests, signed release manifest/artifact verification, SBOM, offline verified bundle; Phase 4 tests are inputs, not a substitute |
+| ADR-015 | Observability/retention and audit separation (supports ADR-010) | **Requires additional evidence** | No audit/metrics implementation or retention test executed | Same implementation gates as ADR-010; verify append-only DB permissions, hash-chain verification, retention jobs (raw 15 d / 1m 90 d / 1h 13 mo; audit ≥365 d/2 y), no secrets in logs/exports/diagnostics |
+
+**Summary:** 7 ADRs Validated (001, 002, 003, 004, 007, 012, 013), 1 Validated with modifications (009), 0 Rejected, 0 Deferred, 7 Require additional evidence (005, 006, 008, 010, 011, 014, 015). These evidence gaps are implementation/milestone gates, not architecture blockers; see `implementation-readiness.md`.
+
+## 2. Reported modifications and clarifications (evidence-backed)
+
+1. **Config validation:** replace all claims that core offers `hysteria check` with the executed fact that pinned `v2.14.1` validates at server startup only. The config-apply sequence uses platform schema validation + staged startup health gate + rollback as interim baseline; a safe pre-apply mechanism remains OQ-06 (M3 gate).
+2. **Kick semantics:** `/kick` terminates active streams one-shot and is consumed by the next traffic log; it is not a ban. Disable/revoke must be enforced at auth; kick is an auxiliary active-stream termination action.
+3. **Stats/counters:** `/traffic` is cumulative in-memory and resets on restart; `/traffic?clear=true` is destructive; `/online` is in-memory; stats auth is exact `Authorization` header with static secret, empty secret disables auth, comparison is not constant-time. Agent must poll without clear, always use a non-empty secret, bind loopback, and detect resets conservatively.
+4. **Auth callback identity:** core sends only `{addr, auth, tx}`; `addr` is core-observed peer address; callback fires per QUIC connection. Identity/version must be resolved from `auth`; no client-supplied addr is available (body `addr` spoofing is not possible in this core callback).
+5. **Reload model:** TLS cert/key files hot-reload per handshake via mtime; no SIGHUP; all other config changes require process restart. Cert rotation does not require config/unit restart; config apply does.
+6. **Update check:** source default is enabled; every managed instance must explicitly disable (`--disable-update-check` or `HYSTERIA_DISABLE_UPDATE_CHECK=1`). No outbound `api.hy2.io` call is made by the platform update mechanism (signed manifests per ADR-014).
+7. **TLS pin caveat:** `pinSHA256` is enforced via `VerifyPeerCertificate`; pin-only profiles without a trusted CA require `tls.insecure: true` in the tested core, which bypasses CA/hostname validation except the pin. Managed profiles should use trusted CA with `insecure: false`; pin-only profiles need explicit risk acceptance. (Not a change to ADR text, recorded as security condition.)
+8. **Rotation/revocation:** PoC validated immediate old-cert rejection (new and keep-alive connections) and in-flight long-poll rejection within 0.465 s; architecture's optional overlap window and ≤30 s revocation cache remain policy decisions (OQ-24) that must be tested explicitly.
+9. **Licence and identity:** original-code licence recommendation Apache-2.0 pending legal decision; H2MP working name has web-screening conflicts (H2MP LTD UK active, other uses); official binary includes GPL-3.0 `sing`/`sing-tun` via client TUN path — legal review and binary distribution decision required before release (ADR-009 note, OQ-01). No legal clearance is claimed.
+10. **Windows POSIX mode limitation:** backup key file mode could not be enforced on Windows (`0o666`); Linux installer/helper must create `0600`/`0700` and verify.
+
+## 3. Phase 4 validation documents created
+
+- `architecture/validation/core-validation.md` (WP2)
+- `architecture/validation/agent-poc.md` (WP3)
+- `architecture/validation/helper-poc.md` (WP4)
+- `architecture/validation/accounting-validation.md` (WP5)
+- `architecture/validation/offline-policy.md` (WP6)
+- `architecture/validation/database-validation.md` (WP7)
+- `architecture/validation/backup-recovery.md` (WP8)
+- `architecture/validation/security-review.md` (WP9)
+- `architecture/validation/adr-validation-matrix.md` (WP10, this file)
+- `architecture/validation/implementation-readiness.md` (WP10/WP1)
+- `research/phase4-progress.md`, `research/phase4-consolidated-report.md`; master log `research/progress.md` updated.
+
+## 4. Architecture change log (every edit made in Phase 4)
+
+| File | Location | Change made | Evidence |
+|---|---|---|---|
+| `architecture/technology-decisions.md` | Header | Added pointer to Phase 4 validation matrix/status and no-silent-change note | WP10 |
+| `architecture/technology-decisions.md` | ADR-009 after Evidence/traceability | Added Phase 4 validation note: no `check`, update-check default, official binary GPL/MPL dependency legal review, core module clean | WP1 binary scan, WP2 source/tests, ADR matrix |
+| `architecture/agent-protocol.md` | §6 apply sequence steps 2 and 5 | Replaced assumed `hysteria check` with executed startup-validation reality and interim staged validation/rollback; noted explicit update-check disable; restart/reload and cert hot-reload facts | WP2 `wp2_core_results.json` |
+| `architecture/agent-protocol.md` | §12 sequence diagram | Replaced `(hysteria check)` step label with startup/pre-apply validation TBD | WP2 |
+| `architecture/deployment-modes.md` | §1.4 step 4 | Replaced "runs `hysteria check`" with staged startup validation/rollback description | WP2 |
+| `architecture/security-architecture.md` | §10 Injection | Removed `hysteria check` as fixed-binary example; listed `systemctl`, `nft -f` | WP2 |
+| `architecture/security-architecture.md` | §14 Stats API and Auth callback bullets | Added non-empty secret/empty-secret risk, non-constant-time compare, in-memory reset on restart, destructive `clear`, one-shot `/kick`; callback exact `{addr, auth, tx}`, core-observed peer addr, per-QUIC-connection cadence | WP2 |
+| `architecture/product-requirements.md` | CORE-02 Backend | Replaced `hysteria check`/dry validation with platform schema + staged startup validation | WP2 |
+| `architecture/product-requirements.md` | CORE-04 Acceptance | Replaced `hysteria check` pass with staged startup validation (no CLI exists) | WP2 |
+| `architecture/implementation-roadmap.md` | M3 Scope | Replaced `hysteria check mechanism` with platform schema + staged startup validation | WP2 |
+| `architecture/implementation-roadmap.md` | M3 Tests | Replaced "`hysteria check` availability verified..." with selected pre-apply validation mechanism test requirement | WP2 |
+| `architecture/open-questions.md` | OQ-01 | Added WP1 licence/name/GPL-binary status (still open) | WP1 |
+| `architecture/open-questions.md` | OQ-06 | Marked partially resolved: no `hysteria check`; startup-only validation; safe pre-apply mechanism open | WP2 |
+| `architecture/open-questions.md` | OQ-07 | Added WP6 evidence validating proposed default; product/risk acceptance still open | WP6 |
+| `architecture/open-questions.md` | OQ-08 | Added WP2 status: HTTPS/insecure options confirmed; private-CA loopback trust not yet executed; remains open | WP2 |
+| `architecture/open-questions.md` | OQ-09 | Marked resolved: callback fields, core-observed addr, per-connection cadence | WP2 |
+| `architecture/open-questions.md` | OQ-10 | Marked partially resolved: stats/kick/reset semantics validated; multi-version compatibility open | WP2, WP5, WP6 |
+| `architecture/open-questions.md` | OQ-15 | Added WP8 Argon2id params/custody details; final custody/params still open | WP8 |
+| `architecture/open-questions.md` | OQ-24 | Added WP3 immediate-revocation evidence; overlap/cache-TTL policy still open | WP3 |
+
+No Phase 3 ADR was deleted or silently rewritten; no `implementation/` files were created or modified; all research repositories remain untouched.

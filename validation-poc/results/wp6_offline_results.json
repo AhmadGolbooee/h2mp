@@ -1,0 +1,287 @@
+{
+  "tests": {
+    "snapshot_load_and_basic_decisions": {
+      "load": [
+        true,
+        "loaded"
+      ],
+      "valid": {
+        "allow": true,
+        "reason": "ok",
+        "session_id": "s-b6ed85466082",
+        "used": 0,
+        "quota": 1000,
+        "reserved": 400
+      },
+      "bad_password": {
+        "allow": false,
+        "reason": "bad_credential"
+      },
+      "disabled_user": {
+        "allow": false,
+        "reason": "user_disabled"
+      },
+      "expired_credential": {
+        "allow": false,
+        "reason": "credential_expired"
+      },
+      "unknown_user": {
+        "allow": false,
+        "reason": "unknown_user"
+      }
+    },
+    "tamper_and_version_checks": {
+      "tampered_payload_signature_fails": [
+        false,
+        "bad_signature"
+      ],
+      "wrong_signing_key_fails": [
+        false,
+        "bad_signature"
+      ],
+      "wrong_instance_fails": [
+        false,
+        "wrong_instance"
+      ],
+      "same_version_replay_rejected": [
+        false,
+        "non_monotonic_version"
+      ],
+      "version_rollback_rejected": [
+        false,
+        "non_monotonic_version"
+      ]
+    },
+    "snapshot_ttl_and_existing_sessions": {
+      "initial_allow": {
+        "allow": true,
+        "reason": "ok",
+        "session_id": "s-084fd62036b7",
+        "used": 0,
+        "quota": 1000,
+        "reserved": 100
+      },
+      "new_session_at_T0+900_deadline_fail_closed": {
+        "allow": false,
+        "reason": "snapshot_wall_expired"
+      },
+      "new_session_at_T0+901_fail_closed": {
+        "allow": false,
+        "reason": "snapshot_wall_expired"
+      },
+      "existing_session_continues_after_expiry": true,
+      "default_ttl_seconds": 900
+    },
+    "clock_skew": {
+      "ahead_10min_loads_but_shorter_validity": [
+        true,
+        {
+          "allow": true,
+          "reason": "ok",
+          "session_id": "s-4440a1b5c5e6",
+          "used": 0,
+          "quota": 1000,
+          "reserved": 100
+        },
+        {
+          "allow": false,
+          "reason": "snapshot_wall_expired"
+        }
+      ],
+      "behind_30s_loads": [
+        true,
+        {
+          "allow": true,
+          "reason": "ok",
+          "session_id": "s-6c87199ea5ac",
+          "used": 0,
+          "quota": 1000,
+          "reserved": 100
+        },
+        "new_session_after_901s_monotonic={'allow': False, 'reason': 'snapshot_ttl_elapsed_monotonic'}"
+      ],
+      "clock_behind_beyond_skew_rejected": [
+        false,
+        "issued_in_future_beyond_skew"
+      ],
+      "max_skew_seconds": 60
+    },
+    "quota_enforcement": {
+      "reserve_600_allowed": {
+        "allow": true,
+        "reason": "ok",
+        "session_id": "s-6cf7dd693f01",
+        "used": 0,
+        "quota": 1000,
+        "reserved": 600
+      },
+      "recorded_actual_650": "evt-b0ce745f5a2a472ea1d787d7e318b032",
+      "new_400_denied": {
+        "allow": false,
+        "reason": "quota_exceeded",
+        "used": 650,
+        "quota": 1000
+      },
+      "new_350_exact_quota_allowed": {
+        "allow": true,
+        "reason": "ok",
+        "session_id": "s-826685346f30",
+        "used": 650,
+        "quota": 1000,
+        "reserved": 350
+      },
+      "active_reservation_counts_denies_1": {
+        "allow": false,
+        "reason": "quota_exceeded",
+        "used": 1000,
+        "quota": 1000
+      },
+      "local_observed": 650
+    },
+    "offline_reconnect_and_conflicts": {
+      "pending_events": [
+        "evt-6ab2287f4c204bea9981b71dd3c393ff",
+        "evt-f3f1f0f31dd741e9b058cba1e1b1802a"
+      ],
+      "cp_partial_300": {
+        "users": {
+          "alice": {
+            "status": "conflict_hold_local_max",
+            "cp": 300,
+            "effective": 500,
+            "uncommitted": 500
+          },
+          "bob": {
+            "status": "reconciled",
+            "cp": 0,
+            "effective": 0,
+            "cleared_events": 0
+          },
+          "carol": {
+            "status": "reconciled",
+            "cp": 0,
+            "effective": 0,
+            "cleared_events": 0
+          }
+        },
+        "conflicts": [
+          {
+            "user": "alice",
+            "cp": 300,
+            "local_observed": 500,
+            "expected": 500,
+            "reason": "cp_below_local_observed_stale_or_delayed",
+            "pending_events_kept": 2
+          }
+        ],
+        "conflict_count": 1
+      },
+      "cp_full_500": {
+        "users": {
+          "alice": {
+            "status": "reconciled",
+            "cp": 500,
+            "effective": 500,
+            "cleared_events": 2
+          },
+          "bob": {
+            "status": "reconciled",
+            "cp": 0,
+            "effective": 0,
+            "cleared_events": 0
+          },
+          "carol": {
+            "status": "reconciled",
+            "cp": 0,
+            "effective": 0,
+            "cleared_events": 0
+          }
+        },
+        "conflicts": [],
+        "conflict_count": 0
+      },
+      "new_local_150_event": "evt-f203c3bacfc04576971173c83b6b260f",
+      "cp_stale_conflict_200": {
+        "users": {
+          "alice": {
+            "status": "conflict_hold_local_max",
+            "cp": 200,
+            "effective": 650,
+            "uncommitted": 150
+          },
+          "bob": {
+            "status": "reconciled",
+            "cp": 0,
+            "effective": 0,
+            "cleared_events": 0
+          },
+          "carol": {
+            "status": "reconciled",
+            "cp": 0,
+            "effective": 0,
+            "cleared_events": 0
+          }
+        },
+        "conflicts": [
+          {
+            "user": "alice",
+            "cp": 200,
+            "local_observed": 650,
+            "expected": 650,
+            "reason": "cp_below_local_observed_stale_or_delayed",
+            "pending_events_kept": 1
+          }
+        ],
+        "conflict_count": 1
+      },
+      "effective_after_conflict": 650,
+      "cp_catches_up_650": {
+        "users": {
+          "alice": {
+            "status": "reconciled",
+            "cp": 650,
+            "effective": 650,
+            "cleared_events": 1
+          },
+          "bob": {
+            "status": "reconciled",
+            "cp": 0,
+            "effective": 0,
+            "cleared_events": 0
+          },
+          "carol": {
+            "status": "reconciled",
+            "cp": 0,
+            "effective": 0,
+            "cleared_events": 0
+          }
+        },
+        "conflicts": [],
+        "conflict_count": 0
+      },
+      "pending_after_resolved": []
+    },
+    "no_snapshot_and_refresh": {
+      "no_snapshot": {
+        "allow": false,
+        "reason": "no_snapshot"
+      },
+      "refreshed_snapshot_version": 2,
+      "after_refresh": {
+        "allow": true,
+        "reason": "ok",
+        "session_id": "s-132ca5be473f",
+        "used": 650,
+        "quota": 1000,
+        "reserved": 100
+      }
+    }
+  },
+  "trade_offs": [
+    "Availability: during CP outage, existing sessions continue and new sessions are allowed only while a signed snapshot is within TTL (default 15 min).",
+    "Security: after TTL, new authentications fail closed; credential revocation/disablement made on CP is not visible offline until snapshot refresh (bounded by TTL).",
+    "Quota: local authd can only enforce quota to the last signed baseline plus observed local deltas; reservations can overrun when actual session usage exceeds the reservation, and overrun is recorded, never invented or dropped.",
+    "Clock skew: authd rejects snapshots issued too far in the future and caps validity by monotonic time since receipt so clock rollback cannot extend a snapshot indefinitely.",
+    "Reconciliation: local effective usage never decreases; stale/conflicting CP counters are flagged and pending immutable delta events are retried (deduped by event_id), avoiding double charge."
+  ]
+}

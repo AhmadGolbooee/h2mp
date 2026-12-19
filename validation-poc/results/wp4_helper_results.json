@@ -1,0 +1,489 @@
+{
+  "privilege_context": {
+    "uid": 1000,
+    "euid": 1000,
+    "gid": 1000,
+    "egid": 1000,
+    "note": "PoC executed unprivileged; root-only systemd/nftables/filesystem ownership changes were NOT executed"
+  },
+  "tests": {
+    "socket_permissions": {
+      "socket_path_mode": "0o600",
+      "socket_uid": 1000,
+      "parent_dir_mode": "0o700",
+      "parent_dir_uid": 1000,
+      "socket_is_unix_socket": true,
+      "world_or_group_accessible": false
+    },
+    "peer_credentials": {
+      "allowed_uid_current": {
+        "id": "r1",
+        "ok": true,
+        "result": {
+          "pong": true,
+          "protocol": 1,
+          "helper_version": "0.1.0-poc"
+        }
+      },
+      "accepted_peer_record": [
+        {
+          "pid": 402,
+          "uid": 1000,
+          "gid": 1000,
+          "allowed": true
+        }
+      ],
+      "configured_allowed_uid_0_response": {
+        "ok": false,
+        "error": {
+          "code": "permission_denied",
+          "message": "peer credentials do not match helper policy"
+        }
+      },
+      "configured_allowed_uid_0_peer_log": [
+        {
+          "pid": 402,
+          "uid": 1000,
+          "gid": 1000,
+          "allowed": false
+        }
+      ],
+      "configured_wrong_gid_response": {
+        "ok": false,
+        "error": {
+          "code": "permission_denied",
+          "message": "peer credentials do not match helper policy"
+        }
+      },
+      "configured_wrong_gid_peer_log": [
+        {
+          "pid": 402,
+          "uid": 1000,
+          "gid": 1000,
+          "allowed": false
+        }
+      ],
+      "so_peercred_struct": "pid,uid,gid (3 x int) via SO_PEERCRED"
+    },
+    "typed_rpc_valid": {
+      "ping": {
+        "id": "r1",
+        "ok": true,
+        "result": {
+          "pong": true,
+          "protocol": 1,
+          "helper_version": "0.1.0-poc"
+        }
+      },
+      "status_get": {
+        "id": "r4",
+        "ok": true,
+        "result": {
+          "instance": "node-1",
+          "state": "ready",
+          "mode": "unprivileged-poc"
+        }
+      },
+      "service_reload_dry_run": {
+        "id": "r5",
+        "ok": true,
+        "result": {
+          "validated": true,
+          "executed": false,
+          "argv_plan": [
+            "/usr/bin/systemctl",
+            "reload",
+            "h2mp-instance@node-1.service"
+          ],
+          "reason": "unprivileged PoC: systemd reload integration not executed"
+        }
+      }
+    },
+    "strict_validation": {
+      "unknown_op_exec": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "unknown_op",
+          "message": "operation not allowed"
+        }
+      },
+      "unknown_op_shell_run": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "unknown_op",
+          "message": "operation not allowed"
+        }
+      },
+      "unknown_extra_top_level": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "bad_request",
+          "message": "request must contain exactly id, op, params"
+        }
+      },
+      "missing_params": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "bad_request",
+          "message": "request must contain exactly id, op, params"
+        }
+      },
+      "id_numeric": {
+        "ok": false,
+        "error": {
+          "code": "bad_request",
+          "message": "invalid request id"
+        }
+      },
+      "id_bad_chars": {
+        "id": "bad id!",
+        "ok": false,
+        "error": {
+          "code": "bad_request",
+          "message": "invalid request id"
+        }
+      },
+      "params_list": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "params must be an object"
+        }
+      },
+      "ping_extra_param": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "ping takes no params"
+        }
+      },
+      "instance_traversal": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "invalid instance identifier"
+        }
+      },
+      "instance_injection": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "invalid instance identifier"
+        }
+      },
+      "instance_bool": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "invalid instance identifier"
+        }
+      },
+      "instance_too_long": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "invalid instance identifier"
+        }
+      },
+      "reload_unit_not_allowlisted": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "unit not in helper allowlist for this instance"
+        }
+      },
+      "reload_unit_injection": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "unit not in helper allowlist for this instance"
+        }
+      },
+      "reload_unit_cross_instance": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "unit not in helper allowlist for this instance"
+        }
+      },
+      "reload_extra_argv": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "service.reload requires exactly instance and unit"
+        }
+      },
+      "config_write_extra_field": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "config.write requires exactly path, content, sha256"
+        }
+      },
+      "config_write_bad_digest_format": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "invalid content digest format"
+        }
+      },
+      "config_write_digest_mismatch": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "content digest does not match content"
+        }
+      },
+      "config_write_path_traversal": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "path not in helper allowlist"
+        }
+      },
+      "config_write_absolute": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "path not in helper allowlist"
+        }
+      },
+      "config_write_wrong_ext": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "path not in helper allowlist"
+        }
+      },
+      "config_write_nul": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "invalid path"
+        }
+      },
+      "config_write_backslash": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "invalid path"
+        }
+      },
+      "config_write_oversized_content": {
+        "ok": false,
+        "error": {
+          "code": "frame_too_large",
+          "message": "request frame exceeds limit"
+        }
+      }
+    },
+    "malformed_frames": {
+      "empty_line": {
+        "ok": false,
+        "error": {
+          "code": "bad_frame",
+          "message": "empty request frame"
+        }
+      },
+      "garbage": {
+        "ok": false,
+        "error": {
+          "code": "bad_json",
+          "message": "request is not valid strict JSON object"
+        }
+      },
+      "invalid_utf8": {
+        "ok": false,
+        "error": {
+          "code": "bad_frame",
+          "message": "request is not valid UTF-8"
+        }
+      },
+      "duplicate_key": {
+        "ok": false,
+        "error": {
+          "code": "bad_json",
+          "message": "request is not valid strict JSON object"
+        }
+      },
+      "top_level_array": {
+        "ok": false,
+        "error": {
+          "code": "bad_request",
+          "message": "request must be a JSON object"
+        }
+      },
+      "deep_nesting": {
+        "ok": false,
+        "error": {
+          "code": "bad_json",
+          "message": "request is not valid strict JSON object"
+        }
+      },
+      "oversized_frame_5000": {
+        "ok": false,
+        "error": {
+          "code": "frame_too_large",
+          "message": "request frame exceeds limit"
+        }
+      },
+      "after_partial_disconnect_ping": {
+        "id": "m3",
+        "ok": true,
+        "result": {
+          "pong": true,
+          "protocol": 1,
+          "helper_version": "0.1.0-poc"
+        }
+      },
+      "no_newline_oversized": {
+        "ok": false,
+        "error": {
+          "code": "frame_too_large",
+          "message": "request frame exceeds limit"
+        }
+      }
+    },
+    "file_allowlist_and_symlinks": {
+      "write_ok": {
+        "id": "w1",
+        "ok": true,
+        "result": {
+          "written": "instances/node-1.yaml",
+          "bytes": 34,
+          "sha256": "b62745b0cce2e2d5c743da4cf72700fd1cefe6365e463279c956fd2431d49fe3"
+        }
+      },
+      "cert_write_ok": {
+        "id": "w2",
+        "ok": true,
+        "result": {
+          "written": "certs/node-1.crt",
+          "bytes": 64,
+          "sha256": "03c1a6f29ef093d7049e3d2cb72bd42a68dc0818a7bcfcf7024dd4af028cb084"
+        }
+      },
+      "overwrite_ok": {
+        "id": "w3",
+        "ok": true,
+        "result": {
+          "written": "instances/node-1.yaml",
+          "bytes": 33,
+          "sha256": "df906ed11fd048440cd408bbef4ee6dc3b275ce910198adb454db03114276ee5"
+        }
+      },
+      "disk_content_matches_updated": true,
+      "disk_cert_matches": true,
+      "symlink_target_write": {
+        "id": "w4",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "target is not a regular file"
+        }
+      },
+      "outside_file_untouched": true,
+      "symlink_dir_write": {
+        "id": "w5",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "allowlisted directory is not a safe directory"
+        }
+      },
+      "file_created_outside_after_symlink_dir": false,
+      "instances_dir_entries": [
+        "link.yaml",
+        "node-1.yaml"
+      ]
+    },
+    "no_shell_and_concurrency": {
+      "shell_related_imports_or_calls_in_poc_source": [],
+      "exec_ops_rejected": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "unknown_op",
+          "message": "operation not allowed"
+        }
+      },
+      "shell_run_rejected": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "unknown_op",
+          "message": "operation not allowed"
+        }
+      },
+      "reload_argv_plan": {
+        "id": "r5",
+        "ok": true,
+        "result": {
+          "validated": true,
+          "executed": false,
+          "argv_plan": [
+            "/usr/bin/systemctl",
+            "reload",
+            "h2mp-instance@node-1.service"
+          ],
+          "reason": "unprivileged PoC: systemd reload integration not executed"
+        }
+      },
+      "actual_systemctl_invoked": false,
+      "concurrent_pings_total": 8,
+      "concurrent_pings_ok": 8
+    },
+    "safe_errors": {
+      "error_codes_observed": [
+        "bad_frame",
+        "bad_json",
+        "bad_request",
+        "frame_too_large",
+        "invalid_params",
+        "unknown_op"
+      ],
+      "error_codes_defined": [
+        "bad_frame",
+        "bad_json",
+        "bad_request",
+        "frame_too_large",
+        "internal_error",
+        "invalid_params",
+        "permission_denied",
+        "unknown_op"
+      ],
+      "unknown_error_code_observed": [],
+      "leak_markers_found": [],
+      "note": "error responses contain closed-set codes and generic messages; no stack traces or filesystem paths"
+    }
+  },
+  "limitations": [
+    "Helper ran as uid 1000 without root; it could not perform real privileged systemd reload or nftables changes.",
+    "SO_PEERCRED enforcement was validated by rejecting a mismatched configured uid/gid; no second OS user was available to test a real cross-user connection.",
+    "Socket path/mode 0600 and parent dir 0700 were verified on the filesystem, but installation into a root-owned directory with fixed UID/GID ownership is a production packaging step and remains unvalidated.",
+    "The service.reload op returns a typed allowlisted argv plan only; actual exec of a fixed absolute binary as root and its failure handling require privileged integration tests."
+  ],
+  "socket_removed_after_stop": true
+}

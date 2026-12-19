@@ -1,0 +1,115 @@
+{
+  "temp_dir": "/tmp/h2mp-wp7-pg-v1upj7q8",
+  "port": 49853,
+  "tests": {
+    "server_version": "PostgreSQL 16.2 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit",
+    "pragmas_equivalent": {
+      "transaction_isolation": "read committed",
+      "server_version_num": "160002"
+    },
+    "migrations": {
+      "v1": {
+        "applied_versions": [
+          1
+        ]
+      },
+      "v2": {
+        "applied_versions": [
+          1,
+          2
+        ]
+      },
+      "rerun": {
+        "applied_versions": [
+          1,
+          2
+        ]
+      },
+      "newer_schema_rejected": "database schema version 2 is newer than binary supports (1)",
+      "checksum_tamper_rejected": "migration checksum mismatch for version 1"
+    },
+    "transaction_atomicity": {
+      "constraint_error": "new row for relation \"traffic_usage_buckets\" violates check constraint \"traffic_usage_buckets_tx_bytes_check\"",
+      "events_before": 0,
+      "events_after": 0,
+      "rolled_back": true
+    },
+    "constraints": {
+      "negative_bytes": "rejected: CheckViolation: new row for relation \"traffic_usage_events\" violates check constraint \"traffic_usage_events_tx_bytes_check\"",
+      "bad_status": "rejected: CheckViolation: new row for relation \"operation_tasks\" violates check constraint \"operation_tasks_status_check\"",
+      "duplicate_active_task_same_target": "rejected: UniqueViolation: duplicate key value violates unique constraint \"one_active_task_per_target\"",
+      "fk_missing_server": "rejected: ForeignKeyViolation: insert or update on table \"servers\" violates foreign key constraint \"servers_tenant_id_fkey\""
+    },
+    "concurrent_job_claim_skip_locked": {
+      "claimed_count": 20,
+      "unique": 20,
+      "expected": 20,
+      "missing": [],
+      "duplicates": 0
+    },
+    "lease_expiry_reclaim": {
+      "reclaimed_id": 1
+    },
+    "partial_unique_release_after_terminal": {
+      "completed_task": 1,
+      "target": "i0",
+      "new_task_allowed": 23
+    },
+    "concurrent_same_event": {
+      "outcomes": [
+        "applied",
+        "duplicate",
+        "duplicate",
+        "duplicate",
+        "duplicate",
+        "duplicate",
+        "duplicate",
+        "duplicate"
+      ],
+      "events": {
+        "count": 1,
+        "tx": "111",
+        "rx": "222"
+      },
+      "bucket": {
+        "tx": 111,
+        "rx": 222
+      }
+    },
+    "row_lock_contention": {
+      "lock_timeout_nowait": "LockNotAvailable: canceling statement due to lock timeout",
+      "nowait_ms": 203.3,
+      "blocking_writer": {
+        "result": "updated after wait",
+        "ms": 795.2
+      }
+    },
+    "consistent_logical_backup_restore": {
+      "source_events": 60,
+      "source_buckets": 2,
+      "writer_errors": [],
+      "restored_events": 60,
+      "tx_sum_equal": true,
+      "bucket_tx_sum_equal": true,
+      "bucket_event_mismatches": 0,
+      "restore_events_tx_sum": "170",
+      "restore_buckets_tx_sum": "170"
+    },
+    "crash_recovery": {
+      "marker_after_immediate_stop_restart": [
+        "crash-marker",
+        77,
+        88
+      ],
+      "recovery_log_excerpt": [
+        "2026-12-19 21:14:53.375 +0330 [548] LOG:  database system was not properly shut down; automatic recovery in progress",
+        "2026-12-19 21:14:53.379 +0330 [548] LOG:  redo starts at 0/14DE630",
+        "2026-12-19 21:14:53.423 +0330 [548] LOG:  redo done at 0/1D851B8 system usage: CPU: user: 0.01 s, system: 0.01 s, elapsed: 0.04 s",
+        "2026-12-19 21:14:53.452 +0330 [546] LOG:  checkpoint starting: end-of-recovery immediate wait",
+        "2026-12-19 21:14:53.637 +0330 [546] LOG:  checkpoint complete: wrote 1943 buffers (11.9%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.035 s, sync=0.143 s, total=0.188 s; sync files=665, longest=0.004 s, average=0.001 s; distance=8859 kB, estimate=8859 kB; lsn=0/1D851E0, redo lsn=0/1D851E0"
+      ]
+    }
+  },
+  "server_log_tail": "30 [490] LOG:  received immediate shutdown request\n2026-12-19 21:14:52.679 +0330 [490] LOG:  database system is shut down\n2026-12-19 21:14:52.993 +0330 [545] LOG:  starting PostgreSQL 16.2 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit\n2026-12-19 21:14:52.994 +0330 [545] LOG:  listening on IPv4 address \"127.0.0.1\", port 49853\n2026-12-19 21:14:52.998 +0330 [545] LOG:  listening on Unix socket \"/tmp/h2mp-wp7-pg-v1upj7q8/sock/.s.PGSQL.49853\"\n2026-12-19 21:14:53.006 +0330 [548] LOG:  database system was interrupted; last known up at 2026-12-19 21:14:51 +0330\n2026-12-19 21:14:53.375 +0330 [548] LOG:  database system was not properly shut down; automatic recovery in progress\n2026-12-19 21:14:53.379 +0330 [548] LOG:  redo starts at 0/14DE630\n2026-12-19 21:14:53.423 +0330 [548] LOG:  invalid record length at 0/1D851E0: expected at least 24, got 0\n2026-12-19 21:14:53.423 +0330 [548] LOG:  redo done at 0/1D851B8 system usage: CPU: user: 0.01 s, system: 0.01 s, elapsed: 0.04 s\n2026-12-19 21:14:53.452 +0330 [546] LOG:  checkpoint starting: end-of-recovery immediate wait\n2026-12-19 21:14:53.637 +0330 [546] LOG:  checkpoint complete: wrote 1943 buffers (11.9%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.035 s, sync=0.143 s, total=0.188 s; sync files=665, longest=0.004 s, average=0.001 s; distance=8859 kB, estimate=8859 kB; lsn=0/1D851E0, redo lsn=0/1D851E0\n2026-12-19 21:14:53.643 +0330 [545] LOG:  database system is ready to accept connections\n",
+  "temp_dir_removed": true
+}

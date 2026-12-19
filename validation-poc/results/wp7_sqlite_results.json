@@ -1,0 +1,110 @@
+{
+  "temp_dir": "C:\\Users\\X\\AppData\\Local\\Temp\\h2mp-wp7-sqlite-93uhs5fw",
+  "sqlite_version": "3.49.1",
+  "tests": {
+    "pragmas": {
+      "journal_mode": "wal",
+      "synchronous": 2,
+      "foreign_keys": 1,
+      "compile_options_subset": [
+        "ENABLE_FTS3",
+        "ENABLE_FTS4",
+        "ENABLE_FTS5",
+        "MAX_VARIABLE_NUMBER=32766",
+        "THREADSAFE=1"
+      ]
+    },
+    "migrations": {
+      "v1": {
+        "applied_versions": [
+          1
+        ]
+      },
+      "v2": {
+        "applied_versions": [
+          1,
+          2
+        ]
+      },
+      "rerun_noop": {
+        "applied_versions": [
+          1,
+          2
+        ]
+      },
+      "server_columns": [
+        "id",
+        "tenant_id",
+        "name",
+        "status"
+      ],
+      "newer_schema_rejected": "database schema version 2 is newer than binary supports (1)"
+    },
+    "transaction_atomicity": {
+      "constraint_error": "CHECK constraint failed: tx_bytes >= 0",
+      "events_before": 0,
+      "events_after": 0,
+      "rolled_back": true
+    },
+    "constraints": {
+      "negative_bytes": "rejected: CHECK constraint failed: tx_bytes >= 0",
+      "bad_status": "rejected: CHECK constraint failed: status IN ('queued','leased','dispatched','running','succeeded','failed','cancelled')",
+      "duplicate_active_task_same_target": "rejected: UNIQUE constraint failed: operation_tasks.target_type, operation_tasks.target_id",
+      "fk_missing_server": "rejected: FOREIGN KEY constraint failed"
+    },
+    "concurrent_job_claim": {
+      "claimed_count": 20,
+      "unique_claimed": 20,
+      "expected": 20,
+      "missing": [],
+      "duplicates": 0
+    },
+    "lease_expiry_reclaim": {
+      "reclaimed_task_id": 1,
+      "attempt": 2
+    },
+    "concurrent_same_event": {
+      "outcomes": [
+        "applied",
+        "duplicate",
+        "duplicate",
+        "duplicate",
+        "duplicate",
+        "duplicate",
+        "duplicate",
+        "duplicate"
+      ],
+      "events": {
+        "n": 1,
+        "tx": 111,
+        "rx": 222
+      },
+      "bucket": {
+        "tx_bytes": 111,
+        "rx_bytes": 222
+      }
+    },
+    "lock_contention": {
+      "second_writer_after_0.8s_hold": {
+        "ok": true,
+        "ms": 869.3
+      },
+      "short_timeout_result": "database is locked",
+      "short_timeout_ms": 284.2
+    },
+    "online_backup_consistency": {
+      "backup": {
+        "events": 23,
+        "buckets": 2,
+        "integrity": "ok",
+        "bucket_event_mismatches": 0
+      },
+      "background_writer_errors": [],
+      "wal_mode_backup_api": true
+    },
+    "corruption_detection": {
+      "detected": true,
+      "error": "database disk image is malformed"
+    }
+  }
+}

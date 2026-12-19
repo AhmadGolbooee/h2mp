@@ -1,0 +1,156 @@
+=== CLONE apernet-hysteria <- https://github.com/apernet/hysteria.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\apernet-hysteria'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...et-hysteria'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE ClickDevTech-CELERITY-panel <- https://github.com/ClickDevTech/CELERITY-panel.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\ClickDevTech-CELERITY-panel'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...ERITY-panel'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE ReturnFI-Blitz <- https://github.com/ReturnFI/Blitz.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\ReturnFI-Blitz'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...urnFI-Blitz'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE jonssonyan-h-ui <- https://github.com/jonssonyan/h-ui.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\jonssonyan-h-ui'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...sonyan-h-ui'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE SodiumCXI-hysteria2-dashboard <- https://github.com/SodiumCXI/hysteria2-dashboard.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\SodiumCXI-hysteria2-dashboard'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...2-dashboard'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE 0xd5f-ANY <- https://github.com/0xd5f/ANY.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\0xd5f-ANY'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...s\0xd5f-ANY'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE acidmiku-z_panel <- https://github.com/acidmiku/z_panel.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\acidmiku-z_panel'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...iku-z_panel'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE R3G1ST-FreeLink <- https://github.com/R3G1ST/FreeLink.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\R3G1ST-FreeLink'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...ST-FreeLink'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE shenaba-2s-ui <- https://github.com/shenaba/2s-ui.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\shenaba-2s-ui'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...enaba-2s-ui'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE georgetime1970-Hysteria2 <- https://github.com/georgetime1970/Hysteria2.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\georgetime1970-Hysteria2'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...0-Hysteria2'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE kaecho-Hi_Hysteria <- https://github.com/kaecho/Hi_Hysteria.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\kaecho-Hi_Hysteria'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...Hi_Hysteria'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE NedgNDG-hysteria2-install <- https://github.com/NedgNDG/hysteria2-install.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\NedgNDG-hysteria2-install'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...ia2-install'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE SodiumCXI-hysteria2-installer <- https://github.com/SodiumCXI/hysteria2-installer.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\SodiumCXI-hysteria2-installer'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...2-installer'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE Ptechgithub-hysteria-install <- https://github.com/Ptechgithub/hysteria-install.git
+EXIT 128
+git.exe : Cloning into 'D:\Project\hy\repositories\Ptechgithub-hysteria-install'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...ria-install'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+remote: Repository not found.
+fatal: repository 'https://github.com/Ptechgithub/hysteria-install.git/' not found
+=== CLONE flame1ce-hysteria2-install <- https://github.com/flame1ce/hysteria2-install.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\flame1ce-hysteria2-install'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...ia2-install'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE missuo-Hysteria2 <- https://github.com/missuo/Hysteria2.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\missuo-Hysteria2'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...o-Hysteria2'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE alariclin-A-Box <- https://github.com/alariclin/A-Box.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\alariclin-A-Box'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...iclin-A-Box'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE evozi-hysteria-install <- https://github.com/evozi/hysteria-install.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\evozi-hysteria-install'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...ria-install'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== CLONE Odik3-Hysteria2 <- https://github.com/Odik3/Hysteria2.git
+EXIT 0
+git.exe : Cloning into 'D:\Project\hy\repositories\Odik3-Hysteria2'...
+At C:\Users\X\AppData\Local\Temp\opencode\phase1-clone.ps1:36 char:10
++   $out = & git -c core.longpaths=true clone --no-single-branch $r.url ...
++          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into 'D...3-Hysteria2'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+=== DONE

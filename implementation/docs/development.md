@@ -1,0 +1,80 @@
+# Development Guide (M0)
+
+## Prerequisites
+
+- Go 1.26 or newer (validated locally with Go 1.27.3).
+- Git (optional; M0 build does not require repository metadata).
+- No third-party Go modules are used in M0; builds/tests need no module downloads.
+- Windows: PowerShell 5.1+ for `.ps1` scripts.
+- POSIX shell + `gofmt`/`go` for `.sh` scripts / Makefile.
+- A C compiler is required only for Go's `-race` detector; if unavailable locally, `ci` reports **NOT VERIFIED** for the race step (CI Linux runners normally provide one).
+
+## Layout
+
+```text
+cmd/h2mp/              placeholder CLI entrypoint
+internal/cli/          command dispatch/usage
+internal/version/      build metadata
+internal/config/       precedence/redaction skeleton + JSON file loader
+internal/logging/      slog JSON logger + redaction
+internal/release/      Ed25519 manifest sign/verify scaffolding
+internal/domain/       placeholder domain primitives
+internal/store/        interface-only placeholder (no drivers)
+internal/testutil/     test helpers + repo constraint tests
+migrations/            placeholder README only (no SQL)
+web/                   placeholder README only (no frontend)
+deploy/                placeholder README only (no units/installer)
+docs/                  M0 documentation
+scripts/               PowerShell + POSIX shell commands
+ci/                    CI template and branch protection notes
+```
+
+## Commands
+
+Windows (PowerShell):
+
+```powershell
+./scripts/ci.ps1                 # full M0 gates + build + acceptance
+./scripts/build.ps1              # build dist/h2mp (Linux amd64) + dist/h2mp.exe + placeholder manifest
+./scripts/static-check.ps1       # repository constraints/secret/provenance checks
+./scripts/manifest-verify.ps1    # release package tests (+ generated artifacts if -ManifestDir)
+./scripts/acceptance-m0.ps1      # M0 acceptance checks (builds unless -NoBuild)
+```
+
+POSIX (Linux/macOS/WSL with Go installed) and Makefile:
+
+```sh
+./scripts/ci.sh
+make ci
+make fmt vet test fuzz static build manifest-verify acceptance
+```
+
+Direct Go commands:
+
+```sh
+gofmt -l .
+go vet ./...
+go test -count=1 ./...
+go test -race ./...                 # requires C compiler
+go test -run='^$' -fuzz=FuzzDecodeManifest -fuzztime=2s ./internal/release
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+  -ldflags "-X h2mp.local/h2mp/internal/version.Version=0.0.0-m0 \
+            -X h2mp.local/h2mp/internal/version.Commit=unknown \
+            -X h2mp.local/h2mp/internal/version.Date=2026-12-19T00:00:00Z \
+            -X h2mp.local/h2mp/internal/version.Dirty=false" \
+  -o dist/h2mp ./cmd/h2mp
+```
+
+`scripts/build.ps1`/`build.sh` inject the version/commit/date/dirty values and also generate a placeholder `dist/manifest.json`, `dist/manifest.sig`, `dist/public.key` using an **ephemeral test key** through the Go release test (`TestPlaceholderArtifactsForBuiltBinary`). No production signing key is created or stored in M0.
+
+## CLI behavior (M0)
+
+- `h2mp version` — text build info.
+- `h2mp version --json` — deterministic JSON with `version`, `commit`, `date`, `dirty`, `go_version`, `os`, `arch`.
+- `h2mp --help` / `h2mp help` — usage listing `version` and `help`.
+- Unknown command/option — stable error to stderr, exit code 2, no stack trace.
+- No network/listeners/file writes.
+
+## CI gates
+
+`scripts/ci.ps1` / `scripts/ci.sh` run: `gofmt -l`, `go vet`, `go test -count=1`, `go test -race` (or explicit NOT VERIFIED when no C compiler), short fuzz seed run, static constraint/secret/provenance tests, build (Linux + native Windows where applicable), placeholder manifest generation/verification, M0 acceptance including negative checks (tampered manifest and deliberate failing test must fail). See `ci/README.md`.

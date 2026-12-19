@@ -1,0 +1,22 @@
+# M0 CI template (example provider syntax; adapt to chosen CI provider).
+# Runs the provider-neutral M0 gate script on a Linux runner with Go and gcc.
+name: m0-ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  m0:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+      - name: Run M0 gates and acceptance
+        run: ./scripts/ci.sh

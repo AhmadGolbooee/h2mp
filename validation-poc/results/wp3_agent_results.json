@@ -1,0 +1,323 @@
+{
+  "temp_dir": "C:\\Users\\X\\AppData\\Local\\Temp\\h2mp-wp3-2174lat0",
+  "port": 65302,
+  "tls": {
+    "server_cert_san": "DNS:localhost, IP:127.0.0.1 (ECDSA P-256, separate server CA)",
+    "client_auth": "CERT_OPTIONAL on socket; /v1/agent/* requires a certificate issued by separate Agent CA",
+    "identity": "agent_id derived exclusively from client certificate CN; request-signing ECDSA P-256 over method,path,timestamp,nonce,body_sha256",
+    "python": "3.12.10",
+    "openssl": "OpenSSL 3.0.16 11 Feb 2025"
+  },
+  "tests": {
+    "enrollment": {
+      "valid_token": [
+        200,
+        {
+          "agent_id": "agent-bb0fa6a46f6d",
+          "cert_prefix": "-----BEGIN CERTIFICATE-----",
+          "server_time": 1797702634.8498416
+        }
+      ],
+      "token_reuse": [
+        409,
+        {
+          "error": "token_already_used"
+        }
+      ],
+      "unknown_token": [
+        401,
+        {
+          "error": "invalid_token"
+        }
+      ],
+      "expired_token": [
+        401,
+        {
+          "error": "token_expired"
+        }
+      ],
+      "bad_csr_on_used_token_status": [
+        409,
+        {
+          "error": "token_already_used"
+        }
+      ],
+      "second_valid_token_bad_csr": [
+        400,
+        {
+          "error": "csr_rejected",
+          "detail": "error parsing asn1 value: ParseError { kind: UnexpectedTag { actual: Tag { value: 0, constructed: false, class: Universal } } }"
+        }
+      ],
+      "token_reusable_after_bad_csr": true
+    },
+    "mtls_authentication": {
+      "no_client_cert": [
+        401,
+        "{\"error\":\"client_certificate_required\"}"
+      ],
+      "rogue_ca_client_cert": {
+        "tls_failed": true,
+        "exception": "RemoteDisconnected",
+        "detail": "Remote end closed connection without response"
+      },
+      "wrong_server_ca_on_client": {
+        "tls_failed": true,
+        "exception": "SSLCertVerificationError",
+        "detail": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1010)"
+      },
+      "identity_header_mismatch": [
+        403,
+        {
+          "error": "identity_mismatch"
+        }
+      ],
+      "query_agent_id_ignored_cross_agent_queue": {
+        "agent_a_status": 200,
+        "agent_a_commands": [],
+        "expected": "empty; agent B's command is not visible to agent A"
+      }
+    },
+    "signed_requests": {
+      "first_valid": [
+        200,
+        {
+          "commands": [],
+          "server_time": 1797702635.2025728
+        }
+      ],
+      "replay_same_nonce": [
+        409,
+        {
+          "error": "nonce_replayed"
+        }
+      ],
+      "stale_timestamp_1h": [
+        401,
+        {
+          "error": "stale_or_future_timestamp"
+        }
+      ],
+      "tampered_body_bad_signature": [
+        401,
+        {
+          "error": "invalid_signature"
+        }
+      ],
+      "missing_sig_values": [
+        401,
+        {
+          "error": "missing_signature_headers"
+        }
+      ],
+      "cross_agent_ack_agent_b_command": [
+        404,
+        {
+          "error": "command_not_found"
+        }
+      ],
+      "skew_window_seconds": 60
+    },
+    "long_poll_timing": {
+      "empty_poll_wait_1s": {
+        "status": 200,
+        "commands": [],
+        "elapsed_s": 1.054
+      },
+      "held_poll_wait_2s_woken_by_enqueue_after_0.4s": {
+        "command_id": "cmd-000002",
+        "status": 200,
+        "delivered": [
+          "cmd-000002"
+        ],
+        "elapsed_s": 0.401,
+        "attempt": 1
+      }
+    },
+    "delivery_dedupe_ack": {
+      "redelivered_before_ack": {
+        "status": 200,
+        "commands": [
+          {
+            "command_id": "cmd-000002",
+            "type": "reload",
+            "payload": {
+              "instance": "node-a"
+            },
+            "attempt": 2
+          }
+        ]
+      },
+      "first_delivery_handled": [
+        {
+          "command_id": "cmd-000002",
+          "executed": true,
+          "acked": true,
+          "ack_response": {
+            "ok": true,
+            "duplicate": false
+          }
+        }
+      ],
+      "duplicate_ack_same_result": [
+        200,
+        {
+          "ok": true,
+          "duplicate": true
+        }
+      ],
+      "conflicting_ack_rejected": [
+        409,
+        {
+          "error": "conflicting_ack"
+        }
+      ],
+      "poll_after_ack": {
+        "status": 200,
+        "commands": []
+      },
+      "stale_duplicate_agent_side": [
+        {
+          "command_id": "cmd-000002",
+          "executed": false,
+          "reason": "duplicate_already_processed"
+        },
+        {
+          "command_id": "cmd-000002",
+          "executed": false,
+          "reason": "duplicate_already_processed"
+        }
+      ],
+      "total_executions": 1
+    },
+    "interruption_and_reconnect": {
+      "crash_before_ack_execution": [
+        {
+          "command_id": "cmd-000003",
+          "executed": true,
+          "acked": false,
+          "simulated_crash": true
+        }
+      ],
+      "redelivered_after_restart": [
+        {
+          "command_id": "cmd-000003",
+          "type": "apply-config",
+          "payload": {
+            "instance": "node-a",
+            "gen": 8
+          },
+          "attempt": 2
+        }
+      ],
+      "recovery_actions": [
+        {
+          "command_id": "cmd-000003",
+          "action": "re-ack_without_reexecution",
+          "status": 200,
+          "ack": {
+            "ok": true,
+            "duplicate": false
+          }
+        }
+      ],
+      "aborted_long_poll_closed_after_0.2s": "no response expected; server handles closed connection",
+      "command_enqueued_after_abort": "cmd-000004",
+      "next_poll_delivery": {
+        "status": 200,
+        "commands": [
+          {
+            "command_id": "cmd-000004",
+            "type": "healthcheck",
+            "payload": {
+              "instance": "node-a"
+            },
+            "attempt": 2
+          }
+        ]
+      },
+      "handled_after_abort": [
+        {
+          "command_id": "cmd-000004",
+          "executed": true,
+          "acked": true,
+          "ack_response": {
+            "ok": true,
+            "duplicate": false
+          }
+        }
+      ],
+      "crash_command_execution_count": 1,
+      "total_executions_in_agent_wal_log": 3
+    },
+    "certificate_rotation": {
+      "initial_poll_keepalive": 200,
+      "rotate": [
+        200,
+        {
+          "agent_id": "agent-bb0fa6a46f6d",
+          "new_cert_prefix": "-----BEGIN CERTIFICATE-----"
+        }
+      ],
+      "old_cert_new_connection_rejected": [
+        403,
+        {
+          "error": "certificate_rotated_or_revoked"
+        }
+      ],
+      "keepalive_connection_old_cert_after_rotation_rejected": [
+        403,
+        {
+          "error": "certificate_rotated_or_revoked"
+        }
+      ],
+      "new_cert_fresh_connection_works": 200,
+      "note": "rotation issues a new cert for same agent and revokes old fingerprint; revocation is enforced per request from the peer certificate fingerprint, not only at TLS handshake"
+    },
+    "revocation": {
+      "admin_wrong_token": [
+        401,
+        {
+          "error": "admin_auth_required"
+        }
+      ],
+      "admin_revoke": [
+        200,
+        {
+          "ok": true,
+          "agent_id": "agent-4771512bc355",
+          "revoked": true
+        }
+      ],
+      "in_flight_long_poll_after_revoke": {
+        "status": 403,
+        "body": {
+          "error": "agent_revoked"
+        },
+        "elapsed": 0.465
+      },
+      "next_request_after_revoke": [
+        403,
+        {
+          "error": "agent_revoked"
+        }
+      ]
+    }
+  },
+  "summary": {
+    "enrollment_one_time_token": true,
+    "signed_request_replay_rejected": true,
+    "stale_timestamp_rejected": true,
+    "cross_agent_isolation": true,
+    "long_poll_timeout": true,
+    "long_poll_wakeup": true,
+    "redelivery_before_ack": true,
+    "dedupe_no_reexecution": true,
+    "crash_no_reexecution": true,
+    "revocation_rejects_next_request": true,
+    "revocation_wakes_long_poll": true,
+    "rotation_old_cert_rejected": true,
+    "rotation_new_cert_works": true,
+    "keepalive_connection_old_cert_rejected_after_rotation": true
+  }
+}

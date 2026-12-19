@@ -1,0 +1,222 @@
+{
+  "tests": {
+    "version": {
+      "cmd": [
+        "/tmp/h2mp-wp2-ydcpjmr8/hysteria",
+        "version"
+      ],
+      "rc": 0,
+      "stdout": "\n\u2591\u2588\u2591\u2588\u2591\u2588\u2591\u2588\u2591\u2588\u2580\u2580\u2591\u2580\u2588\u2580\u2591\u2588\u2580\u2580\u2591\u2588\u2580\u2584\u2591\u2580\u2588\u2580\u2591\u2588\u2580\u2588\u2591\u2591\u2591\u2580\u2580\u2584\n\u2591\u2588\u2580\u2588\u2591\u2591\u2588\u2591\u2591\u2580\u2580\u2588\u2591\u2591\u2588\u2591\u2591\u2588\u2580\u2580\u2591\u2588\u2580\u2584\u2591\u2591\u2588\u2591\u2591\u2588\u2580\u2588\u2591\u2591\u2591\u2584\u2580\u2591\n\u2591\u2580\u2591\u2580\u2591\u2591\u2580\u2591\u2591\u2580\u2580\u2580\u2591\u2591\u2580\u2591\u2591\u2580\u2580\u2580\u2591\u2580\u2591\u2580\u2591\u2580\u2580\u2580\u2591\u2580\u2591\u2580\u2591\u2591\u2591\u2580\u2580\u2580\n\na powerful, lightning fast and censorship resistant proxy\nAperture Internet Laboratory <https://github.com/apernet>\n\nVersion:\tUnknown\nBuildDate:\tUnknown\nBuildType:\tUnknown\nToolchain:\tUnknown\nCommitHash:\tUnknown\nPlatform:\tUnknown\nArchitecture:\tUnknown\nLibraries:\tquic-go=Unknown\n",
+      "stderr": ""
+    },
+    "server_help": {
+      "cmd": [
+        "/tmp/h2mp-wp2-ydcpjmr8/hysteria",
+        "server",
+        "--help"
+      ],
+      "rc": 0,
+      "stdout": "Server mode\n\nUsage:\n  hysteria server [flags]\n\nFlags:\n  -h, --help   help for server\n\nGlobal Flags:\n  -c, --config string          config file\n      --disable-update-check   disable update check (default true)\n  -f, --log-format string      log format (default \"console\")\n  -l, --log-level string       log level (default \"info\")\n",
+      "stderr": ""
+    },
+    "root_help": {
+      "cmd": [
+        "/tmp/h2mp-wp2-ydcpjmr8/hysteria",
+        "--help"
+      ],
+      "rc": 0,
+      "stdout": "\n\u2591\u2588\u2591\u2588\u2591\u2588\u2591\u2588\u2591\u2588\u2580\u2580\u2591\u2580\u2588\u2580\u2591\u2588\u2580\u2580\u2591\u2588\u2580\u2584\u2591\u2580\u2588\u2580\u2591\u2588\u2580\u2588\u2591\u2591\u2591\u2580\u2580\u2584\n\u2591\u2588\u2580\u2588\u2591\u2591\u2588\u2591\u2591\u2580\u2580\u2588\u2591\u2591\u2588\u2591\u2591\u2588\u2580\u2580\u2591\u2588\u2580\u2584\u2591\u2591\u2588\u2591\u2591\u2588\u2580\u2588\u2591\u2591\u2591\u2584\u2580\u2591\n\u2591\u2580\u2591\u2580\u2591\u2591\u2580\u2591\u2591\u2580\u2580\u2580\u2591\u2591\u2580\u2591\u2591\u2580\u2580\u2580\u2591\u2580\u2591\u2580\u2591\u2580\u2580\u2580\u2591\u2580\u2591\u2580\u2591\u2591\u2591\u2580\u2580\u2580\n\na powerful, lightning fast and censorship resistant proxy\nAperture Internet Laboratory <https://github.com/apernet>\n\nVersion:\tUnknown\nBuildDate:\tUnknown\nBuildType:\tUnknown\nToolchain:\tUnknown\nCommitHash:\tUnknown\nPlatform:\tUnknown\nArchitecture:\tUnknown\nLibraries:\tquic-go=Unknown\n\nUsage:\n  hysteria [flags]\n  hysteria [command]\n\nAvailable Commands:\n  acl          ACL utilities\n  cert         Generate a self-signed TLS certificate\n  check-update Check for updates\n  client       Client mode\n  completion   Generate the autocompletion script for the specified shell\n  ech          Generate ECH keys and client configuration\n  help         Help about any command\n  ping         Ping mode\n  server       Server mode\n  share        Generate share URI\n  speedtest    Speed test mode\n  version      Show version\n\nFlags:\n  -c, --config string          config file\n      --disable-update-check   disable update check (default true)\n  -h, --help                   help for hysteria\n  -f, --log-format string      log format (default \"console\")\n  -l, --log-level string       log level (default \"info\")\n\nUse \"hysteria [command] --help\" for more information about a command.\n",
+      "stderr": ""
+    },
+    "config_validation_negative_cases": {
+      "missing_tls_and_acme": {
+        "rc": 1,
+        "excerpt": "2026-12-19T21:05:19+03:30\t\u001b[34mINFO\u001b[0m\tserver mode\n2026-12-19T21:05:19+03:30\t\u001b[31mFATAL\u001b[0m\tfailed to load server config\t{\"error\": \"invalid config: tls: must set either tls or acme\"}"
+      },
+      "both_tls_and_acme": {
+        "rc": 1,
+        "excerpt": "2026-12-19T21:05:19+03:30\t\u001b[34mINFO\u001b[0m\tserver mode\n2026-12-19T21:05:19+03:30\t\u001b[31mFATAL\u001b[0m\tfailed to load server config\t{\"error\": \"invalid config: tls: cannot set both tls and acme\"}"
+      },
+      "invalid_sni_guard": {
+        "rc": 1,
+        "excerpt": "2026-12-19T21:05:19+03:30\t\u001b[34mINFO\u001b[0m\tserver mode\n2026-12-19T21:05:19+03:30\t\u001b[31mFATAL\u001b[0m\tfailed to load server config\t{\"error\": \"invalid config: tls.sniGuard: unsupported SNI guard\"}"
+      },
+      "missing_auth_type": {
+        "rc": 1,
+        "excerpt": "2026-12-19T21:05:19+03:30\t\u001b[34mINFO\u001b[0m\tserver mode\n2026-12-19T21:05:19+03:30\t\u001b[31mFATAL\u001b[0m\tfailed to load server config\t{\"error\": \"invalid config: auth.type: empty auth type\"}"
+      },
+      "auth_http_missing_url": {
+        "rc": 1,
+        "excerpt": "2026-12-19T21:05:19+03:30\t\u001b[34mINFO\u001b[0m\tserver mode\n2026-12-19T21:05:19+03:30\t\u001b[31mFATAL\u001b[0m\tfailed to load server config\t{\"error\": \"invalid config: auth.http.url: empty auth http url\"}"
+      },
+      "missing_cert_file": {
+        "rc": 1,
+        "excerpt": "2026-12-19T21:05:19+03:30\t\u001b[34mINFO\u001b[0m\tserver mode\n2026-12-19T21:05:19+03:30\t\u001b[31mFATAL\u001b[0m\tfailed to load server config\t{\"error\": \"invalid config: tls.cert: stat /nonexistent/nope.crt: no such file or directory\"}"
+      }
+    },
+    "server_started": {
+      "pid": 434,
+      "alive": true,
+      "listen": "127.0.0.1:54501",
+      "stats": "127.0.0.1:56617",
+      "log": "2026-12-19T21:05:19+03:30\t\u001b[34mINFO\u001b[0m\tserver mode\n2026-12-19T21:05:19+03:30\t\u001b[34mINFO\u001b[0m\ttraffic stats server up and running\t{\"listen\": \"127.0.0.1:56617\"}\n2026-12-19T21:05:19+03:30\t\u001b[34mINFO\u001b[0m\tserver up and running\t{\"listen\": \"127.0.0.1:54501\"}\n"
+    },
+    "client_start_log": {
+      "alive": true,
+      "rc": null,
+      "log": "2026-12-19T21:05:19+03:30\t\u001b[34mINFO\u001b[0m\tclient mode\n2026-12-19T21:05:19+03:30\t\u001b[34mINFO\u001b[0m\tconnected to server\t{\"addr\": \"127.0.0.1:54501\", \"udpEnabled\": true, \"tx\": 0, \"ech\": false, \"count\": 1}\n2026-12-19T21:05:19+03:30\t\u001b[34mINFO\u001b[0m\tTCP forwarding listening\t{\"addr\": \"127.0.0.1:59661\", \"remote\": \"127.0.0.1:19091\"}\n",
+      "cfg": "server: 127.0.0.1:54501\nauth: good-token\ntls:\n  sni: localhost\n  ca: /tmp/h2mp-wp2-ydcpjmr8/ca.crt\ntcpForwarding:\n  - listen: 127.0.0.1:59661\n    remote: 127.0.0.1:19091\n"
+    },
+    "echo_via_official_core": {
+      "ok": true,
+      "detail": {
+        "bytes_echoed": 18
+      },
+      "forward_listen": 59661
+    },
+    "auth_callback_first": {
+      "count": 1,
+      "callbacks": [
+        {
+          "path": "/auth",
+          "at": 1797701719.95,
+          "keys": [
+            "addr",
+            "auth",
+            "tx"
+          ],
+          "body": {
+            "addr": "127.0.0.1:54956",
+            "auth": "good-token",
+            "tx": 0
+          },
+          "content_type": "application/json",
+          "remote_addr_seen_by_auth_http": "127.0.0.1"
+        }
+      ],
+      "fields": [
+        "addr",
+        "auth",
+        "tx"
+      ],
+      "addr_is_loopback_peer": true,
+      "server_listen": "127.0.0.1:54501",
+      "callback_addr_source": "core h.conn.RemoteAddr(); no client-supplied addr exists in callback JSON"
+    },
+    "stats_without_secret": {
+      "status": 401,
+      "body": "unauthorized"
+    },
+    "traffic_poll_without_clear": {
+      "poll1": {
+        "status": 200,
+        "body": "{\"user-001\":{\"tx\":18,\"rx\":18}}"
+      },
+      "poll2": {
+        "status": 200,
+        "body": "{\"user-001\":{\"tx\":18,\"rx\":18}}"
+      },
+      "online": {
+        "status": 200,
+        "body": "{\"user-001\":1}"
+      }
+    },
+    "traffic_clear_semantics": {
+      "clear_poll": {
+        "status": 200,
+        "body": "{\"user-001\":{\"tx\":18,\"rx\":18}}"
+      },
+      "next_poll": {
+        "status": 200,
+        "body": "{}"
+      },
+      "online_after_clear": {
+        "status": 200,
+        "body": "{\"user-001\":1}"
+      }
+    },
+    "traffic_after_more_data": {
+      "echo_ok": true,
+      "poll": {
+        "status": 200,
+        "body": "{\"user-001\":{\"tx\":32,\"rx\":32}}"
+      }
+    },
+    "auth_callback_after_new_streams": {
+      "count": 1,
+      "note": "new TCP forwarding connections on the existing QUIC connection"
+    },
+    "dump_streams": {
+      "status": 200,
+      "body": "{\"streams\":[]}\n"
+    },
+    "kick_semantics": {
+      "before_kick_echo": "before-kick",
+      "kick_http": {
+        "status": 200,
+        "body": ""
+      },
+      "online_immediately_after_kick": "{\"user-001\":1}",
+      "same_connection_after_kick": {
+        "error": null,
+        "data": "",
+        "empty_means_closed": true
+      },
+      "new_tcp_connection_after_kick": {
+        "ok": true,
+        "detail": {
+          "bytes_echoed": 21
+        }
+      },
+      "online_after_kick": "{\"user-001\":1}",
+      "auth_callback_count_after_kick": 2,
+      "traffic_after_kick": "{\"user-001\":{\"tx\":64,\"rx\":64}}",
+      "source_observation": "KickMap entry is consumed and deleted on the first LogTraffic call; kick is one-shot stream termination, not a ban."
+    },
+    "online_after_client_disconnect": "{}",
+    "wrong_auth": {
+      "echo_ok": false,
+      "detail": "ConnectionRefusedError: [Errno 111] Connection refused",
+      "log_excerpt": "2026-12-19T21:05:23+03:30\t\u001b[34mINFO\u001b[0m\tclient mode\n2026-12-19T21:05:23+03:30\t\u001b[31mFATAL\u001b[0m\tfailed to initialize client\t{\"error\": \"authentication error, HTTP status code: 404\"}\n"
+    },
+    "tls_wrong_ca": {
+      "echo_ok": false,
+      "detail": "ConnectionRefusedError: [Errno 111] Connection refused",
+      "log_excerpt": "2026-12-19T21:05:25+03:30\t\u001b[34mINFO\u001b[0m\tclient mode\n2026-12-19T21:05:25+03:30\t\u001b[31mFATAL\u001b[0m\tfailed to initialize client\t{\"error\": \"connect error: INTERNAL_ERROR (local): tls: failed to verify certificate: x509: certificate signed by unknown authority\"}\n"
+    },
+    "tls_pin_sha256_correct": {
+      "echo_ok": true,
+      "detail": {
+        "bytes_echoed": 8
+      },
+      "pin": "a844914144489217bc8029d0ed8aa0acd5f0bf1d1da4086ff8dd7d82e685454d"
+    },
+    "tls_pin_sha256_wrong": {
+      "echo_ok": false,
+      "detail": "ConnectionRefusedError: [Errno 111] Connection refused",
+      "pin": "0000000000000000000000000000000000000000000000000000000000000000",
+      "log_excerpt": "2026-12-19T21:05:28+03:30\t\u001b[34mINFO\u001b[0m\tclient mode\n2026-12-19T21:05:28+03:30\t\u001b[31mFATAL\u001b[0m\tfailed to initialize client\t{\"error\": \"connect error: INTERNAL_ERROR (local): no certificate matches the pinned hash\"}\n"
+    },
+    "cert_reload_without_restart": {
+      "before_reload_ca1_ok": {
+        "ok": true,
+        "detail": {
+          "bytes_echoed": 10
+        }
+      },
+      "after_file_replace_ca2_ok_same_server_pid": {
+        "ok": true,
+        "detail": {
+          "bytes_echoed": 18
+        },
+        "server_pid": 434,
+        "server_alive": true
+      },
+      "after_reload_ca1_fails": {
+        "echo_ok": false,
+        "detail": "ConnectionRefusedError: [Errno 111] Connection refused",
+        "log_excerpt": "2026-12-19T21:05:32+03:30\t\u001b[34mINFO\u001b[0m\tclient mode\n2026-12-19T21:05:32+03:30\t\u001b[31mFATAL\u001b[0m\tfailed to initialize client\t{\"error\": \"connect error: INTERNAL_ERROR (local): tls: failed to verify certificate: x509: certificate signed by unknown authority\"}\n"
+      },
+      "mechanism": "LocalCertificateLoader checks cert/key mtime on each TLS handshake; source has no SIGHUP handler (signals: SIGINT, SIGTERM only)."
+    },
+    "restart_counter_reset"

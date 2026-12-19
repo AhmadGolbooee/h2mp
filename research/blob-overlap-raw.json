@@ -1,0 +1,218 @@
+﻿[
+    {
+        "a":  "Odik3-Hysteria2",
+        "b":  "ReturnFI-Blitz",
+        "shared_blobs":  25,
+        "a_total":  121,
+        "b_total":  159,
+        "pct_of_smaller":  20.7,
+        "sample":  "core/scripts/webpanel/routers/basic/basic.py; core/scripts/webpanel/middleware/request.py; core/scripts/webpanel/session/session.py; core/scripts/webpanel/exception_handler/handler.py; core/scripts/webpanel/routers/api/__init__.py; core/scripts/webpanel/routers/basic/__init__.py"
+    },
+    {
+        "a":  "0xd5f-ANY",
+        "b":  "ReturnFI-Blitz",
+        "shared_blobs":  24,
+        "a_total":  178,
+        "b_total":  159,
+        "pct_of_smaller":  15.1,
+        "sample":  "core/scripts/webpanel/assets/js/base.js; core/scripts/webpanel/routers/api/__init__.py; core/scripts/webpanel/routers/basic/__init__.py; core/scripts/webpanel/routers/api/v1/schema/config/singbox.py; core/scripts/telegrambot/utils/settings.py; core/scripts/services_status.sh"
+    },
+    {
+        "a":  "0xd5f-ANY",
+        "b":  "Odik3-Hysteria2",
+        "shared_blobs":  13,
+        "a_total":  178,
+        "b_total":  121,
+        "pct_of_smaller":  10.7,
+        "sample":  "core/scripts/webpanel/routers/basic/__init__.py; LICENSE; core/scripts/webpanel/middleware/__init__.py; core/scripts/webpanel/routers/user/__init__.py; core/scripts/webpanel/routers/api/v1/schema/config/singbox.py; core/scripts/webpanel/openapi/__init__.py"
+    },
+    {
+        "a":  "alariclin-A-Box",
+        "b":  "Odik3-Hysteria2",
+        "shared_blobs":  2,
+        "a_total":  187,
+        "b_total":  121,
+        "pct_of_smaller":  1.7,
+        "sample":  "LICENSE; core/scripts/telegrambot/utils/__init__.py"
+    },
+    {
+        "a":  "jonssonyan-h-ui",
+        "b":  "shenaba-2s-ui",
+        "shared_blobs":  1,
+        "a_total":  231,
+        "b_total":  785,
+        "pct_of_smaller":  0.4,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "kaecho-Hi_Hysteria",
+        "b":  "Odik3-Hysteria2",
+        "shared_blobs":  1,
+        "a_total":  77,
+        "b_total":  121,
+        "pct_of_smaller":  1.3,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "jonssonyan-h-ui",
+        "b":  "ReturnFI-Blitz",
+        "shared_blobs":  1,
+        "a_total":  231,
+        "b_total":  159,
+        "pct_of_smaller":  0.6,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "jonssonyan-h-ui",
+        "b":  "Odik3-Hysteria2",
+        "shared_blobs":  1,
+        "a_total":  231,
+        "b_total":  121,
+        "pct_of_smaller":  0.8,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "ReturnFI-Blitz",
+        "b":  "shenaba-2s-ui",
+        "shared_blobs":  1,
+        "a_total":  159,
+        "b_total":  785,
+        "pct_of_smaller":  0.6,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "SodiumCXI-hysteria2-dashboard",
+        "b":  "SodiumCXI-hysteria2-installer",
+        "shared_blobs":  1,
+        "a_total":  112,
+        "b_total":  5,
+        "pct_of_smaller":  20,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "Odik3-Hysteria2",
+        "b":  "shenaba-2s-ui",
+        "shared_blobs":  1,
+        "a_total":  121,
+        "b_total":  785,
+        "pct_of_smaller":  0.8,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "kaecho-Hi_Hysteria",
+        "b":  "ReturnFI-Blitz",
+        "shared_blobs":  1,
+        "a_total":  77,
+        "b_total":  159,
+        "pct_of_smaller":  1.3,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "kaecho-Hi_Hysteria",
+        "b":  "shenaba-2s-ui",
+        "shared_blobs":  1,
+        "a_total":  77,
+        "b_total":  785,
+        "pct_of_smaller":  1.3,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "jonssonyan-h-ui",
+        "b":  "kaecho-Hi_Hysteria",
+        "shared_blobs":  1,
+        "a_total":  231,
+        "b_total":  77,
+        "pct_of_smaller":  1.3,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "0xd5f-ANY",
+        "b":  "shenaba-2s-ui",
+        "shared_blobs":  1,
+        "a_total":  178,
+        "b_total":  785,
+        "pct_of_smaller":  0.6,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "acidmiku-z_panel",
+        "b":  "alariclin-A-Box",
+        "shared_blobs":  1,
+        "a_total":  124,
+        "b_total":  187,
+        "pct_of_smaller":  0.8,
+        "sample":  "tests/fixtures/samples/missing/.gitkeep"
+    },
+    {
+        "a":  "0xd5f-ANY",
+        "b":  "kaecho-Hi_Hysteria",
+        "shared_blobs":  1,
+        "a_total":  178,
+        "b_total":  77,
+        "pct_of_smaller":  1.3,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "0xd5f-ANY",
+        "b":  "alariclin-A-Box",
+        "shared_blobs":  1,
+        "a_total":  178,
+        "b_total":  187,
+        "pct_of_smaller":  0.6,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "0xd5f-ANY",
+        "b":  "jonssonyan-h-ui",
+        "shared_blobs":  1,
+        "a_total":  178,
+        "b_total":  231,
+        "pct_of_smaller":  0.6,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "alariclin-A-Box",
+        "b":  "ReturnFI-Blitz",
+        "shared_blobs":  1,
+        "a_total":  187,
+        "b_total":  159,
+        "pct_of_smaller":  0.6,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "alariclin-A-Box",
+        "b":  "shenaba-2s-ui",
+        "shared_blobs":  1,
+        "a_total":  187,
+        "b_total":  785,
+        "pct_of_smaller":  0.5,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "alariclin-A-Box",
+        "b":  "kaecho-Hi_Hysteria",
+        "shared_blobs":  1,
+        "a_total":  187,
+        "b_total":  77,
+        "pct_of_smaller":  1.3,
+        "sample":  "LICENSE"
+    },
+    {
+        "a":  "acidmiku-z_panel",
+        "b":  "Odik3-Hysteria2",
+        "shared_blobs":  1,
+        "a_total":  124,
+        "b_total":  121,
+        "pct_of_smaller":  0.8,
+        "sample":  "core/scripts/telegrambot/utils/__init__.py"
+    },
+    {
+        "a":  "alariclin-A-Box",
+        "b":  "jonssonyan-h-ui",
+        "shared_blobs":  1,
+        "a_total":  187,
+        "b_total":  231,
+        "pct_of_smaller":  0.5,
+        "sample":  "LICENSE"
+    }
+]

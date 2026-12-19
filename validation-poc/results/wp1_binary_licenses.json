@@ -1,0 +1,629 @@
+{
+  "binary": "C:\\Users\\X\\AppData\\Local\\Temp\\opencode\\h2mp-p4\\hysteria-linux-amd64",
+  "go_version_m": "C:\\Users\\X\\AppData\\Local\\Temp\\opencode\\h2mp-p4\\hysteria-linux-amd64: go1.27.3",
+  "dependency_count": 83,
+  "license_counts": {
+    "MIT": 42,
+    "MIT (local replace module; LICENSE.md in pinned repo)": 2,
+    "Apache-2.0": 12,
+    "BSD": 21,
+    "MPL-2.0": 3,
+    "GPL": 2,
+    "ISC": 1
+  },
+  "non_permissive_or_unknown": [
+    {
+      "module": "github.com/sagernet/sing",
+      "version": "v0.8.12-0.20260717023913-84ab32b56cb8",
+      "license_file": "LICENSE",
+      "license_class": "GPL",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/sagernet/sing-tun",
+      "version": "v0.9.6",
+      "license_file": "LICENSE",
+      "license_class": "GPL",
+      "cache_dir_present": true
+    }
+  ],
+  "gpl_related": [
+    {
+      "module": "github.com/sagernet/sing",
+      "version": "v0.8.12-0.20260717023913-84ab32b56cb8",
+      "license_file": "LICENSE",
+      "license_class": "GPL",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/sagernet/sing-tun",
+      "version": "v0.9.6",
+      "license_file": "LICENSE",
+      "license_class": "GPL",
+      "cache_dir_present": true
+    }
+  ],
+  "all": [
+    {
+      "module": "github.com/andybalholm/brotli",
+      "version": "v1.1.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/apernet/go-tproxy",
+      "version": "v0.0.0-20230809025308-8f4723fd742f",
+      "license_file": "LICENCE.md",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/apernet/hysteria/core/v2",
+      "version": "(devel)",
+      "license_file": null,
+      "license_class": "MIT (local replace module; LICENSE.md in pinned repo)",
+      "cache_dir_present": false
+    },
+    {
+      "module": "github.com/apernet/hysteria/extras/v2",
+      "version": "(devel)",
+      "license_file": null,
+      "license_class": "MIT (local replace module; LICENSE.md in pinned repo)",
+      "cache_dir_present": false
+    },
+    {
+      "module": "github.com/apernet/quic-go",
+      "version": "v0.65.1-0.20261109005002-2895f039137a",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/caddyserver/certmagic",
+      "version": "v0.25.4",
+      "license_file": "LICENSE.txt",
+      "license_class": "Apache-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/caddyserver/zerossl",
+      "version": "v0.1.5",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/database64128/netx-go",
+      "version": "v0.1.1",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/database64128/tfo-go/v2",
+      "version": "v2.3.3",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/expr-lang/expr",
+      "version": "v1.17.8",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/florianl/go-nfqueue/v2",
+      "version": "v2.1.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/fsnotify/fsnotify",
+      "version": "v1.9.0",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/go-viper/mapstructure/v2",
+      "version": "v2.5.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/google/btree",
+      "version": "v1.1.3",
+      "license_file": "LICENSE",
+      "license_class": "Apache-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/google/go-querystring",
+      "version": "v1.1.0",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/google/gopacket",
+      "version": "v1.1.19",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/hashicorp/go-cleanhttp",
+      "version": "v0.5.2",
+      "license_file": "LICENSE",
+      "license_class": "MPL-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/hashicorp/go-retryablehttp",
+      "version": "v0.7.7",
+      "license_file": "LICENSE",
+      "license_class": "MPL-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/hashicorp/golang-lru/v2",
+      "version": "v2.0.7",
+      "license_file": "LICENSE",
+      "license_class": "MPL-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/huin/goupnp",
+      "version": "v1.2.0",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/jackpal/go-nat-pmp",
+      "version": "v1.0.2",
+      "license_file": "LICENSE",
+      "license_class": "Apache-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/klauspost/compress",
+      "version": "v1.20.2",
+      "license_file": "LICENSE",
+      "license_class": "Apache-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/klauspost/cpuid/v2",
+      "version": "v2.3.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/koron/go-ssdp",
+      "version": "v0.0.4",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/libdns/cloudflare",
+      "version": "v0.2.2",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/libdns/duckdns",
+      "version": "v0.3.0",
+      "license_file": "LICENSE.md",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/libdns/gandi",
+      "version": "v1.1.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/libdns/godaddy",
+      "version": "v1.1.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/libdns/libdns",
+      "version": "v1.1.1",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/libdns/namecheap",
+      "version": "v1.0.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/libdns/njalla",
+      "version": "v0.0.0-20250815081032-a55a87a8f20f",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/libdns/porkbun",
+      "version": "v1.1.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/libdns/vultr/v2",
+      "version": "v2.0.4",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/libp2p/go-nat",
+      "version": "v1.0.1-0.20250821073202-01afc089f138",
+      "license_file": "LICENSE",
+      "license_class": "Apache-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/libp2p/go-netroute",
+      "version": "v0.2.1",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/mdlayher/netlink",
+      "version": "v1.11.2",
+      "license_file": "LICENSE.md",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/mdlayher/socket",
+      "version": "v0.6.0",
+      "license_file": "LICENSE.md",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/mdp/qrterminal/v3",
+      "version": "v3.2.1",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/mholt/acmez/v3",
+      "version": "v3.1.6",
+      "license_file": "LICENSE",
+      "license_class": "Apache-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/miekg/dns",
+      "version": "v1.1.73",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/patrickmn/go-cache",
+      "version": "v2.1.0+incompatible",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/pelletier/go-toml/v2",
+      "version": "v2.2.4",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/pion/dtls/v3",
+      "version": "v3.1.14",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/pion/logging",
+      "version": "v0.2.4",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/pion/stun/v3",
+      "version": "v3.1.6",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/pion/transport/v4",
+      "version": "v4.0.2",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/pion/transport/v5",
+      "version": "v5.0.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/quic-go/qpack",
+      "version": "v0.6.0",
+      "license_file": "LICENSE.md",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/refraction-networking/utls",
+      "version": "v1.8.2",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/sagernet/netlink",
+      "version": "v0.0.0-20240612041022-b9a21c07ac6a",
+      "license_file": "LICENSE",
+      "license_class": "Apache-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/sagernet/nftables",
+      "version": "v0.3.0-mod.4",
+      "license_file": "LICENSE",
+      "license_class": "Apache-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/sagernet/sing",
+      "version": "v0.8.12-0.20260717023913-84ab32b56cb8",
+      "license_file": "LICENSE",
+      "license_class": "GPL",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/sagernet/sing-tun",
+      "version": "v0.9.6",
+      "license_file": "LICENSE",
+      "license_class": "GPL",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/sagikazarmark/locafero",
+      "version": "v0.12.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/spf13/afero",
+      "version": "v1.15.0",
+      "license_file": "LICENSE.txt",
+      "license_class": "Apache-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/spf13/cast",
+      "version": "v1.10.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/spf13/cobra",
+      "version": "v1.10.2",
+      "license_file": "LICENSE.txt",
+      "license_class": "Apache-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/spf13/pflag",
+      "version": "v1.0.10",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/spf13/viper",
+      "version": "v1.21.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/stretchr/objx",
+      "version": "v0.5.3",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/stretchr/testify",
+      "version": "v1.12.1",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/subosito/gotenv",
+      "version": "v1.6.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/txthinking/runnergroup",
+      "version": "v0.0.0-20210608031112-152c7c4432bf",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/txthinking/socks5",
+      "version": "v0.0.0-20230325130024-4230056ae301",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/vishvananda/netns",
+      "version": "v0.0.4",
+      "license_file": "LICENSE",
+      "license_class": "Apache-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/vultr/govultr/v3",
+      "version": "v3.20.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/wlynxg/anet",
+      "version": "v0.0.5",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "github.com/zeebo/blake3",
+      "version": "v0.2.4",
+      "license_file": "LICENSE",
+      "license_class": "ISC",
+      "cache_dir_present": true
+    },
+    {
+      "module": "go.uber.org/multierr",
+      "version": "v1.11.0",
+      "license_file": "LICENSE.txt",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "go.uber.org/zap",
+      "version": "v1.28.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "go.uber.org/zap/exp",
+      "version": "v0.3.0",
+      "license_file": "LICENSE",
+      "license_class": "MIT",
+      "cache_dir_present": true
+    },
+    {
+      "module": "go.yaml.in/yaml/v3",
+      "version": "v3.0.5",
+      "license_file": "LICENSE",
+      "license_class": "Apache-2.0",
+      "cache_dir_present": true
+    },
+    {
+      "module": "go4.org/netipx",
+      "version": "v0.0.0-20231129151722-fdeea329fbba",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "golang.org/x/crypto",
+      "version": "v0.54.0",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "golang.org/x/exp",
+      "version": "v0.0.0-20250711185948-6ae5c78190dc",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "golang.org/x/net",
+      "version": "v0.57.0",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "golang.org/x/oauth2",
+      "version": "v0.30.0",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "golang.org/x/sync",
+      "version": "v0.22.0",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "golang.org/x/sys",
+      "version": "v0.47.0",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "golang.org/x/term",
+      "version": "v0.45.0",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "golang.org/x/text",
+      "version": "v0.40.0",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "google.golang.org/protobuf",
+      "version": "v1.36.11",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    },
+    {
+      "module": "rsc.io/qr",
+      "version": "v0.2.0",
+      "license_file": "LICENSE",
+      "license_class": "BSD",
+      "cache_dir_present": true
+    }
+  ]
+}

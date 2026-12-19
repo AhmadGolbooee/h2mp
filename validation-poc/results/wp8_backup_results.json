@@ -1,0 +1,87 @@
+{
+  "temp_dir": "C:\\Users\\X\\AppData\\Local\\Temp\\h2mp-wp8-2ixtmi2_",
+  "tests": {
+    "master_key_custody": {
+      "path": "master-custody/master.key",
+      "size": 32,
+      "mode_octal_windows_note": "0o666",
+      "note": "Windows chmod does not enforce POSIX 0600; Linux installer/helper must create 0600 and directory 0700"
+    },
+    "backup_creation": {
+      "archive_bytes": 30756,
+      "manifest_bytes": 987,
+      "encrypt_ms_including_kdf": 134.8,
+      "manifest_fields": [
+        "app_version",
+        "archive_sha256",
+        "backup_id",
+        "created_at",
+        "encryption",
+        "files",
+        "format_version",
+        "kdf",
+        "manifest_hmac",
+        "schema_version",
+        "scope",
+        "wrapped_dek"
+      ],
+      "files": [
+        "db/h2mp.sqlite",
+        "config/node1.yaml",
+        "secrets/tls.key"
+      ],
+      "recovery_key_not_in_archive": true,
+      "plaintext_canary_not_in_archive_or_manifest": true,
+      "manifest_hmac_alg": "HMAC-SHA-256 over canonical manifest using Argon2id-derived MAC key"
+    },
+    "clean_restore": {
+      "success": true,
+      "restored_files": [
+        "config/node1.yaml",
+        "db/h2mp.sqlite",
+        "secrets/tls.key"
+      ],
+      "config_matches": true,
+      "db_secret_decrypts_with_escrowed_master_key": true,
+      "db_secret_plaintext_absent_from_archive": true
+    },
+    "missing_or_wrong_master_key": {
+      "decrypt_result": "InvalidTag",
+      "note": "backup archive contains no master key; disaster recovery requires separate master-key escrow"
+    },
+    "partial_restore": {
+      "restored": [
+        "config/node1.yaml"
+      ],
+      "config_replaced": true,
+      "db_untouched": true,
+      "other_file_untouched": true
+    },
+    "failed_restore_rolls_back": {
+      "raised": true,
+      "error": "post-restore health check failed",
+      "config_restored_to_previous": true,
+      "db_unchanged": true
+    },
+    "corruption_and_tamper_detection": {
+      "archive_byte_flip": "detected: archive hash does not match authenticated manifest",
+      "wrong_recovery_key": "detected: manifest authentication failed (wrong recovery key or tampered manifest)",
+      "manifest_field_tamper": "detected: manifest authentication failed (wrong recovery key or tampered manifest)",
+      "archive_truncation": "detected: ValueError",
+      "archive_flip_with_hash_reforged_without_mac": "detected: manifest authentication failed (wrong recovery key or tampered manifest)"
+    },
+    "path_traversal_archive_rejected": "rejected: unsafe archive path rejected: '../evil.txt'",
+    "backup_key_rotation_rewrap": {
+      "archive_bytes_unchanged": true,
+      "old_key_after_rewrap": "rejected: manifest authentication failed (wrong recovery key or tampered manifest)",
+      "new_key_decrypts_same_payload": true
+    },
+    "master_key_rotation_rewrap": {
+      "old_master_after_rewrap": "rejected: InvalidTag",
+      "new_master_decrypts_same_secret": true,
+      "ciphertext_unchanged": true
+    }
+  },
+  "openssl_note": "PoC uses cryptography 50.0.2 AESGCM/Argon2id; not a production implementation",
+  "temp_dir_kept": "C:\\Users\\X\\AppData\\Local\\Temp\\h2mp-wp8-2ixtmi2_"
+}

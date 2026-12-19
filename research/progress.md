@@ -1,0 +1,259 @@
+# Research Progress Log
+
+Project: Hysteria 2 Management Platform — research phase
+Workspace: `D:\Project\hy`
+
+## Current status
+
+| Phase | Status | Gate |
+|---|---|---|
+| Phase 1 — Repository collection, cloning, inventory | **COMPLETE (2026-12-19)** — reviewed and accepted by user | Closed. #14 recorded as UNAVAILABLE per user decision |
+| Phase 2 — Full source-code analysis | **COMPLETE (2026-12-19)** — accepted by user | Closed. All 18 reports + 7 aggregates + consolidated report delivered |
+| Phase 3 — Product definition, architecture and technical blueprint | **COMPLETE (2026-12-19)** — awaiting user review / approval before implementation | Closed. 17 architecture docs + Phase 3 progress/consolidated report delivered; stop after Phase 3 |
+| Phase 4 — Architecture validation and technical risk reduction | **COMPLETE (2026-12-19)** — decision **READY WITH CONDITIONS** | Validation docs + PoCs/results + progress/consolidated report delivered; full implementation NOT STARTED awaiting explicit approval |
+| Phase 5 — Implementation planning and gate definition | **COMPLETE (2026-12-19)** — Development Readiness READY (M0 only after explicit approval); Release Readiness NOT READY | 9 planning docs + Phase 5 progress/consolidated report delivered; no production code; `implementation/` remains unused |
+| M0 — Foundation and engineering skeleton (implementation) | **COMPLETE (2026-12-19)** — all executable acceptance criteria PASS; `go test -race` **NOT VERIFIED** locally (no C compiler) | M0 skeleton + `research/m0-completion-report.md` + `research/m0-evidence/` delivered; M1 NOT STARTED awaiting explicit approval |
+| M1+ — Later milestones / full implementation | NOT STARTED | Explicit user approval required; do not begin M1 automatically |
+
+## Phase 1 log
+
+| Date (UTC) | Action | Result |
+|---|---|---|
+| 2026-12-19 | Created workspace layout (`repositories/`, `research/`, `analysis/`, `comparison/`, `security-audit/`, `architecture/`, `implementation/`, `tests/`, `documentation/`) after confirming `D:\Project\hy` was empty | Done |
+| 2026-12-19 | Verified tooling: git 2.56.0.windows.2, Python 3.12.10; `gh` CLI unavailable, used GitHub REST API | Done |
+| 2026-12-19 | Full-history clone of all 19 approved URLs (`--no-single-branch`, no depth limit, no execution) | 18 success, 1 failure (#14, HTTP 404) |
+| 2026-12-19 | Verified every clone: HEAD SHA + date, `git fsck --connectivity-only`, `git status`, branches/tags counts, submodule + LFS checks | 18/18 fsck clean; 17 clean working trees; #5 has CRLF-only artifact |
+| 2026-12-19 | Collected GitHub metadata (stars, forks, licence, fork/parent, archived, language, size, pushed_at) for all 19 | `github-api-raw.json` |
+| 2026-12-19 | Collected local git metadata (commits, authors, activity, roots, disk size) | `git-local-raw.json` |
+| 2026-12-19 | Cross-repo blob-hash overlap + commit-set analysis | `blob-overlap-raw.json`; lineage conclusions |
+| 2026-12-19 | Wrote Phase 1 deliverables | See artifacts below |
+| 2026-12-19 | **Stopped** — no Phase 2 source reading performed | — |
+
+## Phase 1 deliverables
+
+| File | Purpose |
+|---|---|
+| `research/repository-inventory.md` | Master inventory, engine classification, licence flags, per-repo detail cards |
+| `research/repository-inventory.json` | Machine-readable inventory, 19 records |
+| `research/phase1-cloning-report.md` | Cloning procedure, verification results, failure report, anomalies |
+| `research/fork-and-lineage-report.md` | Fork/lineage/duplicate/derivative analysis |
+| `research/progress.md` | This log |
+| `research/clone-log.txt` | Raw clone output |
+| `research/github-api-raw.json` | GitHub API snapshot (2026-12-19) |
+| `research/git-local-raw.json` | Local git metadata (original commit timezones) |
+| `research/blob-overlap-raw.json` | Pairwise identical-blob overlap |
+
+## Phase 2 log
+
+| Date (UTC) | Group | Action | Result |
+|---|---|---|---|
+| 2026-12-19 | setup | Created `research/phase2-progress.md` and `research/phase2-file-index.txt` (2,825 tracked files across 18 clones) | Done |
+| 2026-12-19 | A | Report #1 `analysis/repos/01-apernet-hysteria.md` | Done |
+| 2026-12-19 | B | Reports #2, #3, #4, #5, #6 (`analysis/repos/02…06`) | Done |
+| 2026-12-19 | C | Reports #7, #8, #9, #17 (`analysis/repos/07,08,09,17`) | Done |
+| 2026-12-19 | D | Reports #10, #11, #12, #13, #15, #16, #18 (`analysis/repos/10…18` excluding #14/#17) | Done |
+| 2026-12-19 | E | Report #19 delta vs #3 (`analysis/repos/19-odik3-hysteria2.md`) | Done |
+| 2026-12-19 | F | 7 aggregate deliverables + consolidated report (see below) | Done |
+| 2026-12-19 | — | **Phase 2 stopped**; no Phase 3 work performed | Awaiting explicit approval |
+
+## Phase 2 deliverables
+
+| File | Purpose |
+|---|---|
+| `analysis/repos/*.md` (18 files) | Per-repository technical reports (#1–#13, #15–#19; #14 UNAVAILABLE) |
+| `analysis/feature-extraction.md` | 50 canonical features with status/evidence/flow/deps/limits/security/quality/reusability/recommendation |
+| `analysis/architecture-comparison.md` | Archetypes, confirmed runtime data plane, control/data plane, layered comparison, lessons |
+| `analysis/dependency-analysis.md` | Manifests, pinning, external binaries, supply chain, licence exposure |
+| `analysis/core-vs-panel-capabilities.md` | Core provisions/gaps, integration mechanisms, traffic-accounting comparison, ownership boundary |
+| `analysis/duplicate-and-fork-analysis.md` | Blitz lineage, s-ui fork, evozi→flame1ce, shared upstream wrappers, licence consequences |
+| `comparison/feature-matrix.md` | 16-column capability matrix + Blitz lineage delta table |
+| `security-audit/initial-findings.md` | 151 ID-tracked findings (5C/31H/51M/42L/22I) + narrative reports, systemic themes, positive practices |
+| `research/phase2-consolidated-report.md` | Consolidated Phase 2 report, headline findings, open questions, gate statement |
+| `research/phase2-progress.md` | Batch plan, per-repo index, log, remaining work, open questions |
+
+## Phase 3 log
+
+| Date (UTC) | Action | Result |
+|---|---|---|
+| 2026-12-19 | User explicitly approved Phase 3 (product definition, architecture, technical blueprint) after Phase 2 acceptance | Started |
+| 2026-12-19 | Defined product scope, priority model and PRD for all 50 features | `product-scope.md`, `feature-priorities.md`, `product-requirements.md` |
+| 2026-12-19 | Evaluated architecture alternatives A–D; selected Alternative D (hybrid modular monolith CP + Agent) | `architecture-alternatives.md`, `recommended-architecture.md` |
+| 2026-12-19 | Defined components, deployment modes, data model, agent protocol, API specification | `system-components.md`, `deployment-modes.md`, `data-model.md`, `agent-protocol.md`, `api-specification.md` |
+| 2026-12-19 | Defined security architecture and finding-by-finding remediation/test plan | `security-architecture.md`, `security-remediation-plan.md` |
+| 2026-12-19 | Evaluated technologies and recorded ADR-001..015 | `technology-evaluation.md`, `technology-decisions.md` |
+| 2026-12-19 | Defined dependency-aware roadmap, acceptance criteria and open questions | `implementation-roadmap.md`, `acceptance-criteria.md`, `open-questions.md` |
+| 2026-12-19 | Wrote Phase 3 progress/consolidated report and updated this master log | `research/phase3-progress.md`, `research/phase3-consolidated-report.md` |
+| 2026-12-19 | **Phase 3 stopped**; no Phase 4/implementation work performed | Awaiting explicit approval |
+
+## Phase 3 deliverables
+
+| File | Purpose |
+|---|---|
+| `architecture/product-scope.md` | Vision, principles, personas, in/out scope, excluded list, deployment profiles, MCPR definition, success criteria |
+| `architecture/feature-priorities.md` | Prioritisation model, summary counts (P0 21 / P1 17 / P2 7 / P3 5), 50-row table, MCPR = 38 |
+| `architecture/product-requirements.md` | Full PRD for all 50 features with all required fields |
+| `architecture/architecture-alternatives.md` | Alternatives A–D, criteria, comparison, decision, revisit triggers |
+| `architecture/recommended-architecture.md` | Recommended design, diagrams, module boundaries, flows, operations engine, tenancy, failure domains |
+| `architecture/system-components.md` | Component responsibilities/boundaries, interfaces, prohibitions |
+| `architecture/deployment-modes.md` | Standalone/centralized topologies, layouts, bootstrap, offline behavior, `h2mp-authd` unit refinement |
+| `architecture/data-model.md` | Conceptual entities, constraints, retention, sensitive fields, indexes, tenancy, admin vs client user |
+| `architecture/agent-protocol.md` | Transport comparison, mTLS HTTPS long-poll, enrollment, schemas, replay, offline, versioning, tests |
+| `architecture/api-specification.md` | Conventions, auth, errors, pagination, idempotency, endpoints, examples, CLI parity, public endpoints |
+| `architecture/security-architecture.md` | Trust boundaries, T1–T11 controls, RBAC, auth/session/2FA/API keys, crypto, TLS, network, audit, updates, backups |
+| `architecture/security-remediation-plan.md` | Mitigation + test requirement for all Critical/High findings and core cautions |
+| `architecture/technology-evaluation.md` | Multi-option comparisons and recommendations |
+| `architecture/technology-decisions.md` | ADR-001..015 |
+| `architecture/implementation-roadmap.md` | M0–M12 dependency-aware roadmap, no time estimates |
+| `architecture/acceptance-criteria.md` | Global/security/per-feature criteria, release gates, traceability |
+| `architecture/open-questions.md` | 32 open questions with proposed defaults, decision milestones, risks |
+| `research/phase3-consolidated-report.md` | Phase 3 consolidated report, decisions, unresolved issues, gate statement |
+| `research/phase3-progress.md` | Phase 3 deliverable checklist, log, decisions, open questions |
+
+## Key Phase 1 decisions
+
+1. **Repository selection is strictly the approved list.** No extra repository was cloned and no substitute was used for the failed #14 (including `Ptechgithub/sing-box`, which is a different project).
+2. **Clone directory naming:** `repositories/<Owner>-<Repo>`; no repository contents, branches, or metadata were altered after clone.
+3. **Status is activity-based**, computed from default-branch HEAD commit dates relative to 2026-12-19 (see inventory §1), never from stars or README claims.
+4. **README claims are recorded as claims.** "Official binary", "sing-box", "multi-protocol" classifications in Phase 1 come from metadata + file-level references and are provisional until Phase 2 verifies actual execution flow.
+5. **Blitz lineage consolidated.** ReturnFI/Blitz + Odik3/Hysteria2 + 0xd5f/ANY are one GPL-3.0 code family for feature-counting. Odik3 has 0 unique commits; 0xd5f/ANY is a declared derivative with re-initialised history.
+6. **Unlicensed repos are reference-only.** `acidmiku/z_panel`, `georgetime1970/Hysteria2`, `flame1ce/hysteria2-install`, `evozi/hysteria-install` must not have code copied or reused until licensing is resolved.
+
+## Open items / questions for the user
+
+1. ~~#14 `Ptechgithub/hysteria-install` is unavailable (404).~~ **Resolved by user:** mark as **UNAVAILABLE**; do not search for or clone an unapproved substitute.
+2. ~~Confirm that Phase 2 should begin.~~ **Resolved by user:** Phase 2 explicitly approved (18 clones, static inspection only, no execution).
+3. Optional (not approved, not done): adding upstream `alireza0/s-ui` to verify 2s-ui's declared lineage.
+
+Phase 2 progress, per-group findings, and remaining work are tracked in `research/phase2-progress.md`.
+4. ~~Complete Phase 2 source-code analysis.~~ **Resolved:** Phase 2 COMPLETE (2026-12-19); consolidated report at `research/phase2-consolidated-report.md`.
+5. Optional (not approved, not done): clone upstream `alireza0/s-ui` to measure `#9`'s exact derivation; dynamic testing of static-analysis open questions.
+6. ~~Begin Phase 3.~~ **Resolved by user:** Phase 3 explicitly approved and completed (2026-12-19). Consolidated report at `research/phase3-consolidated-report.md`; architecture blueprint in `architecture/` (17 documents). **Phase 4/implementation NOT STARTED** — awaiting explicit user approval.
+7. Open Phase 3 questions (32 items) are tracked in `architecture/open-questions.md`; key gates: licence/trademark (OQ-01), distro matrix (OQ-02), core `hysteria check` semantics (OQ-06), offline TTL/quota policy (OQ-07), loopback TLS trust (OQ-08), authd cardinality (OQ-13), key custody (OQ-14/15), CP HA scope (OQ-17), scale targets (OQ-28).
+
+## Guardrails (updated for Phase 4)
+
+- Phase 1–3 guardrail was static-only inspection; **Phase 4 explicitly permitted isolated PoCs and controlled tests** in `validation-poc/` against the pinned official core and runtime primitives; that execution has now occurred and is recorded in `research/phase4-progress.md`.
+- Research repositories (including `repositories/apernet-hysteria`) remain untouched; official source was exported read-only with `git archive` into OS temp for the WP2 build. No cloned source files were modified.
+- Do not copy code before licence review; no code copied from GPL-3.0 or unlicensed Phase 2 repositories; no sing-box linkage; official core only.
+- No full product implementation, no production database, no service deployment, no real credentials/private keys. `implementation/` remains unused.
+- Phase 3 acceptance criteria and remediation tests were planned requirements; Phase 4 executed isolated PoCs only and did not validate the full product. Remaining tests are milestone/release gates in `architecture/validation/implementation-readiness.md`.
+
+## Phase 3 outcome
+
+- **Phase 3 COMPLETE (2026-12-19).** Product definition, architecture and technical blueprint delivered.
+- Chosen architecture: **Alternative D — Hybrid modular monolith Control Plane + Agent** (local Unix socket in Mode A; remote mTLS HTTPS long-poll in Mode B); Go codebase (`h2mp-server`, `h2mp-agent`, `h2mp-helper`, `h2mp-authd`, `h2mp` CLI); SQLite WAL / PostgreSQL; Vue 3 embedded SPA.
+- Priorities: **P0 21 / P1 17 / P2 7 / P3 5**; **MCPR = 38 features (P0+P1)**.
+- Security: every Critical (5) and High (31 ID + narrative High items) Phase 2 finding mapped to a design mitigation and a test requirement (`security-remediation-plan.md`).
+- **Phase 4 / implementation: NOT STARTED.** Stop and await explicit user approval.
+
+## Phase 4 log
+
+| Date (UTC) | Action | Result |
+|---|---|---|
+| 2026-12-19 | Read pinned official core source and built exported source to Linux amd64 temp binary (Go 1.27.3, `CGO_ENABLED=0`) | Official pin unchanged; repo untouched |
+| 2026-12-19 | WP1 licence scan + name/trademark web screen + obligations review | MIT official core; 83 binary deps incl. GPL-3.0 `sagernet/sing` + `sing-tun`, MPL-2.0 3; H2MP company-name conflicts; no legal clearance claimed |
+| 2026-12-19 | WP2 official core controlled tests (`wp2_core_results.json`) | Startup-only validation (no `check`), callback `{addr,auth,tx}`, stats/online/kick/TLS/mTLS/update-check/reload behavior recorded |
+| 2026-12-19 | WP3 Agent mTLS/enrollment/long-poll/dedupe/rotation/revocation PoC | 14/14 summary assertions true |
+| 2026-12-19 | WP4 helper Unix-socket typed RPC/peercred/path/no-shell PoC (unprivileged) | Passed logic tests; root systemctl/nftables unvalidated |
+| 2026-12-19 | WP5 accounting/SQLite WAL dedupe/reset/gap/WAL/crash PoC | All scenarios matched expected totals |
+| 2026-12-19 | WP6 offline policy/expiry/quota/clock-skew/reconciliation PoC | Fail-closed TTL, quota, conflict-hold/reconcile behavior validated |
+| 2026-12-19 | WP7 SQLite + portable PostgreSQL 16.2 database PoCs | Invariants/migrations/concurrency/backup/recovery validated on subset schema |
+| 2026-12-19 | WP8 encrypted backup/restore/rotation PoC | Clean/partial/rollback/tamper/rotation passed; Windows POSIX mode limitation recorded |
+| 2026-12-19 | WP9 security review mapping | All 5 Critical + 31 ID High + 13 narrative High + T11 mapped with evidence/status; gaps explicit |
+| 2026-12-19 | WP10 ADR matrix + change log + readiness | **READY WITH CONDITIONS**; 7 Validated, 1 Validated with modifications, 0 Rejected, 0 Deferred, 7 Require additional evidence; 10 architecture doc edits recorded |
+| 2026-12-19 | Wrote 10 validation docs + progress/consolidated reports | See below |
+| 2026-12-19 | **Phase 4 stopped**; no implementation started | **Full implementation NOT STARTED awaiting explicit user approval** |
+
+## Phase 4 deliverables
+
+| File | Purpose |
+|---|---|
+| `architecture/validation/core-validation.md` | WP2 official core validation results and caveats |
+| `architecture/validation/agent-poc.md` | WP3 Agent protocol PoC validation |
+| `architecture/validation/helper-poc.md` | WP4 helper PoC validation and limitations |
+| `architecture/validation/accounting-validation.md` | WP5 traffic accounting validation |
+| `architecture/validation/offline-policy.md` | WP6 offline policy/quota/clock-skew validation |
+| `architecture/validation/database-validation.md` | WP7 SQLite WAL and PostgreSQL validation |
+| `architecture/validation/backup-recovery.md` | WP8 encrypted backup/restore/rotation validation |
+| `architecture/validation/security-review.md` | WP9 Critical/High finding mapping and status |
+| `architecture/validation/adr-validation-matrix.md` | WP10 ADR status matrix + architecture change log |
+| `architecture/validation/implementation-readiness.md` | WP10/WP1 readiness decision, licensing/identity findings, conditions |
+| `research/phase4-progress.md` | WP tracker, environment facts, execution log |
+| `research/phase4-consolidated-report.md` | Phase 4 consolidated report |
+| `validation-poc/**` | Isolated PoC scripts and `results/*.json`/logs (not production code) |
+
+## Phase 4 outcome
+
+- **Phase 4 COMPLETE (2026-12-19). Readiness decision: READY WITH CONDITIONS.**
+- Official core behavior validated at pinned commit; key architectural mechanisms validated in isolated PoCs; no ADR rejected/deferred; architecture changes evidence-backed and logged.
+- **Full implementation NOT STARTED.** Awaiting explicit user approval; conditions must be met at their milestone/release gates.
+
+## Phase 5 log
+
+| Date (UTC) | Action | Result |
+|---|---|---|
+| 2026-12-19 | Read Phase 3 architecture + Phase 4 validation/PoC evidence directly; reconciled inconsistencies R-01..R-15 | `architecture/implementation/phase-reconciliation.md` |
+| 2026-12-19 | WP2 gate matrix (A–E) with full fields and Phase 4 gap cross-check | `gate-matrix.md`: A=0, B=24, C=19, D=12, E=12 |
+| 2026-12-19 | WP3 component strategy for 24 components | `component-strategy.md` (C01–C24) |
+| 2026-12-19 | WP4 milestone + component Mermaid dependency graphs and development order | `dependency-graph.md` |
+| 2026-12-19 | WP5 redesigned milestone plan M0–M13 + optional post-MCPR | `milestone-plan.md` |
+| 2026-12-19 | WP6 testing/quality strategy incl. all Phase 4 gap closures and mandatory evidence | `testing-strategy.md` |
+| 2026-12-19 | WP7 security implementation plan preserving all Critical/High/T11 IDs | `security-implementation-plan.md` (5 C + 31 ID H + 13 narrative H + T11, S-01..S-13) |
+| 2026-12-19 | WP8 first milestone M0 exact scope, layout, interfaces, acceptance tests, exclusions | `first-milestone-specification.md` |
+| 2026-12-19 | WP9 final readiness review (development vs release readiness) | `implementation-readiness.md`: Development READY (M0), Release NOT READY, Category A none, first milestone M0 |
+| 2026-12-19 | Wrote Phase 5 progress/consolidated report; updated master progress | `research/phase5-progress.md`, `research/phase5-consolidated-report.md` |
+| 2026-12-19 | **Phase 5 stopped**; no production code, deployment, PoC/repo changes | **Implementation NOT STARTED; await explicit user approval** |
+
+## Phase 5 deliverables
+
+| File | Purpose |
+|---|---|
+| `architecture/implementation/phase-reconciliation.md` | Phase 1–4 reconciliation, inconsistencies, tested vs design vs untested assumptions |
+| `architecture/implementation/gate-matrix.md` | Categories A–E gates/risks with justification/actions/tests/criteria |
+| `architecture/implementation/component-strategy.md` | 24-component implementation strategy |
+| `architecture/implementation/dependency-graph.md` | Mermaid milestone/component graphs, development order, VM/gate dependencies |
+| `architecture/implementation/milestone-plan.md` | Implementation-ready M0–M13 milestones + post-MCPR backlog |
+| `architecture/implementation/testing-strategy.md` | Full test strategy, Phase 4 gap closure, per-milestone mandatory evidence |
+| `architecture/implementation/security-implementation-plan.md` | All Critical/High/T11 findings mapped to implementation tasks/tests/status |
+| `architecture/implementation/first-milestone-specification.md` | Exact M0 first milestone scope/acceptance/exclusions |
+| `architecture/implementation/implementation-readiness.md` | Development vs Release readiness, blockers, first milestone, remaining gates |
+| `research/phase5-progress.md` | WP tracker and execution log |
+| `research/phase5-consolidated-report.md` | Phase 5 consolidated report |
+
+## Phase 5 outcome
+
+- **Phase 5 COMPLETE (2026-12-19).**
+- **Development Readiness:** READY for controlled implementation starting with **M0 — Foundation and engineering skeleton**, after explicit user approval.
+- **Release Readiness:** NOT READY; Mode A requires M0–M11 + G-D01; Mode B/MCPR requires M0–M13 + G-D02–G-D12.
+- **Pre-Implementation Blockers:** none (Category A empty).
+- **First Recommended Milestone:** M0 (`first-milestone-specification.md`).
+- **Remaining Development Gates:** G-B01..G-B24, G-C01..G-C19, plus G-E01..G-E12 accepted-risk confirmations/mitigation tests.
+- **Remaining Release Gates:** G-D01..G-D12.
+- **No production code or implementation started.** `implementation/` remains unused; existing docs/PoCs/research repos preserved. Stop and await explicit user approval before creating production code.
+
+## M0 execution log (authorized 2026-12-19)
+
+| Date (UTC) | Action | Result |
+|---|---|---|
+| 2026-12-19 | User explicitly authorized **M0 only** (foundation/engineering skeleton) | Started; M1+ not authorized |
+| 2026-12-19 | Preflight read of M0 spec, gate matrix, component strategy, dependency graph, testing/security plans, ADRs, architecture, acceptance criteria | No blocking conflict; scope fixed to M0 |
+| 2026-12-19 | Created M0 Go module/workspace + placeholder CLI/version/config/logging/release/domain/store/testutil + docs/scripts/CI template | `implementation/` populated with M0 skeleton only; stdlib only; no DB/API/helper/Agent/authd/core/frontend |
+| 2026-12-19 | Ran `gofmt -l .`, `go vet ./...`, `go test -count=1 ./...`, short fuzz, static/secret/provenance tests, build + acceptance | All executable checks PASS; `go test -race ./...` **NOT VERIFIED** locally (no C compiler/gcc; explicit NOT VERIFIED recorded) |
+| 2026-12-19 | Built Windows dev + Linux static artifacts and placeholder manifest (ephemeral test key), verified tampered manifest and deliberate failing-test gates | PASS; artifacts hashes/evidence in `research/m0-evidence/` |
+| 2026-12-19 | Wrote `research/m0-completion-report.md`; updated `research/progress.md` | M0 COMPLETE; **M1 NOT STARTED; await explicit approval** |
+
+## M0 deliverables
+
+| File | Purpose |
+|---|---|
+| `implementation/` | M0 Go module, placeholder `h2mp` CLI, internal packages, docs, scripts, CI template, generated `dist/` artifacts (gitignored) |
+| `research/m0-completion-report.md` | M0 completion report: scope, files, compliance, deps, commands/results, acceptance matrix, security review, deviations, limitations, M1 dependencies, diff summary |
+| `research/m0-evidence/README.md` | Evidence summary and artifact hashes |
+| `research/m0-evidence/ci-run.log` | Captured M0 CI gate/acceptance log |
+
+## M0 outcome
+
+- **M0 COMPLETE (2026-12-19)** within authorized scope: foundation and engineering skeleton implemented, built, tested, and documented.
+- All executable M0 acceptance checks **PASS**; **`go test -race ./...` NOT VERIFIED** in this environment (Go race detector requires C compiler/gcc, unavailable on Windows host and WSL); must be verified on a Linux/CI runner with gcc.
+- No third-party dependencies added; no M1+ functionality; no Phase 1–5 docs/PoCs/research repos modified; no production deployment.
+- **M1 NOT STARTED. Stop and await explicit user approval before proceeding.**

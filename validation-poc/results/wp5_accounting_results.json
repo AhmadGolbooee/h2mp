@@ -1,0 +1,438 @@
+{
+  "temp_dir": "C:\\Users\\X\\AppData\\Local\\Temp\\h2mp-wp5-1g0x1w0i",
+  "sqlite_version": "3.49.1",
+  "journal_mode": "wal",
+  "synchronous": 2,
+  "tests": {
+    "cumulative_deltas": {
+      "steps": [
+        {
+          "outcome": "applied",
+          "delta_tx": 100,
+          "delta_rx": 200,
+          "counter_reset": false,
+          "gaps": []
+        },
+        {
+          "outcome": "applied",
+          "delta_tx": 80,
+          "delta_rx": 60,
+          "counter_reset": false,
+          "gaps": []
+        },
+        {
+          "outcome": "applied",
+          "delta_tx": 0,
+          "delta_rx": 40,
+          "counter_reset": false,
+          "gaps": []
+        }
+      ],
+      "totals": {
+        "events_tx": 180,
+        "events_rx": 300,
+        "event_count": 3,
+        "bucket_tx": 180,
+        "bucket_rx": 300
+      },
+      "expected": {
+        "events_tx": 180,
+        "events_rx": 300,
+        "bucket_tx": 180,
+        "bucket_rx": 300
+      }
+    },
+    "dedupe_and_conflict": {
+      "duplicate": {
+        "outcome": "duplicate"
+      },
+      "conflicting_event_id": {
+        "outcome": "conflict",
+        "detail": "same event_id with different payload"
+      },
+      "reused_sequence": {
+        "outcome": "conflict",
+        "detail": "same agent_sequence already used by another event_id"
+      },
+      "totals": {
+        "events_tx": 180,
+        "events_rx": 300,
+        "event_count": 3,
+        "bucket_tx": 180,
+        "bucket_rx": 300
+      }
+    },
+    "counter_reset": {
+      "reset_sample": {
+        "outcome": "applied",
+        "delta_tx": 30,
+        "delta_rx": 40,
+        "counter_reset": true,
+        "gaps": [
+          [
+            "counter_reset",
+            "tx 180 -> 30: counted post-reset 30"
+          ],
+          [
+            "counter_reset",
+            "rx 300 -> 40: counted post-reset 40"
+          ]
+        ]
+      },
+      "next_sample": {
+        "outcome": "applied",
+        "delta_tx": 20,
+        "delta_rx": 20,
+        "counter_reset": false,
+        "gaps": []
+      },
+      "totals": {
+        "events_tx": 230,
+        "events_rx": 360,
+        "event_count": 5,
+        "bucket_tx": 230,
+        "bucket_rx": 360
+      },
+      "expected_after": {
+        "events_tx": 230,
+        "events_rx": 360
+      }
+    },
+    "missing_data_gap": {
+      "sample": {
+        "outcome": "gap_sequence",
+        "delta_tx": 20,
+        "delta_rx": 20,
+        "counter_reset": false,
+        "gaps": [
+          [
+            "sequence_gap",
+            "missing 1 event(s) in (5,7)"
+          ]
+        ]
+      },
+      "gaps": [
+        {
+          "kind": "counter_reset",
+          "detail": "tx 180 -> 30: counted post-reset 30"
+        },
+        {
+          "kind": "counter_reset",
+          "detail": "rx 300 -> 40: counted post-reset 40"
+        },
+        {
+          "kind": "sequence_gap",
+          "detail": "missing 1 event(s) in (5,7)"
+        }
+      ],
+      "totals": {
+        "events_tx": 250,
+        "events_rx": 380,
+        "event_count": 6,
+        "bucket_tx": 250,
+        "bucket_rx": 380
+      },
+      "note": "gap creates a marker; no bytes are invented for missing sequence"
+    },
+    "missing_cursor_nonzero": {
+      "first": {
+        "outcome": "gap_initial_nonzero",
+        "delta_tx": 0,
+        "delta_rx": 0,
+        "counter_reset": false,
+        "gaps": [
+          [
+            "initial_nonzero_counter",
+            "tx=500,rx=700 not charged without cursor"
+          ]
+        ]
+      },
+      "second": {
+        "outcome": "applied",
+        "delta_tx": 50,
+        "delta_rx": 60,
+        "counter_reset": false,
+        "gaps": []
+      },
+      "totals": {
+        "events_tx": 50,
+        "events_rx": 60,
+        "event_count": 2,
+        "bucket_tx": 50,
+        "bucket_rx": 60
+      }
+    },
+    "concurrent_duplicate_same_event": {
+      "outcomes": [
+        "applied",
+        "duplicate",
+        "duplicate",
+        "duplicate",
+        "duplicate",
+        "duplicate",
+        "duplicate",
+        "duplicate"
+      ],
+      "applied": 1,
+      "duplicate": 7,
+      "totals": {
+        "events_tx": 123,
+        "events_rx": 456,
+        "event_count": 1,
+        "bucket_tx": 123,
+        "bucket_rx": 456
+      }
+    },
+    "concurrent_writers": {
+      "errors": [],
+      "per_user": {
+        "cu0": {
+          "events_tx": 100,
+          "events_rx": 200,
+          "event_count": 10,
+          "bucket_tx": 100,
+          "bucket_rx": 200
+        },
+        "cu1": {
+          "events_tx": 100,
+          "events_rx": 200,
+          "event_count": 10,
+          "bucket_tx": 100,
+          "bucket_rx": 200
+        },
+        "cu2": {
+          "events_tx": 100,
+          "events_rx": 200,
+          "event_count": 10,
+          "bucket_tx": 100,
+          "bucket_rx": 200
+        },
+        "cu3": {
+          "events_tx": 100,
+          "events_rx": 200,
+          "event_count": 10,
+          "bucket_tx": 100,
+          "bucket_rx": 200
+        },
+        "cu4": {
+          "events_tx": 100,
+          "events_rx": 200,
+          "event_count": 10,
+          "bucket_tx": 100,
+          "bucket_rx": 200
+        },
+        "cu5": {
+          "events_tx": 100,
+          "events_rx": 200,
+          "event_count": 10,
+          "bucket_tx": 100,
+          "bucket_rx": 200
+        },
+        "cu6": {
+          "events_tx": 100,
+          "events_rx": 200,
+          "event_count": 10,
+          "bucket_tx": 100,
+          "bucket_rx": 200
+        },
+        "cu7": {
+          "events_tx": 100,
+          "events_rx": 200,
+          "event_count": 10,
+          "bucket_tx": 100,
+          "bucket_rx": 200
+        }
+      },
+      "expected_each": {
+        "events_tx": 100,
+        "events_rx": 200,
+        "event_count": 10
+      }
+    },
+    "agent_wal_delayed_out_of_order_and_replay": {
+      "pending_at_start": [
+        {
+          "seq": 1,
+          "event_id": "agent-wal-u4-1",
+          "user_id": "u4",
+          "delta_tx": 0,
+          "delta_rx": 0,
+          "cumulative_tx": 0,
+          "cumulative_rx": 0,
+          "counter_reset": 0,
+          "created_at": "2026-12-19T13:00:01Z",
+          "state": "pending"
+        },
+        {
+          "seq": 2,
+          "event_id": "agent-wal-u4-2",
+          "user_id": "u4",
+          "delta_tx": 100,
+          "delta_rx": 200,
+          "cumulative_tx": 100,
+          "cumulative_rx": 200,
+          "counter_reset": 0,
+          "created_at": "2026-12-19T13:00:02Z",
+          "state": "pending"
+        },
+        {
+          "seq": 3,
+          "event_id": "agent-wal-u4-3",
+          "user_id": "u4",
+          "delta_tx": 50,
+          "delta_rx": 50,
+          "cumulative_tx": 150,
+          "cumulative_rx": 250,
+          "counter_reset": 0,
+          "created_at": "2026-12-19T13:00:03Z",
+          "state": "pending"
+        },
+        {
+          "seq": 4,
+          "event_id": "agent-wal-u4-4",
+          "user_id": "u4",
+          "delta_tx": 0,
+          "delta_rx": 0,
+          "cumulative_tx": 150,
+          "cumulative_rx": 250,
+          "counter_reset": 0,
+          "created_at": "2026-12-19T13:00:04Z",
+          "state": "pending"
+        },
+        {
+          "seq": 5,
+          "event_id": "agent-wal-u4-5",
+          "user_id": "u4",
+          "delta_tx": 250,
+          "delta_rx": 250,
+          "cumulative_tx": 400,
+          "cumulative_rx": 500,
+          "counter_reset": 0,
+          "created_at": "2026-12-19T13:00:05Z",
+          "state": "pending"
+        }
+      ],
+      "ship_order": [
+        2,
+        1,
+        4,
+        5,
+        3
+      ],
+      "ship": [
+        {
+          "seq": 2,
+          "result": {
+            "outcome": "applied",
+            "delta_tx": 100,
+            "delta_rx": 200,
+            "counter_reset": false,
+            "gaps": []
+          }
+        },
+        {
+          "seq": 1,
+          "result": {
+            "outcome": "applied",
+            "delta_tx": 0,
+            "delta_rx": 0,
+            "counter_reset": false,
+            "gaps": []
+          }
+        },
+        {
+          "seq": 4,
+          "result": {
+            "outcome": "gap_sequence",
+            "delta_tx": 0,
+            "delta_rx": 0,
+            "counter_reset": false,
+            "gaps": [
+              [
+                "sequence_gap",
+                "missing 1 event(s) in (2,4)"
+              ]
+            ]
+          }
+        },
+        {
+          "seq": 5,
+          "result": {
+            "outcome": "applied",
+            "delta_tx": 250,
+            "delta_rx": 250,
+            "counter_reset": false,
+            "gaps": []
+          }
+        },
+        {
+          "seq": 3,
+          "result": {
+            "outcome": "applied",
+            "delta_tx": 50,
+            "delta_rx": 50,
+            "counter_reset": false,
+            "gaps": []
+          }
+        }
+      ],
+      "replay_outcomes": [
+        "duplicate",
+        "duplicate",
+        "duplicate",
+        "duplicate",
+        "duplicate"
+      ],
+      "conflicting_replay": {
+        "outcome": "conflict",
+        "detail": "same event_id with different payload"
+      },
+      "cp_gap_markers": [
+        {
+          "kind": "sequence_gap",
+          "detail": "missing 1 event(s) in (2,4)"
+        }
+      ],
+      "totals": {
+        "events_tx": 400,
+        "events_rx": 500,
+        "event_count": 5,
+        "bucket_tx": 400,
+        "bucket_rx": 500
+      },
+      "expected": {
+        "events_tx": 400,
+        "events_rx": 500,
+        "bucket_tx": 400,
+        "bucket_rx": 500
+      },
+      "note": "out-of-order arrival is safe because immutable deltas are generated at capture time; late seq 3 resolves the missing data but the gap marker remains as audit evidence"
+    },
+    "wal_crash_recovery_and_backup": {
+      "child_rc": 0,
+      "row_present_after_unclean_exit": {
+        "id": 95,
+        "agent_id": "agent-crash",
+        "agent_sequence": 1,
+        "event_id": "crash-evt-1",
+        "user_id": "u-crash",
+        "tx_bytes": 77,
+        "rx_bytes": 88,
+        "counter_reset": 0,
+        "window_start": "2026-12-19T14:00:00Z",
+        "window_end": "2026-12-19T14:00:00Z",
+        "received_at": "2026-12-19T14:00:00Z",
+        "payload_hash": "crash-test-hash"
+      },
+      "integrity_check": "ok",
+      "backup_copy_totals": {
+        "events_tx": 77,
+        "events_rx": 88,
+        "event_count": 1,
+        "bucket_tx": 77,
+        "bucket_rx": 88
+      },
+      "sqlite_sequence": null
+    }
+  }
+}

@@ -1,0 +1,324 @@
+{
+  "privilege_context": {
+    "uid": 1000,
+    "euid": 1000,
+    "gid": 1000,
+    "egid": 1000,
+    "note": "PoC executed unprivileged; root-only systemd/nftables/filesystem ownership changes were NOT executed"
+  },
+  "tests": {
+    "socket_permissions": {
+      "socket_path_mode": "0o600",
+      "socket_uid": 1000,
+      "parent_dir_mode": "0o700",
+      "parent_dir_uid": 1000,
+      "socket_is_unix_socket": true,
+      "world_or_group_accessible": false
+    },
+    "peer_credentials": {
+      "allowed_uid_current": {
+        "id": "r1",
+        "ok": true,
+        "result": {
+          "pong": true,
+          "protocol": 1,
+          "helper_version": "0.1.0-poc"
+        }
+      },
+      "accepted_peer_record": [
+        {
+          "pid": 402,
+          "uid": 1000,
+          "gid": 1000,
+          "allowed": true
+        }
+      ],
+      "configured_allowed_uid_0_response": {
+        "ok": false,
+        "error": {
+          "code": "permission_denied",
+          "message": "peer credentials do not match helper policy"
+        }
+      },
+      "configured_allowed_uid_0_peer_log": [
+        {
+          "pid": 402,
+          "uid": 1000,
+          "gid": 1000,
+          "allowed": false
+        }
+      ],
+      "configured_wrong_gid_response": {
+        "ok": false,
+        "error": {
+          "code": "permission_denied",
+          "message": "peer credentials do not match helper policy"
+        }
+      },
+      "configured_wrong_gid_peer_log": [
+        {
+          "pid": 402,
+          "uid": 1000,
+          "gid": 1000,
+          "allowed": false
+        }
+      ],
+      "so_peercred_struct": "pid,uid,gid (3 x int) via SO_PEERCRED"
+    },
+    "typed_rpc_valid": {
+      "ping": {
+        "id": "r1",
+        "ok": true,
+        "result": {
+          "pong": true,
+          "protocol": 1,
+          "helper_version": "0.1.0-poc"
+        }
+      },
+      "status_get": {
+        "id": "r4",
+        "ok": true,
+        "result": {
+          "instance": "node-1",
+          "state": "ready",
+          "mode": "unprivileged-poc"
+        }
+      },
+      "service_reload_dry_run": {
+        "id": "r5",
+        "ok": true,
+        "result": {
+          "validated": true,
+          "executed": false,
+          "argv_plan": [
+            "/usr/bin/systemctl",
+            "reload",
+            "h2mp-instance@node-1.service"
+          ],
+          "reason": "unprivileged PoC: systemd reload integration not executed"
+        }
+      }
+    },
+    "strict_validation": {
+      "unknown_op_exec": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "unknown_op",
+          "message": "operation not allowed"
+        }
+      },
+      "unknown_op_shell_run": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "unknown_op",
+          "message": "operation not allowed"
+        }
+      },
+      "unknown_extra_top_level": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "bad_request",
+          "message": "request must contain exactly id, op, params"
+        }
+      },
+      "missing_params": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "bad_request",
+          "message": "request must contain exactly id, op, params"
+        }
+      },
+      "id_numeric": {
+        "ok": false,
+        "error": {
+          "code": "bad_request",
+          "message": "invalid request id"
+        }
+      },
+      "id_bad_chars": {
+        "id": "bad id!",
+        "ok": false,
+        "error": {
+          "code": "bad_request",
+          "message": "invalid request id"
+        }
+      },
+      "params_list": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "params must be an object"
+        }
+      },
+      "ping_extra_param": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "ping takes no params"
+        }
+      },
+      "instance_traversal": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "invalid instance identifier"
+        }
+      },
+      "instance_injection": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "invalid instance identifier"
+        }
+      },
+      "instance_bool": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "invalid instance identifier"
+        }
+      },
+      "instance_too_long": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "invalid instance identifier"
+        }
+      },
+      "reload_unit_not_allowlisted": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "unit not in helper allowlist for this instance"
+        }
+      },
+      "reload_unit_injection": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "unit not in helper allowlist for this instance"
+        }
+      },
+      "reload_unit_cross_instance": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "unit not in helper allowlist for this instance"
+        }
+      },
+      "reload_extra_argv": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "service.reload requires exactly instance and unit"
+        }
+      },
+      "config_write_extra_field": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "config.write requires exactly path, content, sha256"
+        }
+      },
+      "config_write_bad_digest_format": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "invalid content digest format"
+        }
+      },
+      "config_write_digest_mismatch": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "content digest does not match content"
+        }
+      },
+      "config_write_path_traversal": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "path not in helper allowlist"
+        }
+      },
+      "config_write_absolute": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "path not in helper allowlist"
+        }
+      },
+      "config_write_wrong_ext": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "path not in helper allowlist"
+        }
+      },
+      "config_write_nul": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "invalid path"
+        }
+      },
+      "config_write_backslash": {
+        "id": "v1",
+        "ok": false,
+        "error": {
+          "code": "invalid_params",
+          "message": "invalid path"
+        }
+      },
+      "config_write_oversized_content": {
+        "ok": false,
+        "error": {
+          "code": "frame_too_large",
+          "message": "request frame exceeds limit"
+        }
+      }
+    },
+    "malformed_frames": {
+      "empty_line": {
+        "ok": false,
+        "error": {
+          "code": "bad_frame",
+          "message": "empty request frame"
+        }
+      },
+      "garbage": {
+        "ok": false,
+        "error": {
+          "code": "bad_json",
+          "message": "request is not valid strict JSON object"
+        }
+      },
+      "invalid_utf8": {
+        "ok": false,
+        "error": {
+          "code": "bad_frame",
+          "message": "request is not valid UTF-8"
+        }
+      },
+   
