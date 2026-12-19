@@ -1,15 +1,16 @@
-# Development Guide (M0)
+# Development Guide (M1)
 
 ## Prerequisites
 
 - Go 1.26 or newer (validated locally with Go 1.27.3).
-- Git (optional; M0 build does not require repository metadata).
-- No third-party Go modules are used in M0; builds/tests need no module downloads.
+- Git (workspace initialized at M1 with M0 baseline commit).
+- M1 uses two approved third-party Go modules (`modernc.org/sqlite` v1.64.0 and `github.com/jackc/pgx/v5` v5.13.0) plus transitive dependencies pinned in `go.mod`/`go.sum`; see `docs/provenance-and-dependencies.md`.
 - Windows: PowerShell 5.1+ for `.ps1` scripts.
 - POSIX shell + `gofmt`/`go` for `.sh` scripts / Makefile.
+- PostgreSQL integration tests require a running server and `H2MP_TEST_POSTGRES_DSN`; without it, PostgreSQL tests skip with a clear message. Local M1 validation used portable PostgreSQL 16.2 in WSL (test-only, not shipped).
 - A C compiler is required only for Go's `-race` detector; if unavailable locally, `ci` reports **NOT VERIFIED** for the race step (CI Linux runners normally provide one).
 
-## Layout
+## Layout (M0 + M1)
 
 ```text
 cmd/h2mp/              placeholder CLI entrypoint
@@ -18,13 +19,18 @@ internal/version/      build metadata
 internal/config/       precedence/redaction skeleton + JSON file loader
 internal/logging/      slog JSON logger + redaction
 internal/release/      Ed25519 manifest sign/verify scaffolding
-internal/domain/       placeholder domain primitives
-internal/store/        interface-only placeholder (no drivers)
-internal/testutil/     test helpers + repo constraint tests
-migrations/            placeholder README only (no SQL)
+internal/domain/       pure domain model: UUIDv7 IDs, validators, entities, state machines, quota windows, audit hashing
+internal/crypto/       master-key custody, AES-256-GCM envelope encryption/rewrap, keyed HMAC
+internal/store/        repository contracts, errors, migration runner contracts
+  migrations/          embedded SQLite/PostgreSQL SQL migrations + parity/checksum tests
+  sqlite/              SQLite WAL adapter (modernc.org/sqlite)
+  postgres/            PostgreSQL adapter (pgx/v5 stdlib) + roles.sql template
+  storetest/           shared dual-dialect contract suite
+internal/testutil/     test helpers + repo constraint/secret/provenance tests
+migrations/            policy placeholder README (embedded SQL lives under internal/store/migrations)
 web/                   placeholder README only (no frontend)
 deploy/                placeholder README only (no units/installer)
-docs/                  M0 documentation
+docs/                  architecture, development, persistence, provenance, threat model
 scripts/               PowerShell + POSIX shell commands
 ci/                    CI template and branch protection notes
 ```
@@ -57,6 +63,7 @@ go vet ./...
 go test -count=1 ./...
 go test -race ./...                 # requires C compiler
 go test -run='^$' -fuzz=FuzzDecodeManifest -fuzztime=2s ./internal/release
+go test ./internal/store/sqlite ./internal/domain ./internal/crypto ./internal/store/migrations -count=1 -v
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
   -ldflags "-X h2mp.local/h2mp/internal/version.Version=0.0.0-m0 \
             -X h2mp.local/h2mp/internal/version.Commit=unknown \
@@ -64,6 +71,18 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
             -X h2mp.local/h2mp/internal/version.Dirty=false" \
   -o dist/h2mp ./cmd/h2mp
 ```
+
+## PostgreSQL integration tests (M1)
+
+```powershell
+# With any reachable PostgreSQL database (URL form recommended):
+$env:H2MP_TEST_POSTGRES_DSN = "postgres://user@127.0.0.1:5432/postgres?sslmode=disable"
+go test ./internal/store/postgres -count=1 -v
+```
+
+The PostgreSQL test suite creates/drops isolated temporary schemas per test. In this Windows environment (no local PostgreSQL service and no C compiler), M1 validation compiled Linux test binaries and ran them in WSL against portable PostgreSQL 16.2 with trust auth on loopback; this is test-only infrastructure, not a production deployment. Without `H2MP_TEST_POSTGRES_DSN`, PostgreSQL tests skip and report that explicitly.
+
+SQLite mode/permission tests run on Windows with mode enforcement skipped; the Linux SQLite/crypto test binaries verify `0700` directories and `0600` files on POSIX. See `docs/persistence.md` for schema/migration/security decisions.
 
 `scripts/build.ps1`/`build.sh` inject the version/commit/date/dirty values and also generate a placeholder `dist/manifest.json`, `dist/manifest.sig`, `dist/public.key` using an **ephemeral test key** through the Go release test (`TestPlaceholderArtifactsForBuiltBinary`). No production signing key is created or stored in M0.
 

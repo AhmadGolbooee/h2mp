@@ -79,8 +79,6 @@ func TestM0RequiredLayout(t *testing.T) {
 			t.Fatalf("required M0 file is empty or directory: %s", rel)
 		}
 	}
-
-	// M0 must not contain later-milestone source binaries or code outside the placeholder layout.
 	for _, dir := range []string{"cmd", "migrations", "web", "deploy"} {
 		entries, err := os.ReadDir(filepath.Join(root, dir))
 		if err != nil {
@@ -95,44 +93,153 @@ func TestM0RequiredLayout(t *testing.T) {
 				}
 			case "migrations":
 				if name != "README.md" {
-					t.Fatalf("M0 migrations must contain only README.md, found %s", name)
+					t.Fatalf("root migrations placeholder must contain only README.md, found %s", name)
 				}
 			case "web", "deploy":
 				if name != "README.md" {
-					t.Fatalf("M0 %s must contain only README.md, found %s", dir, name)
+					t.Fatalf("%s must contain only README.md, found %s", dir, name)
 				}
 			}
 		}
 	}
+}
 
-	if info, err := os.Stat(filepath.Join(root, "go.sum")); err == nil && info.Size() > 0 {
-		t.Fatal("M0 go.sum must be absent/empty (stdlib only)")
+func TestM1RequiredLayout(t *testing.T) {
+	root := m0RepoRoot(t)
+	required := []string{
+		"internal/domain/errors.go", "internal/domain/ids.go", "internal/domain/validation.go",
+		"internal/domain/identity.go", "internal/domain/operations.go",
+		"internal/domain/accounting.go", "internal/domain/audit.go",
+		"internal/crypto/masterkey.go", "internal/crypto/envelope.go",
+		"internal/store/store.go", "internal/store/errors.go",
+		"internal/store/migrations/migrations.go", "internal/store/migrations/runner.go",
+		"internal/store/migrations/sqlite/0001_identity_audit.sql",
+		"internal/store/migrations/sqlite/0002_servers_instances_ops.sql",
+		"internal/store/migrations/sqlite/0003_users_accounting.sql",
+		"internal/store/migrations/sqlite/0004_certs_backups_monitoring.sql",
+		"internal/store/migrations/postgres/0001_identity_audit.sql",
+		"internal/store/migrations/postgres/0002_servers_instances_ops.sql",
+		"internal/store/migrations/postgres/0003_users_accounting.sql",
+		"internal/store/migrations/postgres/0004_certs_backups_monitoring.sql",
+		"internal/store/sqlite/sqlite.go", "internal/store/sqlite/repositories.go", "internal/store/sqlite/usage.go",
+		"internal/store/postgres/postgres.go", "internal/store/postgres/repositories.go", "internal/store/postgres/usage.go",
+		"internal/store/storetest/contract.go",
+		"docs/persistence.md",
 	}
+	for _, rel := range required {
+		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatalf("required M1 file missing: %s (%v)", rel, err)
+		}
+		if info.IsDir() || info.Size() == 0 {
+			t.Fatalf("required M1 file is empty or directory: %s", rel)
+		}
+	}
+}
+
+// allowedModules is the M1 dependency allowlist (direct + indirect).
+var allowedModules = map[string]bool{
+	"github.com/jackc/pgx/v5":          true,
+	"modernc.org/sqlite":               true,
+	"github.com/dustin/go-humanize":    true,
+	"github.com/google/uuid":           true,
+	"github.com/jackc/pgpassfile":      true,
+	"github.com/jackc/pgservicefile":   true,
+	"github.com/jackc/puddle/v2":       true,
+	"github.com/mattn/go-isatty":       true,
+	"github.com/ncruces/go-strftime":   true,
+	"github.com/remyoudompheng/bigfft": true,
+	"golang.org/x/sync":                true,
+	"golang.org/x/sys":                 true,
+	"golang.org/x/text":                true,
+	"modernc.org/libc":                 true,
+	"modernc.org/mathutil":             true,
+	"modernc.org/memory":               true,
+}
+
+// allowedThirdPartyImports maps approved dependency imports to the package
+// subtree where they are allowed. Only persistence adapters may use them.
+var allowedThirdPartyImports = map[string]string{
+	"modernc.org/sqlite":             "internal/store/sqlite/",
+	"github.com/jackc/pgx/v5/stdlib": "internal/store/postgres/",
 }
 
 func TestM0StaticConstraints(t *testing.T) {
 	root := m0RepoRoot(t)
 
-	// go.mod must be stdlib-only and pinned as specified.
 	modBytes, err := os.ReadFile(filepath.Join(root, "go.mod"))
 	if err != nil {
 		t.Fatalf("read go.mod: %v", err)
 	}
-	var directives []string
-	for _, line := range strings.Split(string(modBytes), "\n") {
-		line = strings.TrimSpace(line)
+	lines := strings.Split(string(modBytes), "\n")
+	moduleSeen, goSeen := false, false
+	inRequire := false
+	requireCount := 0
+	requiredModules := map[string]bool{}
+	for _, rawLine := range lines {
+		line := strings.TrimSpace(rawLine)
 		if line == "" || strings.HasPrefix(line, "//") {
 			continue
 		}
-		directives = append(directives, line)
-	}
-	if len(directives) != 2 || directives[0] != "module h2mp.local/h2mp" || directives[1] != "go 1.26.0" {
-		t.Fatalf("unexpected go.mod directives: %#v", directives)
-	}
-	for _, forbiddenDirective := range []string{"require", "replace", "exclude", "retract"} {
-		if strings.HasPrefix(string(modBytes), forbiddenDirective) || strings.Contains(string(modBytes), "\n"+forbiddenDirective+" ") || strings.Contains(string(modBytes), "\n"+forbiddenDirective+"(") {
-			t.Fatalf("go.mod contains forbidden directive %q", forbiddenDirective)
+		if strings.HasPrefix(line, "module ") {
+			if moduleSeen || line != "module h2mp.local/h2mp" {
+				t.Fatalf("unexpected module directive: %q", line)
+			}
+			moduleSeen = true
+			continue
 		}
+		if strings.HasPrefix(line, "go ") {
+			if goSeen || line != "go 1.26.0" {
+				t.Fatalf("unexpected go directive: %q", line)
+			}
+			goSeen = true
+			continue
+		}
+		if strings.HasPrefix(line, "require (") {
+			inRequire = true
+			continue
+		}
+		if inRequire && line == ")" {
+			inRequire = false
+			continue
+		}
+		if strings.HasPrefix(line, "replace") || strings.HasPrefix(line, "exclude") || strings.HasPrefix(line, "retract") {
+			t.Fatalf("forbidden go.mod directive: %q", line)
+		}
+		if strings.HasPrefix(line, "require ") {
+			fields := strings.Fields(line)
+			if len(fields) != 3 {
+				t.Fatalf("unexpected require line: %q", line)
+			}
+			module := fields[1]
+			if !allowedModules[module] {
+				t.Fatalf("unapproved module in go.mod: %s", module)
+			}
+			requiredModules[module] = true
+			requireCount++
+			continue
+		}
+		if inRequire {
+			fields := strings.Fields(line)
+			if len(fields) < 2 {
+				t.Fatalf("unexpected require block line: %q", line)
+			}
+			module := fields[0]
+			if !allowedModules[module] {
+				t.Fatalf("unapproved module in go.mod: %s", module)
+			}
+			requiredModules[module] = true
+			requireCount++
+			continue
+		}
+		t.Fatalf("unexpected go.mod line: %q", line)
+	}
+	if !moduleSeen || !goSeen || requireCount == 0 {
+		t.Fatalf("go.mod missing expected directives (module=%v go=%v requires=%d)", moduleSeen, goSeen, requireCount)
+	}
+	// Both runtime drivers must be present; no unapproved modules are allowed.
+	if !requiredModules["modernc.org/sqlite"] || !requiredModules["github.com/jackc/pgx/v5"] {
+		t.Fatalf("expected DB driver requirements missing: %#v", requiredModules)
 	}
 
 	forbiddenImports := map[string]bool{
@@ -156,13 +263,25 @@ func TestM0StaticConstraints(t *testing.T) {
 			if forbiddenImports[importPath] {
 				t.Fatalf("forbidden import %q in %s", importPath, rel)
 			}
+			isInternal := importPath == "h2mp.local/h2mp" || strings.HasPrefix(importPath, "h2mp.local/h2mp/")
+			if importPath == "database/sql" && !strings.HasPrefix(rel, "internal/store/") {
+				t.Fatalf("database/sql import outside internal/store: %s", rel)
+			}
+			if isInternal {
+				continue
+			}
 			first := importPath
 			if slash := strings.IndexByte(importPath, '/'); slash >= 0 {
 				first = importPath[:slash]
 			}
-			isInternal := importPath == "h2mp.local/h2mp" || strings.HasPrefix(importPath, "h2mp.local/h2mp/")
-			if !isInternal && strings.Contains(first, ".") {
-				t.Fatalf("third-party import %q in %s is not allowed in M0", importPath, rel)
+			if strings.Contains(first, ".") {
+				allowedSubtree, ok := allowedThirdPartyImports[importPath]
+				if !ok {
+					t.Fatalf("unapproved third-party import %q in %s", importPath, rel)
+				}
+				if !strings.HasPrefix(rel, allowedSubtree) {
+					t.Fatalf("third-party import %q not allowed in %s (only %s)", importPath, rel, allowedSubtree)
+				}
 			}
 		}
 		if rel == "internal/testutil/repo_constraints_test.go" || strings.HasSuffix(rel, "_test.go") {
@@ -197,6 +316,7 @@ func TestM0SecretScan(t *testing.T) {
 	textExt := map[string]bool{
 		".go": true, ".md": true, ".mod": true, ".sum": true, ".ps1": true,
 		".sh": true, ".yml": true, ".yaml": true, ".json": true, ".txt": true,
+		".sql": true,
 	}
 	m0Walk(t, root, func(path, rel string) {
 		base := filepath.Base(rel)

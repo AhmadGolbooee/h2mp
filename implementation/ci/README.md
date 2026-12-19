@@ -1,6 +1,6 @@
 # CI Template and Branch Protection (M0)
 
-- `m0-ci.yml.example` is a provider-adaptable template (GitHub Actions syntax as an example). Adapt to the chosen CI provider; no hosting account, runner, or production signing key is created in M0.
+- `m0-ci.yml.example` is a provider-adaptable template (GitHub Actions syntax as an example). Adapt to the chosen CI provider; no hosting account, runner, or production signing key is created in M0/M1. It includes a PostgreSQL 16 service and `H2MP_TEST_POSTGRES_DSN` so M1 dual-dialect tests run in CI; the password in the template is a synthetic CI-only test value, not a production credential.
 - Provider-neutral commands: `scripts/ci.sh` (Linux/macOS/WSL with Go) and `scripts/ci.ps1` (Windows PowerShell). Both run the M0 gates and acceptance checks; the Linux CI job should have a C compiler so `go test -race ./...` runs.
 - Required PR/CI gates before merge:
   1. `gofmt -l .` empty;

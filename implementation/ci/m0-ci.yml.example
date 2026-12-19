@@ -11,12 +11,28 @@ permissions:
   contents: read
 
 jobs:
-  m0:
+  m0-m1:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: h2mp
+          POSTGRES_PASSWORD: test-only-ci-password
+          POSTGRES_DB: h2mp_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U h2mp -d h2mp_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      H2MP_TEST_POSTGRES_DSN: postgres://h2mp:test-only-ci-password@127.0.0.1:5432/h2mp_test?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.x'
-      - name: Run M0 gates and acceptance
-        run: ./scripts/ci.sh
+      - name: Run M0/M1 gates and acceptance (includes SQLite + PostgreSQL tests)
+        run: sh ./scripts/ci.sh

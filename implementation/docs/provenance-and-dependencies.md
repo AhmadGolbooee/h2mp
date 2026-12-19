@@ -14,14 +14,19 @@
 - **Official Hysteria core:** not bundled or invoked in M0. The pinned official core artifact is handled starting in M3/M5 with signature/hash verification. Phase 4 WP1 recorded the official `app` binary's third-party dependency inventory (83 modules including GPL-3.0 `sagernet/sing`/`sing-tun` via the client TUN path and MPL-2.0 HashiCorp modules); this is recorded for technical traceability only under the project's personal-use scope (G-E01), not a public-distribution or trademark gate.
 - **Secrets:** no real credentials, private keys, or production secrets are present in M0. Manifest tests generate ephemeral Ed25519 keys in memory/temporary output only for test verification.
 
-## Current dependency inventory (M0)
+## Current dependency inventory (M1)
 
-| Component | Dependency | Version/source | License | Notes |
+| Component | Dependency | Version/source | License | Justification / scope |
 |---|---|---|---|---|
-| `h2mp` Go module | Go standard library | Go 1.26+ (validated 1.27.3) | BSD-3-Clause (Go) | no third-party Go modules |
-| Build/CI tooling | `gofmt`, `go vet`, `go test`, PowerShell/POSIX shell | local toolchain | n/a | no modules downloaded; no Node/npm in M0 |
-| Official Hysteria core | none in M0 | — | MIT core; bundled deps recorded in Phase 4 WP1 | not linked/installed in M0 |
-| Frontend | none in M0 | — | — | Vue toolchain deferred to M9 |
+| `h2mp` Go module | Go standard library | Go 1.26+ (validated 1.27.3) | BSD-3-Clause (Go) | baseline |
+| SQLite adapter | `modernc.org/sqlite` v1.64.0 | module cache/go.sum | BSD-3-Clause | pure-Go SQLite driver (`CGO_ENABLED=0` static builds; no C compiler required) — allowed only under `internal/store/sqlite/` |
+| PostgreSQL adapter | `github.com/jackc/pgx/v5` v5.13.0 (`pgx/v5/stdlib`) | module cache/go.sum | MIT | maintained PostgreSQL `database/sql` driver supporting transactions, advisory locks, `SKIP LOCKED`; allowed only under `internal/store/postgres/` |
+| Indirect dependencies | `github.com/dustin/go-humanize`, `github.com/google/uuid`, `github.com/jackc/pgpassfile`, `github.com/jackc/pgservicefile`, `github.com/jackc/puddle/v2`, `github.com/mattn/go-isatty`, `github.com/ncruces/go-strftime`, `github.com/remyoudompheng/bigfft`, `golang.org/x/sync`, `golang.org/x/sys`, `golang.org/x/text`, `modernc.org/libc`, `modernc.org/mathutil`, `modernc.org/memory` | pinned via `go.mod`/`go.sum` | permissive (BSD/MIT/Apache-2.0-style) | transitive requirements of the two approved drivers; exact list enforced by `TestM0StaticConstraints` allowlist |
+| Build/CI tooling | `gofmt`, `go vet`, `go test`, PowerShell/POSIX shell, PostgreSQL 16.2 portable (test only) | local toolchain / temp | n/a | not shipped; no Node/npm in M1 |
+| Official Hysteria core | none in M1 | — | MIT core; bundled deps recorded in Phase 4 WP1 | not linked/installed in M1 |
+| Frontend | none in M1 | — | — | Vue toolchain deferred to M9 |
+
+M0 was stdlib-only; M1 added only the two persistence drivers and their transitive requirements. `internal/testutil/repo_constraints_test.go` enforces the module allowlist and restricts third-party imports to the corresponding adapter packages.
 
 ## Personal-use scope note
 
