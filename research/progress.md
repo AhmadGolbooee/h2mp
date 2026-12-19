@@ -13,7 +13,8 @@ Workspace: `D:\Project\hy`
 | Phase 4 — Architecture validation and technical risk reduction | **COMPLETE (2026-12-19)** — decision **READY WITH CONDITIONS** | Validation docs + PoCs/results + progress/consolidated report delivered; full implementation NOT STARTED awaiting explicit approval |
 | Phase 5 — Implementation planning and gate definition | **COMPLETE (2026-12-19)** — Development Readiness READY (M0 only after explicit approval); Release Readiness NOT READY | 9 planning docs + Phase 5 progress/consolidated report delivered; no production code; `implementation/` remains unused |
 | M0 — Foundation and engineering skeleton (implementation) | **COMPLETE (2026-12-19)** — all executable acceptance criteria PASS; `go test -race` **NOT VERIFIED** locally (no C compiler) | M0 skeleton + `research/m0-completion-report.md` + `research/m0-evidence/` delivered; M1 NOT STARTED awaiting explicit approval |
-| M1+ — Later milestones / full implementation | NOT STARTED | Explicit user approval required; do not begin M1 automatically |
+| M1 — Domain Model & Persistence (implementation) | **COMPLETE (2026-12-20)** — M1 scope implemented/tested; `go test -race` **NOT VERIFIED** locally (no C compiler); gates G-B05/G-B14/G-C08/G-C09 partial, G-B13 PASS | Dual-dialect schema/migrations/adapters/contract tests + `research/m1-completion-report.md` + `research/m1-evidence/` delivered; M2 NOT STARTED awaiting explicit approval |
+| M2+ — Later milestones / full implementation | NOT STARTED | Explicit user approval required; do not begin M2 automatically |
 
 ## Phase 1 log
 
@@ -257,3 +258,38 @@ Phase 2 progress, per-group findings, and remaining work are tracked in `researc
 - All executable M0 acceptance checks **PASS**; **`go test -race ./...` NOT VERIFIED** in this environment (Go race detector requires C compiler/gcc, unavailable on Windows host and WSL); must be verified on a Linux/CI runner with gcc.
 - No third-party dependencies added; no M1+ functionality; no Phase 1–5 docs/PoCs/research repos modified; no production deployment.
 - **M1 NOT STARTED. Stop and await explicit user approval before proceeding.**
+
+## M1 execution log (authorized 2026-12-20)
+
+| Date (UTC) | Action | Result |
+|---|---|---|
+| 2026-12-20 | User explicitly authorized **M1 only** (Domain Model & Persistence) after accepting M0 | Started; M2+ not authorized |
+| 2026-12-20 | Preflight read of milestone/component/gate/testing/security plans, data model, ADRs, architecture, acceptance criteria, M0 report/evidence | M1 scope fixed; no blocking conflict |
+| 2026-12-20 | Initialized Git at workspace root; created M0 baseline commit `0548e7b` (`repositories/` excluded via `.git/info/exclude`) | Baseline preserved |
+| 2026-12-20 | Added approved drivers `modernc.org/sqlite` v1.64.0 + `github.com/jackc/pgx/v5` v5.13.0; pinned transitive modules; allowlist enforced | Dependency justification recorded |
+| 2026-12-20 | Implemented domain model (UUIDv7, validators, entities, state machines, quota windows, audit hash) + crypto (master key `0600`/`0700`, AES-256-GCM envelope/rewrap, keyed HMAC) | Commit `153fffa`; domain/crypto tests PASS |
+| 2026-12-20 | Implemented 4 embedded migrations × SQLite/PostgreSQL (42 tables each + ledger), migration runner checksums/newer/rejection/rollback, store contracts, SQLite WAL/backup/locking adapter, PostgreSQL adapter/role template, dual-dialect contract suite | Commit `f6416f8`; SQLite PASS, PostgreSQL 16.2 PASS |
+| 2026-12-20 | Updated docs (`persistence.md`, development/provenance/threat-model), migrations README, CI template with PostgreSQL service, static constraints/M1 layout, static-check scripts | Commit `5c42522`; static/constraint/secret/provenance tests PASS |
+| 2026-12-20 | Ran `scripts/ci.ps1` (gofmt, vet, unit/integration tests, fuzz, static, M0 regression build/acceptance) | `CI: PASS`; `go test -race` **NOT VERIFIED** (no gcc on host/WSL) |
+| 2026-12-20 | Compiled Linux test binaries; ran SQLite/crypto POSIX tests and PostgreSQL 16.2 integration tests in WSL | All PASS (`linux-vm-tests.log`) |
+| 2026-12-20 | Wrote `research/m1-completion-report.md`, `research/m1-evidence/README.md`; updated `research/progress.md`; committed M1 docs/evidence | M1 COMPLETE; **M2 NOT STARTED; await explicit approval** |
+
+## M1 deliverables
+
+| File | Purpose |
+|---|---|
+| `implementation/internal/domain/*` | UUIDv7/errors/validators/entities/state machines/quota windows/audit hashing |
+| `implementation/internal/crypto/*` | Master-key custody, AES-256-GCM envelope encryption/rewrap, keyed HMAC |
+| `implementation/internal/store/**` | Repository contracts, 4 embedded dual-dialect migrations (42 tables each), SQLite/PostgreSQL adapters, shared contract suite, PostgreSQL role template |
+| `implementation/docs/persistence.md` | G-B13/G-B05/G-B14 decisions, schema/migration summary, constraints, limitations |
+| `research/m1-completion-report.md` | M1 report: scope, files, schema, DB validation, dependencies, commands, gate statuses, security, limitations, ADR compliance, git refs, M2 dependencies |
+| `research/m1-evidence/README.md` | Evidence summary and test status |
+| `research/m1-evidence/ci-local.log`, `local-tests-verbose.log`, `linux-vm-tests.log` | Actual local/Linux/PostgreSQL test logs |
+
+## M1 outcome
+
+- **M1 COMPLETE (2026-12-20)** within authorized scope: domain model, persistence schema/migrations, SQLite/PostgreSQL adapters and crypto foundation implemented and tested on both engines.
+- Gates: **G-B13 PASS**; **G-B05/G-B14/G-C08/G-C09 PARTIAL** (M1 foundation tests PASS; M2/M3/M11 service/integration/role/retention/startup/backup tests still required); **G-C12/G-C15 NOT STARTED**; no future gates closed prematurely.
+- **NOT VERIFIED:** `go test -race ./...` on local host (no C compiler/gcc; must run on Linux CI with gcc); PostgreSQL production packaging/TLS/role/PITR and POSIX CI shell script execution remain later/carried limitations.
+- Git: M0 baseline `0548e7b`; M1 commits `153fffa`, `f6416f8`, `5c42522` + M1 docs/evidence commit; no history rewritten/discarded.
+- **M2 NOT STARTED. Stop and await explicit user approval.**
