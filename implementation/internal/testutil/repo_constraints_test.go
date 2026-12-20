@@ -55,7 +55,7 @@ func TestM0RequiredLayout(t *testing.T) {
 	root := m0RepoRoot(t)
 	required := []string{
 		"go.mod", ".gitignore", ".editorconfig", "Makefile",
-		"cmd/h2mp/main.go", "cmd/h2mp-server/main.go",
+		"cmd/h2mp/main.go", "cmd/h2mp-server/main.go", "cmd/h2mp-helper/main.go",
 		"internal/cli/cli.go", "internal/version/version.go",
 		"internal/config/config.go", "internal/logging/logging.go",
 		"internal/release/manifest.go", "internal/domain/domain.go",
@@ -67,7 +67,7 @@ func TestM0RequiredLayout(t *testing.T) {
 		"scripts/ci.ps1", "scripts/ci.sh",
 		"scripts/static-check.ps1", "scripts/static-check.sh",
 		"scripts/manifest-verify.ps1", "scripts/manifest-verify.sh",
-		"scripts/acceptance-m0.ps1", "scripts/acceptance-m0.sh",
+		"scripts/acceptance-m0.ps1", "scripts/acceptance-m0.sh", "scripts/m3-linux-tests.ps1",
 		"ci/README.md", "ci/m0-ci.yml.example",
 	}
 	for _, rel := range required {
@@ -88,7 +88,7 @@ func TestM0RequiredLayout(t *testing.T) {
 			name := entry.Name()
 			switch dir {
 			case "cmd":
-				if name != "h2mp" && name != "h2mp-server" {
+				if name != "h2mp" && name != "h2mp-server" && name != "h2mp-helper" {
 					t.Fatalf("unexpected cmd entry: %s", name)
 				}
 			case "migrations":
@@ -137,6 +137,13 @@ func TestM1RequiredLayout(t *testing.T) {
 		"internal/server/server.go", "internal/server/cli.go",
 		"cmd/h2mp-server/main.go",
 		"docs/identity-api.md",
+		"internal/helper/protocol.go", "internal/helper/server.go", "internal/helper/client.go",
+		"internal/helper/files_linux.go", "internal/helper/firewall.go", "internal/helper/firewall_linux.go",
+		"internal/helper/systemd_linux.go", "internal/helper/install.go",
+		"internal/helper/units/h2mp-helper.service", "internal/helper/units/h2mp-server.service",
+		"internal/helper/units/h2mp-instance@.service",
+		"internal/helper/root_linux_test.go",
+		"docs/helper-protocol.md",
 	}
 	for _, rel := range required {
 		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
@@ -176,21 +183,22 @@ var allowedThirdPartyImports = map[string]string{
 	"modernc.org/sqlite":             "internal/store/sqlite/",
 	"github.com/jackc/pgx/v5/stdlib": "internal/store/postgres/",
 	"golang.org/x/crypto/argon2":     "internal/crypto/",
+	"golang.org/x/sys/unix":          "internal/helper/",
 }
 
 // m2RestrictedImports limits network/signal/syscall packages to the M2 HTTP
 // and server packages. An empty allowlist means forbidden everywhere.
 var m2RestrictedImports = map[string][]string{
-	"os/exec":   nil,
+	"os/exec":   {"internal/helper/"},
 	"C":         nil,
-	"net":       {"internal/api/", "internal/server/"},
+	"net":       {"internal/api/", "internal/server/", "internal/helper/"},
 	"net/http":  {"internal/api/", "internal/server/"},
-	"net/netip": {"internal/api/", "internal/server/"},
+	"net/netip": {"internal/api/", "internal/server/", "internal/helper/"},
 	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/"},
 	"net/rpc":   nil,
 	"net/smtp":  nil,
-	"os/signal": {"internal/server/", "cmd/h2mp-server/"},
-	"syscall":   {"internal/server/", "cmd/h2mp-server/"},
+	"os/signal": {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/"},
+	"syscall":   {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "internal/helper/"},
 }
 
 func importAllowedInM2(importPath, rel string) bool {
@@ -330,7 +338,7 @@ func TestM0StaticConstraints(t *testing.T) {
 			t.Fatalf("read %s: %v", rel, readErr)
 		}
 		text := string(content)
-		for _, token := range []string{`"os/exec"`, "syscall.Exec", "sh -c", "powershell -c", "cmd.exe /c"} {
+		for _, token := range []string{"syscall.Exec", "sh -c", "powershell -c", "cmd.exe /c"} {
 			if strings.Contains(text, token) {
 				t.Fatalf("forbidden shell/exec pattern %q in product source %s", token, rel)
 			}

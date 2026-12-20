@@ -33,7 +33,15 @@
 | Admin password hashing | `golang.org/x/crypto` (`argon2`) | v0.62.0, pinned in `go.mod`/`go.sum` | BSD-3-Clause | Memory-hard Argon2id required for admin passwords; stdlib has no Argon2 implementation. Import allowed only under `internal/crypto/`; no other x/crypto subpackages are imported. Original M2 code; no Phase 2 code copied. |
 | Indirect dependencies | same transitive set as M1 | pinned via `go.mod`/`go.sum` | permissive (BSD/MIT/Apache-2.0-style) | `golang.org/x/sys` (v0.51.0), `golang.org/x/sync` (v0.25.0), `golang.org/x/text` (v0.45.0) remain indirect requirements; exact list enforced by `TestM0StaticConstraints` allowlist. |
 | HTTP/server/API | Go standard library (`net/http`, `net`, `net/netip`, `net/url`, `mime`, `os/signal`, `syscall`, `crypto/*`) | Go 1.26+ (validated 1.27.3) | BSD-3-Clause (Go) | No web framework/router dependency; stdlib HTTP server + custom small router. Imports scoped by constraint tests to `internal/api/`, `internal/server/`, `cmd/h2mp-server/` (and `net/url` for URI/DSN parsing). `os/exec`, shell invocation, and cgo remain forbidden. |
-| Frontend / Redis / broker | none in M2 | - | - | No Redis, message broker, or frontend dependency introduced. |
+| Frontend / Redis / broker | none in M2/M3 | - | - | No Redis, message broker, or frontend dependency introduced. |
+
+## M3 dependency/usage update
+
+| Component | Dependency | Version/source | License | Justification / scope |
+|---|---|---|---|---|
+| Linux helper primitives | `golang.org/x/sys/unix` | v0.51.0 (already pinned; now direct) | BSD-3-Clause | `SO_PEERCRED`, dir-fd/openat/`O_NOFOLLOW`, `fsync`/`renameat`, owner/mode verification. Import allowed only under `internal/helper/` for Linux; no new module version. |
+| Helper/system operations | Go standard library (`net`, `os/exec`, `syscall`, `crypto/*`) | Go 1.26+ (validated 1.27.3) | BSD-3-Clause (Go) | Fixed absolute `exec.Command` for `/usr/bin/systemctl` and `/usr/sbin/nft` only; no shell, no arbitrary paths/units/commands. `os/exec` is constrained to `internal/helper/`; `sh -c`/shell patterns remain forbidden. |
+| Root test environment | WSL2 Ubuntu 24.04, systemd 255, nftables 1.0.9 | test-only | distro packages | Used only for M3 root integration evidence; not shipped/bundled, no repo dependency. |
 
 M0 was stdlib-only; M1 added only the two persistence drivers and their transitive requirements. `internal/testutil/repo_constraints_test.go` enforces the module allowlist and restricts third-party imports to the corresponding adapter packages.
 

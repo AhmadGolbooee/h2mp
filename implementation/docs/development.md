@@ -119,6 +119,26 @@ go run ./cmd/h2mp-server serve --db "$env:TEMP\h2mp-m2\h2mp.db" --master-key "$e
 - Constraint tests now allow `net/http`/`net`/`net/netip` only in `internal/api/` and `internal/server/`, `os/signal`/`syscall` only in `internal/server/`/`cmd/h2mp-server/`, `net/url` only in URL-parsing packages (crypto TOTP URI, API, server, store DSN handling), and `golang.org/x/crypto/argon2` only in `internal/crypto/`. `os/exec`, shell invocation, and cgo remain forbidden.
 - `scripts/build.ps1` and `scripts/build.sh` also build `h2mp-server` next to `h2mp`.
 
+## M3 additions (privileged helper & system operations)
+
+- New packages/layout:
+  - `cmd/h2mp-helper/` — root helper CLI (`serve`, `install`, `version`).
+  - `internal/helper/` — strict framed RPC, peercred, fixed file writes, systemd lifecycle, nftables foundation, bounded diagnostics, embedded hardened unit templates, install slice.
+  - `internal/helper/units/*.service` — embedded hardened helper/server/instance templates.
+  - `docs/helper-protocol.md` — closed RPC operation/error schemas, privilege boundary and limitations.
+- `golang.org/x/sys/unix` is now a direct dependency (already pinned at v0.51.0) used only under `internal/helper/` for `SO_PEERCRED`, dir-fd/openat/`O_NOFOLLOW`, fsync/rename and owner/mode verification. No new module was introduced.
+- Helper tests are split: portable protocol/firewall/install tests run on Windows; Linux root integration tests require `H2MP_M3_ROOT_TESTS=1` and euid 0 and are run from WSL root after cross-compilation. They are never reported PASS on Windows.
+- Linux M3 test harness:
+
+```powershell
+# Requires WSL2 Ubuntu root with systemd running and nftables installed (test environment).
+./scripts/m3-linux-tests.ps1
+```
+
+The script cross-compiles the Linux helper/M2 test binaries, runs root peercred/file/systemd/nftables integration tests, then reruns the M2 Linux regression suite. `scripts/m3-linux-tests.ps1` is test-only; production helper/server paths are fixed by the embedded systemd units and `h2mp-helper install`.
+
+- Build scripts now also build `h2mp-helper` for Windows/Linux. Root integration tests create temporary units/tables/users and clean up; they do not install production units or users.
+
 ## CI gates
 
 `scripts/ci.ps1` / `scripts/ci.sh` run: `gofmt -l`, `go vet`, `go test -count=1`, `go test -race` (or explicit NOT VERIFIED when no C compiler), short fuzz seed run, static constraint/secret/provenance tests, build (Linux + native Windows where applicable), placeholder manifest generation/verification, M0 acceptance including negative checks (tampered manifest and deliberate failing test must fail). See `ci/README.md`.

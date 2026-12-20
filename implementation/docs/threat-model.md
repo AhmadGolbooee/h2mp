@@ -30,6 +30,16 @@
   - master key/secret path logging excluded; logs include only method/path/status/request ID/remote IP/duration.
   - Residual/deferred M2 risks: step-up re-auth, `__Host-` cookie prefix, shared multi-replica rate limiting/idempotency coordination, retention purge jobs, production TLS termination/proxy hardening, PostgreSQL non-owner runtime role test; no M3+ surface exists yet.
 
+- **M3 additions:** privileged helper/system-operation foundation (no Agent/core/authd/frontend yet). Controls:
+  - only `h2mp-helper` is root; server/systemd units keep server unprivileged; Unix socket root-owned `0750` dir, restricted `0600/0660`, `SO_PEERCRED` UID/GID checks and cross-UID tests;
+  - strict newline-framed JSON with closed op/error enums, UTF-8/duplicate-key/depth/size limits, typed params, request timeout/concurrency/request caps, safe errors/no payloads in logs;
+  - fixed allowlisted file roots/names, digest-verified atomic writes with dir-fd/`O_NOFOLLOW`/`O_EXCL`, fsync/renameat, fixed `0640`/`0600`, owner/mode verification, symlink/traversal rejection;
+  - systemd only derived `h2mp-instance@<safe-instance>.service`, fixed absolute `systemctl`, timeout, post-action ActiveState verification, no arbitrary units/verbs;
+  - nftables typed `inet h2mp`-only model, atomic `nft -f`, snapshot/plan/apply/rollback, no global flush/resolver changes, unrelated IPv4/IPv6 table preservation tests;
+  - hardened embedded units and install slice (`0700` state/config, `0750` runtime, `0644` units, optional fixed users), `systemd-analyze security` evidence;
+  - no shell/arbitrary executable/path/unit/URL; helper logs operation/outcome/peer identity only, never request content.
+  - Residual/deferred M3 risks: full Debian/RHEL/ARM distro matrix, full installer/update pipeline, M10 firewall feature integration, M4 Agent/core integration; WSL root evidence is not a production VM/distro matrix.
+
 ## Assumptions and out-of-scope
 
 - Go toolchain and local build environment are trusted for M0 development.
