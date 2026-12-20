@@ -24,7 +24,16 @@
 | Indirect dependencies | `github.com/dustin/go-humanize`, `github.com/google/uuid`, `github.com/jackc/pgpassfile`, `github.com/jackc/pgservicefile`, `github.com/jackc/puddle/v2`, `github.com/mattn/go-isatty`, `github.com/ncruces/go-strftime`, `github.com/remyoudompheng/bigfft`, `golang.org/x/sync`, `golang.org/x/sys`, `golang.org/x/text`, `modernc.org/libc`, `modernc.org/mathutil`, `modernc.org/memory` | pinned via `go.mod`/`go.sum` | permissive (BSD/MIT/Apache-2.0-style) | transitive requirements of the two approved drivers; exact list enforced by `TestM0StaticConstraints` allowlist |
 | Build/CI tooling | `gofmt`, `go vet`, `go test`, PowerShell/POSIX shell, PostgreSQL 16.2 portable (test only) | local toolchain / temp | n/a | not shipped; no Node/npm in M1 |
 | Official Hysteria core | none in M1 | — | MIT core; bundled deps recorded in Phase 4 WP1 | not linked/installed in M1 |
-| Frontend | none in M1 | — | — | Vue toolchain deferred to M9 |
+| Frontend | none in M1 | - | - | Vue toolchain deferred to M9 |
+
+## M2 dependency inventory
+
+| Component | Dependency | Version/source | License | Justification / scope |
+|---|---|---|---|---|
+| Admin password hashing | `golang.org/x/crypto` (`argon2`) | v0.62.0, pinned in `go.mod`/`go.sum` | BSD-3-Clause | Memory-hard Argon2id required for admin passwords; stdlib has no Argon2 implementation. Import allowed only under `internal/crypto/`; no other x/crypto subpackages are imported. Original M2 code; no Phase 2 code copied. |
+| Indirect dependencies | same transitive set as M1 | pinned via `go.mod`/`go.sum` | permissive (BSD/MIT/Apache-2.0-style) | `golang.org/x/sys` (v0.51.0), `golang.org/x/sync` (v0.25.0), `golang.org/x/text` (v0.45.0) remain indirect requirements; exact list enforced by `TestM0StaticConstraints` allowlist. |
+| HTTP/server/API | Go standard library (`net/http`, `net`, `net/netip`, `net/url`, `mime`, `os/signal`, `syscall`, `crypto/*`) | Go 1.26+ (validated 1.27.3) | BSD-3-Clause (Go) | No web framework/router dependency; stdlib HTTP server + custom small router. Imports scoped by constraint tests to `internal/api/`, `internal/server/`, `cmd/h2mp-server/` (and `net/url` for URI/DSN parsing). `os/exec`, shell invocation, and cgo remain forbidden. |
+| Frontend / Redis / broker | none in M2 | - | - | No Redis, message broker, or frontend dependency introduced. |
 
 M0 was stdlib-only; M1 added only the two persistence drivers and their transitive requirements. `internal/testutil/repo_constraints_test.go` enforces the module allowlist and restricts third-party imports to the corresponding adapter packages.
 

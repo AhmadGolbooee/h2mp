@@ -94,6 +94,31 @@ SQLite mode/permission tests run on Windows with mode enforcement skipped; the L
 - Unknown command/option — stable error to stderr, exit code 2, no stack trace.
 - No network/listeners/file writes.
 
+## M2 additions (identity, API, audit, server)
+
+- Additional approved module: `golang.org/x/crypto` v0.62.0 (BSD-3-Clause) used only under `internal/crypto/` for Argon2id (`golang.org/x/crypto/argon2`).
+- New packages/layout:
+  - `internal/crypto/` — M2 `password.go` (Argon2id PHC), `token.go` (CSPRNG tokens/API keys, keyed hash, derived pepper/cursor keys), `totp.go` (RFC 6238, ±1 skew, monotonic counter).
+  - `internal/app/` — bootstrap, login/lockout/session/password/TOTP services, RBAC + API-key services, audit sanitization/query/cursor pagination, idempotency, envelope secret integration.
+  - `internal/api/` — `/api/v1` route registry, strict JSON/problem+json, security headers, request IDs, trusted-proxy IP resolution, CSRF/Origin, rate limit, idempotency, OpenAPI 3.1 skeleton.
+  - `internal/server/` — HTTP server wiring, master-key fail-closed startup, loopback default/TLS enforcement, graceful shutdown, local bootstrap/keygen CLI helpers.
+  - `cmd/h2mp-server/` — `h2mp-server` entrypoint (`serve` default, `bootstrap`, `keygen`, `version`).
+  - `internal/config/retention.go` — G-B19 retention defaults exposed by `/api/v1/system/info`.
+  - `docs/identity-api.md` — M2 auth/RBAC/audit/API/server contract and limitations.
+- Local workflow:
+
+```powershell
+# Generate a local master key (owner-only; refuses overwrite), bootstrap locally, then run server
+go run ./cmd/h2mp-server keygen --path "$env:TEMP\h2mp-m2\master.key"
+go run ./cmd/h2mp-server bootstrap --db "$env:TEMP\h2mp-m2\h2mp.db" --master-key "$env:TEMP\h2mp-m2\master.key"
+go run ./cmd/h2mp-server serve --db "$env:TEMP\h2mp-m2\h2mp.db" --master-key "$env:TEMP\h2mp-m2\master.key" --listen 127.0.0.1:8080
+```
+
+- Non-loopback listeners require `--tls-cert` and `--tls-key`; trusted proxies are disabled unless `--trusted-proxy` CIDRs are supplied.
+- M2 tests: `go test -count=1 ./internal/crypto ./internal/app ./internal/api ./internal/server ./internal/store/sqlite ./internal/testutil`; PostgreSQL contract tests include the M2 suite and v4→v5 audit backfill when `H2MP_TEST_POSTGRES_DSN` is set.
+- Constraint tests now allow `net/http`/`net`/`net/netip` only in `internal/api/` and `internal/server/`, `os/signal`/`syscall` only in `internal/server/`/`cmd/h2mp-server/`, `net/url` only in URL-parsing packages (crypto TOTP URI, API, server, store DSN handling), and `golang.org/x/crypto/argon2` only in `internal/crypto/`. `os/exec`, shell invocation, and cgo remain forbidden.
+- `scripts/build.ps1` and `scripts/build.sh` also build `h2mp-server` next to `h2mp`.
+
 ## CI gates
 
 `scripts/ci.ps1` / `scripts/ci.sh` run: `gofmt -l`, `go vet`, `go test -count=1`, `go test -race` (or explicit NOT VERIFIED when no C compiler), short fuzz seed run, static constraint/secret/provenance tests, build (Linux + native Windows where applicable), placeholder manifest generation/verification, M0 acceptance including negative checks (tampered manifest and deliberate failing test must fail). See `ci/README.md`.

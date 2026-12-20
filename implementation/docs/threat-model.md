@@ -20,6 +20,16 @@
   - logger redacts obvious secret-like assignments and sensitive attribute keys; no secrets are logged in tests;
   - no production signing keys, credentials, or deployment.
 
+- **M2 additions:** admin identity/API skeleton (no Agent/core/authd/frontend/host mutation added). M2 controls:
+  - Argon2id password hashing with PHC params/rehash, CSPRNG bootstrap/one-time credentials (forced change + expiry), generic login errors, dummy verification, account lockout + per-IP rate limits;
+  - opaque DB-backed sessions stored as keyed hashes, idle+absolute expiry, rotation on login/password change, revocation on logout/disable/reset/password change; secure cookie flags; CSRF double-submit + server-side session hash + Origin/Referer checks; login CSRF Origin rejection;
+  - TOTP secrets encrypted via envelope with record AAD, monotonic replay counter, single-use challenges with attempt limits, hashed single-use recovery codes; master-key fail-closed server startup and rewrap verified;
+  - RBAC enforced in service layer with deny-by-default catalogue, current-state reload, tenant-scoped lookups returning 404, last-owner protection, built-in role immutability; API-key scopes subset-limited and intersected with owner permissions, hashed at rest, expiry/revocation/rotation, one-time plaintext display;
+  - strict JSON/body limits, problem+json without internal details, security headers, request IDs, trusted proxies disabled by default (G-B18), idempotency including one-time-secret exclusion, signed principal/tenant-bound cursors, `If-Match` optimistic concurrency;
+  - audit chain sequencing with append-only triggers/backfill, transactional mutation+audit, metadata redaction/sanitization, no-secret test canaries across audit/logs/errors/responses;
+  - master key/secret path logging excluded; logs include only method/path/status/request ID/remote IP/duration.
+  - Residual/deferred M2 risks: step-up re-auth, `__Host-` cookie prefix, shared multi-replica rate limiting/idempotency coordination, retention purge jobs, production TLS termination/proxy hardening, PostgreSQL non-owner runtime role test; no M3+ surface exists yet.
+
 ## Assumptions and out-of-scope
 
 - Go toolchain and local build environment are trusted for M0 development.

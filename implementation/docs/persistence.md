@@ -69,3 +69,16 @@ Ledger table `schema_migrations(version, name, checksum, applied_at)` is created
 - Full multi-tenant composite FKs are not added everywhere; repository signatures and service-layer checks enforce tenant scope (cross-tenant FK checks remain service responsibility; M2 tests must cover).
 - PostgreSQL physical backup/PITR and crash-recovery drills are M12/M13; SQLite online backup is validated in M1.
 - Audit chain ordering uses `(ts, id)`: callers supplying non-monotonic timestamps could make chain verification ordering surprising; application code should use the injected clock in order. M2 should enforce monotonic/canonical timestamps.
+
+## 4. M2 persistence addendum (migration 0005)
+
+- **Migration `0005_m2_identity_audit`** (both dialects):
+  - `administrators.must_change_password` (+ `bootstrap_expires_at`) support first-login forced password change and one-time credential expiry.
+  - `audit_events.chain_seq` (`INTEGER`/`BIGINT`) with partial unique indexes `uq_audit_events_tenant_chain_seq (tenant_id, chain_seq) WHERE tenant_id IS NOT NULL` and `uq_audit_events_global_chain_seq (chain_seq) WHERE tenant_id IS NULL`.
+  - `admin_recovery_codes` (hashed single-use recovery codes) and `admin_totp_challenges` (hashed short-lived login challenges with attempt counters).
+- **Existing-audit backfill:** because M1 `audit_events` is append-only via triggers, `0005` drops the append-only trigger(s), backfills `chain_seq` in `(ts, id)` order per tenant/installation chain, and recreates the M1 triggers in the same migration transaction. Upgrade tests on SQLite and PostgreSQL seed pre-M2 audit rows, migrate to v5, verify contiguous `chain_seq`, verify the chain, and confirm UPDATE/DELETE remain blocked.
+- **Hash compatibility:** `ComputeAuditEventHash` is unchanged from M1 and does not include `chain_seq`; `VerifyChain` orders by `chain_seq` and checks contiguous sequence, `prev_hash`, and `event_hash`. New appends compute `chain_seq = last_seq + 1` inside the append transaction/chain lock.
+- **Repository extensions:** `AdministratorRepository` recovery-code methods, `RoleRepository.ListAdministratorRoleIDs/ReplaceAdministratorRoles/CountRoleBindings`, `AdminSessionRepository` lookup/list/rotation/revoke-all, `ChallengeRepository`, `APIKeyRepository.List/MarkUsed`, and `AuditRepository.Query` with tenant-scoped keyset filters (`(ts, id)` descending). All are covered by the shared SQLite/PostgreSQL contract suite (`M2IdentityAndAuditContracts`).
+- **Secret storage:** TOTP secrets are stored in the existing `administrators.totp_secret_ciphertext` BLOB/BYTEA using the M1 envelope format with AAD binding tenant/administrator/field. Rewrap is validated end-to-end in `TestTOTPSecretRewrapWithNewMasterKey`.
+- **Retention defaults (G-B19):** exposed in `internal/config/retention.go` and `/api/v1/system/info`; purge jobs remain deferred to M11.
+- **M2 limitations:** PostgreSQL least-privilege role runtime test with a non-owner application role remains to be run in production-profile validation (triggers are verified; role template unchanged from M1); SQLite remains single-process with triggers as append-only enforcement. See `docs/identity-api.md` for the service/API layer.

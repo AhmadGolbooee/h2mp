@@ -55,7 +55,7 @@ func TestM0RequiredLayout(t *testing.T) {
 	root := m0RepoRoot(t)
 	required := []string{
 		"go.mod", ".gitignore", ".editorconfig", "Makefile",
-		"cmd/h2mp/main.go",
+		"cmd/h2mp/main.go", "cmd/h2mp-server/main.go",
 		"internal/cli/cli.go", "internal/version/version.go",
 		"internal/config/config.go", "internal/logging/logging.go",
 		"internal/release/manifest.go", "internal/domain/domain.go",
@@ -88,8 +88,8 @@ func TestM0RequiredLayout(t *testing.T) {
 			name := entry.Name()
 			switch dir {
 			case "cmd":
-				if name != "h2mp" {
-					t.Fatalf("unexpected M0 cmd entry: %s", name)
+				if name != "h2mp" && name != "h2mp-server" {
+					t.Fatalf("unexpected cmd entry: %s", name)
 				}
 			case "migrations":
 				if name != "README.md" {
@@ -125,6 +125,18 @@ func TestM1RequiredLayout(t *testing.T) {
 		"internal/store/postgres/postgres.go", "internal/store/postgres/repositories.go", "internal/store/postgres/usage.go",
 		"internal/store/storetest/contract.go",
 		"docs/persistence.md",
+		"internal/store/migrations/sqlite/0005_m2_identity_audit.sql",
+		"internal/store/migrations/postgres/0005_m2_identity_audit.sql",
+		"internal/crypto/password.go", "internal/crypto/token.go", "internal/crypto/totp.go",
+		"internal/app/service.go", "internal/app/auth.go", "internal/app/rbac.go",
+		"internal/app/admins.go", "internal/app/roles.go", "internal/app/apikeys.go",
+		"internal/app/audit_query.go", "internal/app/idempotency.go", "internal/app/cursor.go",
+		"internal/api/handler.go", "internal/api/routes.go", "internal/api/problem.go",
+		"internal/api/handlers_auth.go", "internal/api/handlers_admins.go", "internal/api/handlers_roles.go",
+		"internal/api/handlers_keys.go", "internal/api/handlers_audit.go", "internal/api/handlers_system.go",
+		"internal/server/server.go", "internal/server/cli.go",
+		"cmd/h2mp-server/main.go",
+		"docs/identity-api.md",
 	}
 	for _, rel := range required {
 		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
@@ -149,6 +161,7 @@ var allowedModules = map[string]bool{
 	"github.com/mattn/go-isatty":       true,
 	"github.com/ncruces/go-strftime":   true,
 	"github.com/remyoudompheng/bigfft": true,
+	"golang.org/x/crypto":              true,
 	"golang.org/x/sync":                true,
 	"golang.org/x/sys":                 true,
 	"golang.org/x/text":                true,
@@ -162,6 +175,35 @@ var allowedModules = map[string]bool{
 var allowedThirdPartyImports = map[string]string{
 	"modernc.org/sqlite":             "internal/store/sqlite/",
 	"github.com/jackc/pgx/v5/stdlib": "internal/store/postgres/",
+	"golang.org/x/crypto/argon2":     "internal/crypto/",
+}
+
+// m2RestrictedImports limits network/signal/syscall packages to the M2 HTTP
+// and server packages. An empty allowlist means forbidden everywhere.
+var m2RestrictedImports = map[string][]string{
+	"os/exec":   nil,
+	"C":         nil,
+	"net":       {"internal/api/", "internal/server/"},
+	"net/http":  {"internal/api/", "internal/server/"},
+	"net/netip": {"internal/api/", "internal/server/"},
+	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/"},
+	"net/rpc":   nil,
+	"net/smtp":  nil,
+	"os/signal": {"internal/server/", "cmd/h2mp-server/"},
+	"syscall":   {"internal/server/", "cmd/h2mp-server/"},
+}
+
+func importAllowedInM2(importPath, rel string) bool {
+	allowed, restricted := m2RestrictedImports[importPath]
+	if !restricted {
+		return true
+	}
+	for _, prefix := range allowed {
+		if strings.HasPrefix(rel, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestM0StaticConstraints(t *testing.T) {
@@ -242,10 +284,6 @@ func TestM0StaticConstraints(t *testing.T) {
 		t.Fatalf("expected DB driver requirements missing: %#v", requiredModules)
 	}
 
-	forbiddenImports := map[string]bool{
-		"os/exec": true, "os/signal": true, "syscall": true, "C": true,
-		"net": true, "net/http": true, "net/rpc": true, "net/smtp": true,
-	}
 	fset := token.NewFileSet()
 	m0Walk(t, root, func(path, rel string) {
 		if !strings.HasSuffix(rel, ".go") {
@@ -260,7 +298,7 @@ func TestM0StaticConstraints(t *testing.T) {
 			if unquoteErr != nil {
 				t.Fatalf("unquote import in %s: %v", rel, unquoteErr)
 			}
-			if forbiddenImports[importPath] {
+			if !importAllowedInM2(importPath, rel) {
 				t.Fatalf("forbidden import %q in %s", importPath, rel)
 			}
 			isInternal := importPath == "h2mp.local/h2mp" || strings.HasPrefix(importPath, "h2mp.local/h2mp/")

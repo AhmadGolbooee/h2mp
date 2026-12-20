@@ -30,6 +30,8 @@ function Restore-EnvVar([string]$Name, $OldValue) {
 try {
     $winBin = Join-Path $dist 'h2mp.exe'
     $linuxBin = Join-Path $dist 'h2mp'
+    $winServer = Join-Path $dist 'h2mp-server.exe'
+    $linuxServer = Join-Path $dist 'h2mp-server'
 
     Write-Host "== build windows/amd64 =="
     $env:GOOS = 'windows'
@@ -37,6 +39,8 @@ try {
     $env:CGO_ENABLED = '0'
     & go build -trimpath -ldflags $ldflags -o $winBin ./cmd/h2mp
     if ($LASTEXITCODE -ne 0) { throw "windows build failed (exit $LASTEXITCODE)" }
+    & go build -trimpath -ldflags $ldflags -o $winServer ./cmd/h2mp-server
+    if ($LASTEXITCODE -ne 0) { throw "windows server build failed (exit $LASTEXITCODE)" }
 
     Write-Host "== build linux/amd64 =="
     $env:GOOS = 'linux'
@@ -44,6 +48,8 @@ try {
     $env:CGO_ENABLED = '0'
     & go build -trimpath -ldflags $ldflags -o $linuxBin ./cmd/h2mp
     if ($LASTEXITCODE -ne 0) { throw "linux build failed (exit $LASTEXITCODE)" }
+    & go build -trimpath -ldflags $ldflags -o $linuxServer ./cmd/h2mp-server
+    if ($LASTEXITCODE -ne 0) { throw "linux server build failed (exit $LASTEXITCODE)" }
 
     Restore-EnvVar 'GOOS' $oldGOOS
     Restore-EnvVar 'GOARCH' $oldGOARCH
@@ -62,7 +68,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "generated manifest verification failed (exit $LASTEXITCODE)" }
 
     Write-Host "BUILD: PASS"
-    Write-Host "artifacts: $winBin , $linuxBin , $dist/manifest.json , $dist/manifest.sig , $dist/public.key"
+    Write-Host "artifacts: $winBin , $linuxBin , $winServer , $linuxServer , $dist/manifest.json , $dist/manifest.sig , $dist/public.key"
 }
 finally {
     Restore-EnvVar 'GOOS' $oldGOOS

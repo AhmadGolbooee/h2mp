@@ -14,6 +14,7 @@ LDFLAGS="-X h2mp.local/h2mp/internal/version.Version=$VERSION -X h2mp.local/h2mp
 mkdir -p dist
 echo "== build native =="
 CGO_ENABLED=0 go build -trimpath -ldflags "$LDFLAGS" -o dist/h2mp ./cmd/h2mp
+CGO_ENABLED=0 go build -trimpath -ldflags "$LDFLAGS" -o dist/h2mp-server ./cmd/h2mp-server
 
 echo "== generate placeholder manifest (ephemeral test key only) =="
 H2MP_RELEASE_ARTIFACT="$ROOT/dist/h2mp" H2MP_RELEASE_OUT="$ROOT/dist" H2MP_RELEASE_VERSION="$VERSION" \
