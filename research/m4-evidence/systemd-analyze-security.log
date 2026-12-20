@@ -1,0 +1,29 @@
+﻿=== h2mp-agent.service ===
+Γ£ô RestrictAddressFamilies=~AF_(INET|INET6)                    Service cannot allocate Internet sockets                                      
+Γ£ô CapabilityBoundingSet=~CAP_MAC_*                            Service cannot adjust SMACK MAC                                               
+Γ£ô RestrictSUIDSGID=                                           SUID/SGID file creation by service is restricted                              
+Γ£ô UMask=                                                      Files created by service are accessible only by service's own user by default 
+
+ΓåÆ Overall exposure level for h2mp-agent.service: 2.6 OK ≡ƒÖé
+=== h2mp-helper.service ===
+Γ£ô RestrictAddressFamilies=~ΓÇª                                  Service cannot allocate exotic sockets                                        
+Γ£ô CapabilityBoundingSet=~CAP_MAC_*                            Service cannot adjust SMACK MAC                                               
+Γ£ô RestrictSUIDSGID=                                           SUID/SGID file creation by service is restricted                              
+Γ£ô UMask=                                                      Files created by service are accessible only by service's own user by default 
+
+ΓåÆ Overall exposure level for h2mp-helper.service: 3.8 OK ≡ƒÖé
+=== h2mp-instance@.service ===
+Γ£ô RestrictAddressFamilies=~ΓÇª                                  Service cannot allocate exotic sockets                                        
+Γ£ô CapabilityBoundingSet=~CAP_MAC_*                            Service cannot adjust SMACK MAC                                               
+Γ£ô RestrictSUIDSGID=                                           SUID/SGID file creation by service is restricted                              
+Γ£ô UMask=                                                      Files created by service are accessible only by service's own user by default 
+
+ΓåÆ Overall exposure level for h2mp-instance@i.service: 3.0 OK ≡ƒÖé
+=== h2mp-server.service ===
+Γ£ô RestrictAddressFamilies=~AF_NETLINK                         Service cannot allocate netlink sockets                                       
+Γ£ô RestrictAddressFamilies=~ΓÇª                                  Service cannot allocate exotic sockets                                        
+Γ£ô RestrictSUIDSGID=                                           SUID/SGID file creation by service is restricted                              
+Γ£ô UMask=                                                      Files created by service are accessible only by service's own user by default 
+
+ΓåÆ Overall exposure level for h2mp-server.service: 4.6 OK ≡ƒÖé
+systemd_analyze_exit=0

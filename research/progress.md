@@ -14,7 +14,10 @@ Workspace: `D:\Project\hy`
 | Phase 5 — Implementation planning and gate definition | **COMPLETE (2026-12-19)** — Development Readiness READY (M0 only after explicit approval); Release Readiness NOT READY | 9 planning docs + Phase 5 progress/consolidated report delivered; no production code; `implementation/` remains unused |
 | M0 — Foundation and engineering skeleton (implementation) | **COMPLETE (2026-12-19)** — all executable acceptance criteria PASS; `go test -race` **NOT VERIFIED** locally (no C compiler) | M0 skeleton + `research/m0-completion-report.md` + `research/m0-evidence/` delivered; M1 NOT STARTED awaiting explicit approval |
 | M1 — Domain Model & Persistence (implementation) | **COMPLETE (2026-12-20)** — M1 scope implemented/tested; `go test -race` **NOT VERIFIED** locally (no C compiler); gates G-B05/G-B14/G-C08/G-C09 partial, G-B13 PASS | Dual-dialect schema/migrations/adapters/contract tests + `research/m1-completion-report.md` + `research/m1-evidence/` delivered; M2 NOT STARTED awaiting explicit approval |
-| M2+ — Later milestones / full implementation | NOT STARTED | Explicit user approval required; do not begin M2 automatically |
+| M2 — Identity, API & Audit (implementation) | **COMPLETE (2026-12-20)** — tests/CI PASS; race NOT VERIFIED (no GCC); gates G-B13/G-B18/G-C12 PASS, others PARTIAL | M2 commits `ad9dbbf`..`7316ea9` + remediation `f74fc83`..`b88d175`; `research/m2-completion-report.md`, `research/m2-remediation-report.md` |
+| M3 — Helper & System Operations (implementation) | **COMPLETE (2026-12-20)** — Linux root/systemd/nftables/peercred tests PASS; race NOT VERIFIED; G-C03 PASS others PARTIAL | `research/m3-completion-report.md` + `research/m3-evidence/` |
+| M4 — Local Agent & Operations (implementation) | **COMPLETE (2026-12-20)** — portable/CI/Linux tests including real SO_PEERCRED + Agent↔adapter↔helper PASS; race **NOT VERIFIED** (no GCC); G-B10/G-C06 local scaffold PARTIAL, G-B11/G-B12 recorded | Commits `16980fc`, `e78aa39`, `debad45` + report/evidence; `research/m4-completion-report.md`, `research/m4-evidence/`; **M5 NOT STARTED, awaiting explicit approval** |
+| M5+ — Later milestones / full implementation | NOT STARTED | Explicit user approval required; do not begin M5 automatically |
 
 ## Phase 1 log
 
@@ -375,3 +378,38 @@ Phase 2 progress, per-group findings, and remaining work are tracked in `researc
 - Linux root evidence: WSL2 Ubuntu 24.04 root/systemd 255/nftables 1.0.9; M3 root tests and M2 PostgreSQL regression PASS.
 - Git: M3 commits `4aaecbb`, `5a471de` + evidence/report commit; history preserved.
 - **M4 NOT STARTED. Stop and await explicit user approval.**
+
+## M4 execution log (authorized 2026-12-20)
+
+| Date (UTC) | Action | Result |
+|---|---|---|
+| 2026-12-20 | Read M4 scope/acceptance, protocol/trust/deployment docs, gate matrix, existing M1–M3 code; wrote `research/m4-preflight-report.md` | Scope fixed; no ADR/schema change; G-B10/B11/B12 contract decisions recorded |
+| 2026-12-20 | Implemented frozen `/agent/v1/*` DTOs/strict decoder/hash, closed M4 task registry, operations engine (leases, target lock, idempotency, retries, ack/result dedupe, cancel/retry, audit) and SQLite+PostgreSQL store extensions with shared contract tests | Commit `16980fc`; ops/store/protocol tests PASS |
+| 2026-12-20 | Implemented unprivileged `h2mp-agent` runtime (strict config, identity/journal/audit buffer/desired-state cache, helper integration, backoff, status/logging), Mode A CP adapter (`SO_PEERCRED`, request integrity/replay/limits/poll cap), operations API and server socket wiring | Commit `e78aa39`; agent/agentgw/api/server tests PASS |
+| 2026-12-20 | Added `h2mp-agent.service`, helper/server unit/runtime-dir coherence, install agent state dir, build scripts for agent, `scripts/m4-linux-tests.ps1`, constraint scope updates and `docs/agent-operations.md`/development M4 section | Commit `debad45`; static/constraints/unit security PASS (agent 2.6, helper 3.8, server 4.6) |
+| 2026-12-20 | Ran gofmt/vet/full Windows suite, `scripts/ci.ps1`, agentproto short fuzz, WSL Linux M4 tests (portable + real root peercred/helper e2e), M2/M3 Linux regression (incl. M4 contracts on PostgreSQL 16.2), systemd-analyze | All executable checks PASS; race **NOT VERIFIED** (no GCC/CGO) |
+| 2026-12-20 | Wrote `research/m4-completion-report.md`, `research/m4-evidence/README.md` + logs; updated `research/progress.md`; committed evidence/report | M4 COMPLETE; **M5 NOT STARTED; await explicit approval** |
+
+## M4 deliverables
+
+| File | Purpose |
+|---|---|
+| `implementation/internal/agentproto/` | Frozen canonical `/agent/v1/*` DTOs, strict JSON decoder, request/body hash, closed problem/error classes, protocol tests/fuzz |
+| `implementation/internal/ops/` | Closed task registry and durable operations engine + state/lease/retry/idempotency/concurrency/audit tests |
+| `implementation/internal/domain/agent.go`, store extensions (`store.go`, sqlite/postgres `repositories.go`, `storetest/contract_m4.go`) | Local Mode A identity and task/assignment query/update contracts; no schema migration |
+| `implementation/internal/agent/`, `implementation/cmd/h2mp-agent/` | Unprivileged Agent CLI/runtime: config, identity, journal, audit buffer, desired-state cache, helper client integration, protocol client, status/logging, tests |
+| `implementation/internal/agentgw/` | Mode A local CP adapter over Unix socket with Linux `SO_PEERCRED`, request integrity/replay, bounds, poll concurrency, tests |
+| `implementation/internal/api/handlers_operations.go`, `internal/app/service.go`, `internal/server/{server,cli}.go` | Shared ops engine, operations history/cancel/retry API, optional local Agent socket wiring/flags |
+| `implementation/internal/helper/units/h2mp-agent.service`, updated helper/server units, `internal/helper/install.go`, build scripts, `scripts/m4-linux-tests.ps1` | Standalone unit/build/test harness integration |
+| `implementation/internal/helper/m4_integration_linux_test.go` | WSL root end-to-end Agent↔adapter↔helper + real cross-UID peercred tests |
+| `implementation/docs/agent-operations.md`, `implementation/docs/development.md` | M4 protocol/operations/Agent/config/security/deployment contract and development guide |
+| `research/m4-preflight-report.md`, `research/m4-completion-report.md`, `research/m4-evidence/README.md` + logs | M4 scope/decisions, implementation report, evidence index and logs |
+
+## M4 outcome
+
+- **M4 COMPLETE (2026-12-20)** within authorized local Agent & operations scope: Mode A Unix-socket Agent runtime, real `SO_PEERCRED` adapter, durable operations engine, closed typed test tasks via M3 helper, step journal/desired-state cache/audit buffer, operations API/history/audit, standalone unit/build/docs and Linux root harness.
+- Gates: **G-B10 PARTIAL** (canonical DTO/replay/skew contract frozen + local tests; remote signed/mTLS M12 remains), **G-B11 PARTIAL/NOT VERIFIED** and **G-B12 PARTIAL** (policy recorded; remote PKI/proxy tests M12), **G-C06 PARTIAL** (Go protocol scaffold + local peercred/poll/ack/result/dedupe/crash tests PASS; full remote WP3 matrix M12), G-C15/G-C16 PARTIAL unchanged/improved, prior M0–M3 statuses preserved; no unrelated gate closed.
+- **NOT VERIFIED:** `go test -race ./...` (no GCC/CGO); M12 remote mTLS/enrollment/rotation/revocation/proxy matrix; production installer/user creation/distro matrix; long fuzz campaigns; M5+ product task semantics.
+- Linux evidence: WSL2 Ubuntu 24.04 root/systemd 255/nftables 1.0.9; M4 Linux portable + root integration PASS (real helper ping/diagnostics/echo + canary + cross-UID peercred); M2/M3 regression PASS incl. M4 SQLite/PostgreSQL contract suite.
+- Git: M4 commits `16980fc`, `e78aa39`, `debad45` + report/evidence commit; prior history preserved; untracked M2 fast-verification files preserved untouched.
+- **M5 NOT STARTED. Stop and await explicit user approval.**

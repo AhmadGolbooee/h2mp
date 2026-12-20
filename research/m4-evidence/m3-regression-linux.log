@@ -1,0 +1,204 @@
+﻿== cross-compile Linux M3 helper tests ==
+== cross-compile M2 regression binaries ==
+== WSL root M3 helper integration tests (systemd + nftables + peercred) ==
+=== RUN   TestStrictFrameValidation
+=== RUN   TestStrictFrameValidation/empty
+=== RUN   TestStrictFrameValidation/invalid_utf8
+=== RUN   TestStrictFrameValidation/garbage
+=== RUN   TestStrictFrameValidation/duplicate_key
+=== RUN   TestStrictFrameValidation/deep_nesting
+=== RUN   TestStrictFrameValidation/top-level_array
+=== RUN   TestStrictFrameValidation/extra_top-level
+=== RUN   TestStrictFrameValidation/missing_params
+=== RUN   TestStrictFrameValidation/numeric_id
+=== RUN   TestStrictFrameValidation/unknown_op
+=== RUN   TestStrictFrameValidation/params_array
+--- PASS: TestStrictFrameValidation (0.01s)
+    --- PASS: TestStrictFrameValidation/empty (0.00s)
+    --- PASS: TestStrictFrameValidation/invalid_utf8 (0.00s)
+    --- PASS: TestStrictFrameValidation/garbage (0.00s)
+    --- PASS: TestStrictFrameValidation/duplicate_key (0.00s)
+    --- PASS: TestStrictFrameValidation/deep_nesting (0.00s)
+    --- PASS: TestStrictFrameValidation/top-level_array (0.00s)
+    --- PASS: TestStrictFrameValidation/extra_top-level (0.00s)
+    --- PASS: TestStrictFrameValidation/missing_params (0.00s)
+    --- PASS: TestStrictFrameValidation/numeric_id (0.00s)
+    --- PASS: TestStrictFrameValidation/unknown_op (0.00s)
+    --- PASS: TestStrictFrameValidation/params_array (0.00s)
+=== RUN   TestDispatchClosedOpsAndDiagnostics
+--- PASS: TestDispatchClosedOpsAndDiagnostics (0.00s)
+=== RUN   TestReadFrameBounds
+--- PASS: TestReadFrameBounds (0.00s)
+=== RUN   TestFirewallCompilerAndValidation
+--- PASS: TestFirewallCompilerAndValidation (0.00s)
+=== RUN   TestInstallWritesFixedDirectoriesAndUnits
+powershell : h2mp helper/server/agent directories and unit templates installed
+At line:1 char:314
++ ... tests.log"; powershell -NoProfile -ExecutionPolicy Bypass -File scrip ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (h2mp helper/ser...lates installed:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+enable with: systemctl daemon-reload && systemctl enable --now h2mp-helper.service h2mp-server.service 
+h2mp-agent.service
+--- PASS: TestInstallWritesFixedDirectoriesAndUnits (0.01s)
+=== RUN   TestRootHelperSocketPeerCredFilesAndLimits
+--- PASS: TestRootHelperSocketPeerCredFilesAndLimits (0.02s)
+=== RUN   TestRootStaleSocketAndConcurrentRequests
+--- PASS: TestRootStaleSocketAndConcurrentRequests (0.01s)
+=== RUN   TestRootInstallFixedModes
+h2mp helper/server/agent directories and unit templates installed
+enable with: systemctl daemon-reload && systemctl enable --now h2mp-helper.service h2mp-server.service 
+h2mp-agent.service
+--- PASS: TestRootInstallFixedModes (0.00s)
+=== RUN   TestRootUnitsSecurityAnalysis
+--- PASS: TestRootUnitsSecurityAnalysis (0.07s)
+=== RUN   TestRootCrossUIDPeerCredAllowed
+--- PASS: TestRootCrossUIDPeerCredAllowed (0.01s)
+=== RUN   TestHelperClientSubprocess
+    root_linux_test.go:438: test-only helper client subprocess
+--- SKIP: TestHelperClientSubprocess (0.00s)
+=== RUN   TestRootSystemdLifecycleAndFailure
+--- PASS: TestRootSystemdLifecycleAndFailure (1.48s)
+=== RUN   TestRootNftablesSnapshotApplyRollbackPreservesUnrelated
+--- PASS: TestRootNftablesSnapshotApplyRollbackPreservesUnrelated (0.38s)
+=== RUN   TestRootHelperLogsDoNotContainSecrets
+--- PASS: TestRootHelperLogsDoNotContainSecrets (0.01s)
+=== RUN   TestM4LocalAgentHelperEndToEnd
+    m4_integration_linux_test.go:71: H2MP_M4_ROOT_TESTS not set; M4 Linux integration tests are opt-in
+--- SKIP: TestM4LocalAgentHelperEndToEnd (0.00s)
+=== RUN   TestM4AgentGatewayPeerCredCrossUID
+    m4_integration_linux_test.go:296: H2MP_M4_ROOT_TESTS not set; M4 Linux integration tests are opt-in
+--- SKIP: TestM4AgentGatewayPeerCredCrossUID (0.00s)
+=== RUN   TestM4GWChild
+    m4_integration_linux_test.go:381: test-only M4 agentgw child subprocess
+--- SKIP: TestM4GWChild (0.00s)
+=== RUN   FuzzDecodeStrictFrame
+=== RUN   FuzzDecodeStrictFrame/seed#0
+=== RUN   FuzzDecodeStrictFrame/seed#1
+=== RUN   FuzzDecodeStrictFrame/seed#2
+=== RUN   FuzzDecodeStrictFrame/seed#3
+=== RUN   FuzzDecodeStrictFrame/seed#4
+--- PASS: FuzzDecodeStrictFrame (0.00s)
+    --- PASS: FuzzDecodeStrictFrame/seed#0 (0.00s)
+    --- PASS: FuzzDecodeStrictFrame/seed#1 (0.00s)
+    --- PASS: FuzzDecodeStrictFrame/seed#2 (0.00s)
+    --- PASS: FuzzDecodeStrictFrame/seed#3 (0.00s)
+    --- PASS: FuzzDecodeStrictFrame/seed#4 (0.00s)
+=== RUN   FuzzFirewallRules
+=== RUN   FuzzFirewallRules/seed#0
+=== RUN   FuzzFirewallRules/seed#1
+=== RUN   FuzzFirewallRules/seed#2
+--- PASS: FuzzFirewallRules (0.00s)
+    --- PASS: FuzzFirewallRules/seed#0 (0.00s)
+    --- PASS: FuzzFirewallRules/seed#1 (0.00s)
+    --- PASS: FuzzFirewallRules/seed#2 (0.00s)
+PASS
+== M2 Linux regression suite ==
+=== Linux SQLite tests (M2 contracts + POSIX mode checks) ===
+=== RUN   TestSQLiteContractSuite
+=== RUN   TestSQLiteContractSuite/IdentityPersistenceAndTenantIsolation
+=== RUN   TestSQLiteContractSuite/OperationTasksClaimLeaseAndTransitions
+=== RUN   TestSQLiteContractSuite/UsageDedupeConcurrencyAndTotals
+=== RUN   TestSQLiteContractSuite/AuditAppendChainAndAppendOnly
+=== RUN   TestSQLiteContractSuite/M2IdentityAndAuditContracts
+=== RUN   TestSQLiteContractSuite/M4LocalAgentAndTaskQueryContracts
+--- PASS: TestSQLiteContractSuite (0.86s)
+    --- PASS: TestSQLiteContractSuite/IdentityPersistenceAndTenantIsolation (0.13s)
+    --- PASS: TestSQLiteContractSuite/OperationTasksClaimLeaseAndTransitions (0.25s)
+    --- PASS: TestSQLiteContractSuite/UsageDedupeConcurrencyAndTotals (0.22s)
+    --- PASS: TestSQLiteContractSuite/AuditAppendChainAndAppendOnly (0.07s)
+    --- PASS: TestSQLiteContractSuite/M2IdentityAndAuditContracts (0.12s)
+    --- PASS: TestSQLiteContractSuite/M4LocalAgentAndTaskQueryContracts (0.07s)
+=== RUN   TestSQLitePRAGMAsAndPermissions
+--- PASS: TestSQLitePRAGMAsAndPermissions (0.01s)
+=== RUN   TestSQLiteMigrationLifecycle
+=== RUN   TestSQLiteMigrationLifecycle/fresh-upgrade-rerun
+=== RUN   TestSQLiteMigrationLifecycle/checksum-tamper
+=== RUN   TestSQLiteMigrationLifecycle/newer-schema
+=== RUN   TestSQLiteMigrationLifecycle/failed-migration-rollback
+--- PASS: TestSQLiteMigrationLifecycle (0.17s)
+    --- PASS: TestSQLiteMigrationLifecycle/fresh-upgrade-rerun (0.05s)
+    --- PASS: TestSQLiteMigrationLifecycle/checksum-tamper (0.05s)
+    --- PASS: TestSQLiteMigrationLifecycle/newer-schema (0.05s)
+    --- PASS: TestSQLiteMigrationLifecycle/failed-migration-rollback (0.02s)
+=== RUN   TestSQLiteBackupAndLocking
+--- PASS: TestSQLiteBackupAndLocking (0.80s)
+=== RUN   TestSQLiteFilePermissionsOnPOSIX
+--- PASS: TestSQLiteFilePermissionsOnPOSIX (0.06s)
+=== RUN   TestSQLiteM2MigrationBackfillsExistingAuditRows
+--- PASS: TestSQLiteM2MigrationBackfillsExistingAuditRows (0.05s)
+PASS
+=== Linux crypto tests (M2 Argon2id/TOTP/token + POSIX master key checks) ===
+=== RUN   TestMasterKeySaveLoadAndGenerate
+--- PASS: TestMasterKeySaveLoadAndGenerate (0.00s)
+=== RUN   TestMasterKeyLoosePermissionsRejectedOnPOSIX
+--- PASS: TestMasterKeyLoosePermissionsRejectedOnPOSIX (0.00s)
+=== RUN   TestEnvelopeEncryptDecrypt
+=== RUN   TestEnvelopeEncryptDecrypt/ciphertext
+=== RUN   TestEnvelopeEncryptDecrypt/wrapped-dek
+=== RUN   TestEnvelopeEncryptDecrypt/nonce-wrap
+=== RUN   TestEnvelopeEncryptDecrypt/nonce-payload
+=== RUN   TestEnvelopeEncryptDecrypt/version
+=== RUN   TestEnvelopeEncryptDecrypt/truncated
+=== RUN   TestEnvelopeEncryptDecrypt/empty
+--- PASS: TestEnvelopeEncryptDecrypt (0.00s)
+    --- PASS: TestEnvelopeEncryptDecrypt/ciphertext (0.00s)
+    --- PASS: TestEnvelopeEncryptDecrypt/wrapped-dek (0.00s)
+    --- PASS: TestEnvelopeEncryptDecrypt/nonce-wrap (0.00s)
+    --- PASS: TestEnvelopeEncryptDecrypt/nonce-payload (0.00s)
+    --- PASS: TestEnvelopeEncryptDecrypt/version (0.00s)
+    --- PASS: TestEnvelopeEncryptDecrypt/truncated (0.00s)
+    --- PASS: TestEnvelopeEncryptDecrypt/empty (0.00s)
+=== RUN   TestEnvelopeRewrapMasterKeyRotation
+--- PASS: TestEnvelopeRewrapMasterKeyRotation (0.00s)
+=== RUN   TestKeyedHash
+--- PASS: TestKeyedHash (0.00s)
+=== RUN   TestPasswordArgon2id
+--- PASS: TestPasswordArgon2id (0.05s)
+=== RUN   TestPasswordPolicyAndMalformedHashes
+--- PASS: TestPasswordPolicyAndMalformedHashes (0.03s)
+=== RUN   TestTokensAPIKeyAndDerivedKeys
+--- PASS: TestTokensAPIKeyAndDerivedKeys (0.00s)
+=== RUN   TestTOTPAgainstRFC6238Vectors
+--- PASS: TestTOTPAgainstRFC6238Vectors (0.00s)
+=== RUN   TestTOTPSkewSecretAndFormatting
+--- PASS: TestTOTPSkewSecretAndFormatting (0.00s)
+PASS
+=== Linux PostgreSQL integration tests (portable PostgreSQL 16.2 in WSL) ===
+=== RUN   TestPostgresConcurrentLastOwnerRemovalKeepsAnOwner
+--- PASS: TestPostgresConcurrentLastOwnerRemovalKeepsAnOwner (0.96s)
+=== RUN   TestPostgresTOTPEnvelopeAndRewrapWithAppService
+--- PASS: TestPostgresTOTPEnvelopeAndRewrapWithAppService (0.84s)
+=== RUN   TestPostgresContractSuite
+=== RUN   TestPostgresContractSuite/IdentityPersistenceAndTenantIsolation
+=== RUN   TestPostgresContractSuite/OperationTasksClaimLeaseAndTransitions
+=== RUN   TestPostgresContractSuite/UsageDedupeConcurrencyAndTotals
+=== RUN   TestPostgresContractSuite/AuditAppendChainAndAppendOnly
+=== RUN   TestPostgresContractSuite/M2IdentityAndAuditContracts
+=== RUN   TestPostgresContractSuite/M4LocalAgentAndTaskQueryContracts
+--- PASS: TestPostgresContractSuite (4.55s)
+    --- PASS: TestPostgresContractSuite/IdentityPersistenceAndTenantIsolation (0.72s)
+    --- PASS: TestPostgresContractSuite/OperationTasksClaimLeaseAndTransitions (0.76s)
+    --- PASS: TestPostgresContractSuite/UsageDedupeConcurrencyAndTotals (0.77s)
+    --- PASS: TestPostgresContractSuite/AuditAppendChainAndAppendOnly (0.80s)
+    --- PASS: TestPostgresContractSuite/M2IdentityAndAuditContracts (0.79s)
+    --- PASS: TestPostgresContractSuite/M4LocalAgentAndTaskQueryContracts (0.71s)
+=== RUN   TestPostgresMigrationLifecycle
+=== RUN   TestPostgresMigrationLifecycle/fresh-upgrade-rerun
+=== RUN   TestPostgresMigrationLifecycle/checksum-tamper
+=== RUN   TestPostgresMigrationLifecycle/newer-schema
+=== RUN   TestPostgresMigrationLifecycle/failed-migration-rollback
+--- PASS: TestPostgresMigrationLifecycle (2.02s)
+    --- PASS: TestPostgresMigrationLifecycle/fresh-upgrade-rerun (0.66s)
+    --- PASS: TestPostgresMigrationLifecycle/checksum-tamper (0.66s)
+    --- PASS: TestPostgresMigrationLifecycle/newer-schema (0.66s)
+    --- PASS: TestPostgresMigrationLifecycle/failed-migration-rollback (0.04s)
+=== RUN   TestPostgresLockContention
+--- PASS: TestPostgresLockContention (1.23s)
+=== RUN   TestPostgresM2MigrationBackfillsExistingAuditRows
+--- PASS: TestPostgresM2MigrationBackfillsExistingAuditRows (0.74s)
+PASS
+LINUX_TEST_RC=0
+M3 LINUX TESTS: PASS
+m3_regression_exit=0

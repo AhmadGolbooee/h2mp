@@ -1,0 +1,7 @@
+﻿fuzz: elapsed: 0s, gathering baseline coverage: 0/4 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 4/4 completed, now fuzzing with 8 workers
+fuzz: elapsed: 3s, execs: 67443 (22479/sec), new interesting: 168 (total: 172)
+fuzz: elapsed: 3s, execs: 67443 (0/sec), new interesting: 168 (total: 172)
+PASS
+ok  	h2mp.local/h2mp/internal/agentproto	3.897s
+fuzz_exit=0
