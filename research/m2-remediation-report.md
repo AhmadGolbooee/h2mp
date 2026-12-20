@@ -145,7 +145,7 @@ F-1/F-2 fixes materially improve G-C16 evidence but do not complete it.
 
 - `f74fc83` — M2 remediation: bind idempotency scope and add reservation lifecycle
 - `be0f97c` — M2 remediation: enforce delegation boundaries and last-owner locking
-- Evidence/report/update commit follows (`research/m2-remediation-preflight.md`, `research/m2-remediation-report.md`, `research/m2-remediation-evidence/*`, `research/progress.md`).
+- `346b79a` — M2 remediation: add report, preflight and evidence (`research/m2-remediation-preflight.md`, `research/m2-remediation-report.md`, `research/m2-remediation-evidence/*`, `research/progress.md`).
 
 M0/M1/M2 prior commits were preserved; no history rewritten or deleted. Existing untracked fast-verification files were left unchanged.
 
