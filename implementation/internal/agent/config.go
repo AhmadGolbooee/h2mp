@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	Version               = "0.4.0-m4"
+	Version               = "0.5.0-m5"
 	DefaultServerSocket   = "/run/h2mp/agent.sock"
 	DefaultHelperSocket   = "/run/h2mp/helper.sock"
 	DefaultStateDir       = "/var/lib/h2mp/agent"

@@ -1202,6 +1202,280 @@ func (r localAgentRepo) UpdateAgentHeartbeat(ctx context.Context, scope domain.T
 	})
 }
 
+// --- M5 core versions, instances and configurations ---
+
+type coreVersionRepo struct{ s *Store }
+
+func (s *Store) CoreVersions() store.CoreVersionRepository { return coreVersionRepo{s: s} }
+
+const coreVersionColumns = `id, version, channel, os, arch, artifact_url, sha256, signature, manifest, released_at, min_platform_version, status, created_at`
+
+func scanCoreVersion(row interface{ Scan(...any) error }) (domain.CoreVersion, error) {
+	var out domain.CoreVersion
+	var manifest, status string
+	var minPlatform sql.NullString
+	if err := row.Scan(&out.ID, &out.Version, &out.Channel, &out.OS, &out.Arch, &out.ArtifactURL,
+		&out.SHA256, &out.Signature, &manifest, &out.ReleasedAt, &minPlatform, &status, &out.CreatedAt); err != nil {
+		return out, store.MapError(err)
+	}
+	out.Manifest = manifest
+	out.MinPlatformVersion = pgNullStringPtr(minPlatform)
+	out.Status = domain.CoreVersionStatus(status)
+	out.ReleasedAt = out.ReleasedAt.UTC()
+	out.CreatedAt = out.CreatedAt.UTC()
+	return out, nil
+}
+
+func (r coreVersionRepo) Create(ctx context.Context, version domain.CoreVersion) error {
+	if err := version.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO hysteria_core_versions
+		(id, version, channel, os, arch, artifact_url, sha256, signature, manifest, released_at, min_platform_version, status, created_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13)`,
+		string(version.ID), version.Version, version.Channel, version.OS, version.Arch, version.ArtifactURL,
+		version.SHA256, version.Signature, version.Manifest, version.ReleasedAt.UTC(), pgStringPtr(version.MinPlatformVersion),
+		string(version.Status), version.CreatedAt.UTC())
+	return store.MapError(err)
+}
+
+func (r coreVersionRepo) Get(ctx context.Context, id domain.ID) (domain.CoreVersion, error) {
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+coreVersionColumns+` FROM hysteria_core_versions WHERE id = $1`, string(id))
+	return scanCoreVersion(row)
+}
+
+func (r coreVersionRepo) GetByVersion(ctx context.Context, version, osName, arch string) (domain.CoreVersion, error) {
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+coreVersionColumns+` FROM hysteria_core_versions WHERE version = $1 AND os = $2 AND arch = $3`, version, osName, arch)
+	return scanCoreVersion(row)
+}
+
+func (r coreVersionRepo) List(ctx context.Context) ([]domain.CoreVersion, error) {
+	rows, err := r.s.q().QueryContext(ctx, `SELECT `+coreVersionColumns+` FROM hysteria_core_versions ORDER BY created_at DESC, id DESC`)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.CoreVersion
+	for rows.Next() {
+		item, scanErr := scanCoreVersion(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+type instanceRepo struct{ s *Store }
+
+func (s *Store) Instances() store.InstanceRepository { return instanceRepo{s: s} }
+
+const instanceColumns = `id, tenant_id, server_id, name, core_version_id, status, auth_mode, unit_name, active_config_id, observed_config_sha256, enabled, created_at, updated_at, version`
+
+func scanHysteriaInstance(row interface{ Scan(...any) error }) (domain.HysteriaInstance, error) {
+	var out domain.HysteriaInstance
+	var status, authMode string
+	var activeConfig, observed sql.NullString
+	var enabled bool
+	if err := row.Scan(&out.ID, &out.TenantID, &out.ServerID, &out.Name, &out.CoreVersionID, &status, &authMode,
+		&out.UnitName, &activeConfig, &observed, &enabled, &out.CreatedAt, &out.UpdatedAt, &out.Version); err != nil {
+		return out, store.MapError(err)
+	}
+	out.Status = domain.InstanceStatus(status)
+	out.AuthMode = domain.InstanceAuthMode(authMode)
+	out.ActiveConfigID = pgNullIDPtr(activeConfig)
+	out.ObservedConfigSHA256 = pgNullStringPtr(observed)
+	out.Enabled = enabled
+	out.CreatedAt = out.CreatedAt.UTC()
+	out.UpdatedAt = out.UpdatedAt.UTC()
+	return out, nil
+}
+
+func (r instanceRepo) Create(ctx context.Context, scope domain.TenantScope, instance domain.HysteriaInstance) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if instance.TenantID == "" {
+		instance.TenantID = scope.TenantID
+	}
+	if instance.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "instance tenant does not match scope")
+	}
+	if err := instance.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO hysteria_instances
+		(id, tenant_id, server_id, name, core_version_id, status, auth_mode, unit_name, active_config_id, observed_config_sha256, enabled, created_at, updated_at, version)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		string(instance.ID), string(instance.TenantID), string(instance.ServerID), instance.Name, string(instance.CoreVersionID),
+		string(instance.Status), string(instance.AuthMode), instance.UnitName, pgIDPtr(instance.ActiveConfigID),
+		pgStringPtr(instance.ObservedConfigSHA256), instance.Enabled, instance.CreatedAt.UTC(), instance.UpdatedAt.UTC(), int64(instance.Version))
+	return store.MapError(err)
+}
+
+func (r instanceRepo) Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.HysteriaInstance, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.HysteriaInstance{}, err
+	}
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+instanceColumns+` FROM hysteria_instances WHERE tenant_id = $1 AND id = $2`, string(scope.TenantID), string(id))
+	return scanHysteriaInstance(row)
+}
+
+func (r instanceRepo) List(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.HysteriaInstance, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	rows, err := r.s.q().QueryContext(ctx, `SELECT `+instanceColumns+` FROM hysteria_instances WHERE tenant_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2`, string(scope.TenantID), limit)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.HysteriaInstance
+	for rows.Next() {
+		item, scanErr := scanHysteriaInstance(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (r instanceRepo) Update(ctx context.Context, scope domain.TenantScope, instance domain.HysteriaInstance) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if instance.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "instance tenant does not match scope")
+	}
+	if err := instance.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE hysteria_instances SET status = $1, active_config_id = $2, observed_config_sha256 = $3,
+		enabled = $4, updated_at = $5, version = version + 1
+		WHERE tenant_id = $6 AND id = $7 AND version = $8`,
+		string(instance.Status), pgIDPtr(instance.ActiveConfigID), pgStringPtr(instance.ObservedConfigSHA256),
+		instance.Enabled, instance.UpdatedAt.UTC(), string(scope.TenantID), string(instance.ID), int64(instance.Version))
+	if err != nil {
+		return store.MapError(err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return domain.ConflictError("instance version conflict")
+	}
+	return nil
+}
+
+type configurationRepo struct{ s *Store }
+
+func (s *Store) Configurations() store.ServerConfigurationRepository {
+	return configurationRepo{s: s}
+}
+
+const configurationColumns = `id, tenant_id, instance_id, generation, status, config_document, config_sha256, validation_result, created_by, created_at, applied_at, superseded_by`
+
+func scanServerConfiguration(row interface{ Scan(...any) error }) (domain.ServerConfiguration, error) {
+	var out domain.ServerConfiguration
+	var status, validation string
+	var createdBy, superseded sql.NullString
+	var applied sql.NullTime
+	if err := row.Scan(&out.ID, &out.TenantID, &out.InstanceID, &out.Generation, &status, &out.ConfigDocument,
+		&out.ConfigSHA256, &validation, &createdBy, &out.CreatedAt, &applied, &superseded); err != nil {
+		return out, store.MapError(err)
+	}
+	out.Status = domain.ConfigStatus(status)
+	out.ValidationResult = validation
+	out.CreatedBy = pgNullIDPtr(createdBy)
+	out.SupersededBy = pgNullIDPtr(superseded)
+	out.CreatedAt = out.CreatedAt.UTC()
+	out.AppliedAt = pgNullTimePtr(applied)
+	return out, nil
+}
+
+func (r configurationRepo) Create(ctx context.Context, scope domain.TenantScope, config domain.ServerConfiguration) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if config.TenantID == "" {
+		config.TenantID = scope.TenantID
+	}
+	if config.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "configuration tenant does not match scope")
+	}
+	if err := config.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO server_configurations
+		(id, tenant_id, instance_id, generation, status, config_document, config_sha256, validation_result, created_by, created_at, applied_at, superseded_by)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12)`,
+		string(config.ID), string(config.TenantID), string(config.InstanceID), config.Generation, string(config.Status),
+		config.ConfigDocument, config.ConfigSHA256, config.ValidationResult, pgIDPtr(config.CreatedBy),
+		config.CreatedAt.UTC(), pgTimePtr(config.AppliedAt), pgIDPtr(config.SupersededBy))
+	return store.MapError(err)
+}
+
+func (r configurationRepo) Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.ServerConfiguration, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.ServerConfiguration{}, err
+	}
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+configurationColumns+` FROM server_configurations WHERE tenant_id = $1 AND id = $2`, string(scope.TenantID), string(id))
+	return scanServerConfiguration(row)
+}
+
+func (r configurationRepo) GetByInstanceGeneration(ctx context.Context, scope domain.TenantScope, instanceID domain.ID, generation int64) (domain.ServerConfiguration, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.ServerConfiguration{}, err
+	}
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+configurationColumns+` FROM server_configurations
+		WHERE tenant_id = $1 AND instance_id = $2 AND generation = $3`, string(scope.TenantID), string(instanceID), generation)
+	return scanServerConfiguration(row)
+}
+
+func (r configurationRepo) ListByInstance(ctx context.Context, scope domain.TenantScope, instanceID domain.ID) ([]domain.ServerConfiguration, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	rows, err := r.s.q().QueryContext(ctx, `SELECT `+configurationColumns+` FROM server_configurations
+		WHERE tenant_id = $1 AND instance_id = $2 ORDER BY generation DESC`, string(scope.TenantID), string(instanceID))
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.ServerConfiguration
+	for rows.Next() {
+		item, scanErr := scanServerConfiguration(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (r configurationRepo) UpdateStatus(ctx context.Context, scope domain.TenantScope, id domain.ID, status domain.ConfigStatus, appliedAt *time.Time, supersededBy *domain.ID) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if !status.Valid() {
+		return domain.ValidationError("status", "invalid config status")
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE server_configurations SET status = $1, applied_at = $2, superseded_by = $3
+		WHERE tenant_id = $4 AND id = $5`, string(status), pgTimePtr(appliedAt), pgIDPtr(supersededBy), string(scope.TenantID), string(id))
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
 // --- idempotency ---
 
 type idempotencyRepo struct{ s *Store }

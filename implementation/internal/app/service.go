@@ -253,11 +253,7 @@ func New(opts Options) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("app: generate dummy password hash: %w", err)
 	}
-	opsEngine, err := ops.New(ops.Options{Store: opts.Store, Clock: opts.Clock, IDs: opts.IDs})
-	if err != nil {
-		return nil, fmt.Errorf("app: operations engine: %w", err)
-	}
-	return &Service{
+	svc := &Service{
 		store:       opts.Store,
 		clock:       opts.Clock,
 		ids:         opts.IDs,
@@ -268,8 +264,16 @@ func New(opts Options) (*Service, error) {
 		cursorKey:   crypto.DeriveCursorKey(opts.MasterKey),
 		dummyHash:   dummyHash,
 		version:     opts.Version,
-		opsEngine:   opsEngine,
-	}, nil
+	}
+	opsEngine, err := ops.New(ops.Options{
+		Store: opts.Store, Clock: opts.Clock, IDs: opts.IDs,
+		OnTerminalTask: svc.onTerminalTask,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("app: operations engine: %w", err)
+	}
+	svc.opsEngine = opsEngine
+	return svc, nil
 }
 
 func (s *Service) now() time.Time { return s.clock.Now().UTC() }

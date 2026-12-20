@@ -470,3 +470,111 @@ func TestConcurrentPollClaimsEachTaskOnce(t *testing.T) {
 	}
 	_ = strings.TrimSpace
 }
+
+func TestM5CoreTaskValidationAndTerminalHook(t *testing.T) {
+	instanceID := mustID(t)
+	sha := strings.Repeat("a", 64)
+	fp := strings.Repeat("b", 64)
+	validParams := `{"instance_id":"` + string(instanceID) + `","generation":1,"config_sha256":"` + sha + `","certificate_fingerprint":"` + fp + `"}`
+	if _, err := ops.ValidateTaskParameters(ops.TaskCoreConfigApply, validParams); err != nil {
+		t.Fatalf("valid config apply params rejected: %v", err)
+	}
+	if _, err := ops.ValidateTaskParameters(ops.TaskCoreConfigApply, `{"instance_id":"`+string(instanceID)+`","generation":0,"config_sha256":"`+sha+`","certificate_fingerprint":"`+fp+`"}`); err == nil {
+		t.Fatal("zero generation accepted")
+	}
+	if _, err := ops.ValidateTaskParameters(ops.TaskCoreConfigApply, `{"instance_id":"`+string(instanceID)+`","generation":1,"config_sha256":"bad","certificate_fingerprint":"`+fp+`"}`); err == nil {
+		t.Fatal("bad config sha accepted")
+	}
+	if _, err := ops.ValidateTaskParameters(ops.TaskCoreConfigApply, `{"instance_id":"`+string(instanceID)+`","generation":1,"config_sha256":"`+sha+`","certificate_fingerprint":"`+fp+`","extra":1}`); err == nil {
+		t.Fatal("unknown config apply field accepted")
+	}
+	lifecycleParams := `{"instance_id":"` + string(instanceID) + `","instance_name":"node-1"}`
+	if _, err := ops.ValidateTaskParameters(ops.TaskCoreInstanceStart, lifecycleParams); err != nil {
+		t.Fatalf("valid lifecycle params rejected: %v", err)
+	}
+	for _, bad := range []string{
+		`{"instance_id":"` + string(instanceID) + `"}`,
+		`{"instance_id":"` + string(instanceID) + `","instance_name":"bad/name"}`,
+		`{"instance_id":"` + string(instanceID) + `","instance_name":"node-1","command":"x"}`,
+	} {
+		if _, err := ops.ValidateTaskParameters(ops.TaskCoreInstanceStop, bad); err == nil {
+			t.Fatalf("invalid lifecycle params accepted: %s", bad)
+		}
+	}
+	pre := `{"expected_generation":2,"expected_config_sha256":"` + sha + `"}`
+	canonicalPre, err := ops.ValidatePreconditions(pre)
+	if err != nil {
+		t.Fatalf("valid M5 preconditions rejected: %v", err)
+	}
+	full, err := ops.ParsePreconditionsFull(canonicalPre)
+	if err != nil || full.ExpectedGeneration == nil || *full.ExpectedGeneration != 2 || full.ExpectedConfigSHA256 == nil || *full.ExpectedConfigSHA256 != sha {
+		t.Fatalf("preconditions parse mismatch: %+v err=%v", full, err)
+	}
+	if _, err := ops.ValidatePreconditions(`{"expected_generation":1,"unknown":true}`); err == nil {
+		t.Fatal("unknown precondition field accepted")
+	}
+	if _, err := ops.ValidatePreconditions(`{"expected_config_sha256":"bad"}`); err == nil {
+		t.Fatal("bad expected config sha accepted")
+	}
+
+	// Terminal hook executes inside result transaction and only once for duplicate results.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	clock := testutil.NewFixedClock(time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC))
+	st, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "hook.db"), store.Options{Clock: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.Migrate(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	now := clock.Now().UTC()
+	tenant := domain.Tenant{ID: mustID(t), Slug: "hook-tenant", Name: "Hook", Status: domain.TenantActive, Settings: "{}", CreatedAt: now, UpdatedAt: now}
+	if err := st.Tenants().Create(ctx, tenant); err != nil {
+		t.Fatal(err)
+	}
+	scope, _ := domain.NewTenantScope(tenant.ID)
+	agent, err := st.LocalAgents().EnsureLocalAgent(ctx, scope, "local", "1.0", "0.5.0", "linux", "amd64", ops.Capabilities())
+	if err != nil {
+		t.Fatal(err)
+	}
+	hookCalls := 0
+	var hookTask domain.OperationTask
+	eng, err := ops.New(ops.Options{Store: st, Clock: clock, LeaseDuration: 30 * time.Second, MaxPollWait: 100 * time.Millisecond, MaxPollItems: 4, OnTerminalTask: func(ctx context.Context, tx store.Store, scope domain.TenantScope, task domain.OperationTask) error {
+		hookCalls++
+		hookTask = task
+		return nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := eng.Enqueue(ctx, scope, ops.EnqueueInput{
+		Type: ops.TaskCoreConfigApply, TargetType: "instance", TargetID: string(instanceID), ServerID: &agent.ServerID,
+		Parameters: validParams, MaxAttempts: 1,
+	})
+	if err != nil {
+		t.Fatalf("enqueue core task: %v", err)
+	}
+	assignments, err := eng.Poll(ctx, scope, agent, 0, 2)
+	if err != nil || len(assignments) != 1 {
+		t.Fatalf("poll core task: %+v err=%v", assignments, err)
+	}
+	a := assignments[0]
+	if _, err := eng.Ack(ctx, scope, agent, task.ID, a.Attempt, a.LeaseID); err != nil {
+		t.Fatal(err)
+	}
+	result := json.RawMessage(`{"instance_id":"` + string(instanceID) + `","generation":1,"applied":true}`)
+	if _, err := eng.ReportResult(ctx, scope, agent, ops.ResultInput{TaskID: task.ID, Attempt: a.Attempt, LeaseID: a.LeaseID, Success: true, Result: result}); err != nil {
+		t.Fatalf("report core result: %v", err)
+	}
+	if hookCalls != 1 || hookTask.Status != domain.TaskSucceeded || hookTask.ID != task.ID {
+		t.Fatalf("terminal hook mismatch: calls=%d task=%+v", hookCalls, hookTask)
+	}
+	if _, err := eng.ReportResult(ctx, scope, agent, ops.ResultInput{TaskID: task.ID, Attempt: a.Attempt, LeaseID: a.LeaseID, Success: true, Result: result}); err != nil {
+		t.Fatalf("duplicate core result: %v", err)
+	}
+	if hookCalls != 1 {
+		t.Fatalf("duplicate result reran terminal hook: %d", hookCalls)
+	}
+}

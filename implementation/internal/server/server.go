@@ -25,8 +25,8 @@ import (
 	"h2mp.local/h2mp/internal/store/sqlite"
 )
 
-// Version is the M4 server version string.
-const Version = "0.4.0-m4"
+// Version is the M5 server version string.
+const Version = "0.5.0-m5"
 
 // Config configures the HTTP server.
 type Config struct {
@@ -186,7 +186,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 			AllowedUID: *cfg.AgentAllowedUID, AllowedGID: cfg.AgentAllowedGID,
 			Store: st, Engine: svc.Ops(), Clock: cfg.Clock, IDs: svc.IDs(),
 			TenantSlug: cfg.AgentTenantSlug, ServerName: cfg.AgentServerName,
-			MaxPollsPerAgent: cfg.AgentMaxPolls, Logger: logger,
+			MaxPollsPerAgent: cfg.AgentMaxPolls, DesiredState: svc, Logger: logger,
 		})
 		if err != nil {
 			_ = st.Close()

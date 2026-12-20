@@ -30,6 +30,12 @@ const (
 	DefaultMaxPollSeconds = 25
 )
 
+// DesiredStateProvider serves bounded desired-state config/cert envelopes to
+// the authenticated local Agent (M5). Implemented by the application service.
+type DesiredStateProvider interface {
+	DesiredState(ctx context.Context, scope domain.TenantScope, instanceID domain.ID, generation int64) (agentproto.DesiredStateResponse, error)
+}
+
 // Config configures the local Agent adapter. All privileged or network-facing
 // behavior is intentionally absent; only the local Unix socket is served.
 type Config struct {
@@ -45,6 +51,7 @@ type Config struct {
 	TenantSlug       string
 	ServerName       string
 	MaxPollsPerAgent int
+	DesiredState     DesiredStateProvider
 	Logger           logging.Logger
 }
 

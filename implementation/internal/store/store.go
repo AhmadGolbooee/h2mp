@@ -44,6 +44,9 @@ type Store interface {
 	Tasks() OperationTaskRepository
 	Assignments() AgentAssignmentRepository
 	LocalAgents() LocalAgentRepository
+	CoreVersions() CoreVersionRepository
+	Instances() InstanceRepository
+	Configurations() ServerConfigurationRepository
 	Usage() UsageRepository
 }
 
@@ -197,6 +200,32 @@ type LocalAgentRepository interface {
 	GetLocalAgent(ctx context.Context, scope domain.TenantScope) (domain.LocalAgent, error)
 	GetAgent(ctx context.Context, scope domain.TenantScope, agentID domain.ID) (domain.LocalAgent, error)
 	UpdateAgentHeartbeat(ctx context.Context, scope domain.TenantScope, agentID domain.ID, at time.Time, protocolVersion, agentVersion, osName, arch string, capabilities []string, clockOffset *int64, bufferDepth int64, status string) error
+}
+
+// CoreVersionRepository manages the global pinned Core artifact catalog.
+type CoreVersionRepository interface {
+	Create(ctx context.Context, version domain.CoreVersion) error
+	Get(ctx context.Context, id domain.ID) (domain.CoreVersion, error)
+	GetByVersion(ctx context.Context, version, osName, arch string) (domain.CoreVersion, error)
+	List(ctx context.Context) ([]domain.CoreVersion, error)
+}
+
+// InstanceRepository manages tenant-scoped Hysteria instance records.
+type InstanceRepository interface {
+	Create(ctx context.Context, scope domain.TenantScope, instance domain.HysteriaInstance) error
+	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.HysteriaInstance, error)
+	List(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.HysteriaInstance, error)
+	// Update applies mutable state fields with optimistic version matching and increments version.
+	Update(ctx context.Context, scope domain.TenantScope, instance domain.HysteriaInstance) error
+}
+
+// ServerConfigurationRepository manages encrypted instance config revisions.
+type ServerConfigurationRepository interface {
+	Create(ctx context.Context, scope domain.TenantScope, config domain.ServerConfiguration) error
+	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.ServerConfiguration, error)
+	GetByInstanceGeneration(ctx context.Context, scope domain.TenantScope, instanceID domain.ID, generation int64) (domain.ServerConfiguration, error)
+	ListByInstance(ctx context.Context, scope domain.TenantScope, instanceID domain.ID) ([]domain.ServerConfiguration, error)
+	UpdateStatus(ctx context.Context, scope domain.TenantScope, id domain.ID, status domain.ConfigStatus, appliedAt *time.Time, supersededBy *domain.ID) error
 }
 
 // UsageOutcome classifies a usage event insert.

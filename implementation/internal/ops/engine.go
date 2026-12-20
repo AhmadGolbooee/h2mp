@@ -32,17 +32,22 @@ type Options struct {
 	MaxPollWait   time.Duration
 	MaxPollItems  int
 	MaxAttempts   int
+	// OnTerminalTask is invoked inside the result transaction when a task
+	// reaches a terminal agent-reported state (success/failure/retry). It is
+	// used by M5 to update instance/config state atomically with the result.
+	OnTerminalTask func(ctx context.Context, tx store.Store, scope domain.TenantScope, task domain.OperationTask) error
 }
 
 // Engine is the M4 durable operations engine.
 type Engine struct {
-	store         store.Store
-	clock         domain.Clock
-	ids           domain.IDGenerator
-	leaseDuration time.Duration
-	maxPollWait   time.Duration
-	maxPollItems  int
-	maxAttempts   int
+	store          store.Store
+	clock          domain.Clock
+	ids            domain.IDGenerator
+	leaseDuration  time.Duration
+	maxPollWait    time.Duration
+	maxPollItems   int
+	maxAttempts    int
+	onTerminalTask func(ctx context.Context, tx store.Store, scope domain.TenantScope, task domain.OperationTask) error
 }
 
 // New validates options and creates an Engine.
@@ -68,7 +73,21 @@ func New(opts Options) (*Engine, error) {
 	if opts.MaxAttempts <= 0 || opts.MaxAttempts > MaxAttemptsLimit {
 		opts.MaxAttempts = DefaultMaxAttempts
 	}
-	return &Engine{store: opts.Store, clock: opts.Clock, ids: opts.IDs, leaseDuration: opts.LeaseDuration, maxPollWait: opts.MaxPollWait, maxPollItems: opts.MaxPollItems, maxAttempts: opts.MaxAttempts}, nil
+	return &Engine{store: opts.Store, clock: opts.Clock, ids: opts.IDs, leaseDuration: opts.LeaseDuration, maxPollWait: opts.MaxPollWait, maxPollItems: opts.MaxPollItems, maxAttempts: opts.MaxAttempts, onTerminalTask: opts.OnTerminalTask}, nil
+}
+
+func (e *Engine) notifyTerminal(ctx context.Context, tx store.Store, scope domain.TenantScope, taskID domain.ID) error {
+	if e.onTerminalTask == nil {
+		return nil
+	}
+	task, err := tx.Tasks().Get(ctx, scope, taskID)
+	if err != nil {
+		return err
+	}
+	if !task.Status.IsTerminal() {
+		return nil
+	}
+	return e.onTerminalTask(ctx, tx, scope, task)
 }
 
 func (e *Engine) now() time.Time { return e.clock.Now().UTC() }
@@ -216,6 +235,19 @@ func canonicalJSONEqual(a, b string) bool {
 
 // Enqueue validates and durably creates a queued task, enforcing idempotency.
 func (e *Engine) Enqueue(ctx context.Context, scope domain.TenantScope, input EnqueueInput) (domain.OperationTask, error) {
+	return e.enqueue(ctx, e.store, scope, input)
+}
+
+// EnqueueOn creates a task using the provided transaction-bound store so
+// callers can update related business state atomically with task creation.
+func (e *Engine) EnqueueOn(ctx context.Context, tx store.Store, scope domain.TenantScope, input EnqueueInput) (domain.OperationTask, error) {
+	if tx == nil {
+		return domain.OperationTask{}, errors.New("ops: transaction store is required")
+	}
+	return e.enqueue(ctx, tx, scope, input)
+}
+
+func (e *Engine) enqueue(ctx context.Context, base store.Store, scope domain.TenantScope, input EnqueueInput) (domain.OperationTask, error) {
 	var zero domain.OperationTask
 	if err := scope.Validate(); err != nil {
 		return zero, err
@@ -257,7 +289,7 @@ func (e *Engine) Enqueue(ctx context.Context, scope domain.TenantScope, input En
 	}
 	serverID := input.ServerID
 	if serverID == nil {
-		if local, localErr := e.store.LocalAgents().GetLocalAgent(ctx, scope); localErr == nil {
+		if local, localErr := base.LocalAgents().GetLocalAgent(ctx, scope); localErr == nil {
 			id := local.ServerID
 			serverID = &id
 		}
@@ -266,7 +298,7 @@ func (e *Engine) Enqueue(ctx context.Context, scope domain.TenantScope, input En
 		return zero, domain.ValidationError("server_id", "local server identity is required")
 	}
 	if input.IdempotencyKey != nil {
-		existing, getErr := e.store.Tasks().GetByIdempotencyKey(ctx, scope, *idempotencyKey)
+		existing, getErr := base.Tasks().GetByIdempotencyKey(ctx, scope, *idempotencyKey)
 		if getErr == nil {
 			if existing.Type == input.Type && existing.TargetType == input.TargetType && existing.TargetID == input.TargetID &&
 				canonicalJSONEqual(existing.Parameters, params) && canonicalJSONEqual(existing.Preconditions, preconditions) {
@@ -292,7 +324,7 @@ func (e *Engine) Enqueue(ctx context.Context, scope domain.TenantScope, input En
 		Status: domain.TaskQueued, Attempt: 0, MaxAttempts: maxAttempts, Deadline: input.Deadline,
 		CreatedBy: input.CreatedBy, CreatedAt: now,
 	}
-	err = e.store.WithTx(ctx, func(tx store.Store) error {
+	err = base.WithTx(ctx, func(tx store.Store) error {
 		if err := tx.Tasks().Create(ctx, scope, task); err != nil {
 			return err
 		}
@@ -302,7 +334,7 @@ func (e *Engine) Enqueue(ctx context.Context, scope domain.TenantScope, input En
 	})
 	if err != nil {
 		if idempotencyKey != nil && domain.IsCode(err, domain.ProblemConflict) {
-			if existing, getErr := e.store.Tasks().GetByIdempotencyKey(ctx, scope, *idempotencyKey); getErr == nil {
+			if existing, getErr := base.Tasks().GetByIdempotencyKey(ctx, scope, *idempotencyKey); getErr == nil {
 				if existing.Type == input.Type && existing.TargetType == input.TargetType && existing.TargetID == input.TargetID &&
 					canonicalJSONEqual(existing.Parameters, params) && canonicalJSONEqual(existing.Preconditions, preconditions) {
 					return existing, nil
@@ -365,7 +397,10 @@ func (e *Engine) expireStale(ctx context.Context, scope domain.TenantScope, now 
 				if _, err := tx.Tasks().Finish(ctx, scope, task.ID, target, nil, &code, &msg); err != nil {
 					return err
 				}
-				return e.appendAudit(ctx, tx, scope.TenantID, systemActor(), "operation.expired", string(task.ID), domain.AuditFailure, map[string]any{"reason": code})
+				if err := e.appendAudit(ctx, tx, scope.TenantID, systemActor(), "operation.expired", string(task.ID), domain.AuditFailure, map[string]any{"reason": code}); err != nil {
+					return err
+				}
+				return e.notifyTerminal(ctx, tx, scope, task.ID)
 			}); err != nil && !domain.IsCode(err, domain.ProblemConflict) {
 				return err
 			}
@@ -385,7 +420,10 @@ func (e *Engine) expireStale(ctx context.Context, scope domain.TenantScope, now 
 						}
 					}
 				}
-				return e.appendAudit(ctx, tx, scope.TenantID, systemActor(), "operation.expired", string(task.ID), domain.AuditFailure, map[string]any{"reason": code, "attempt": task.Attempt})
+				if err := e.appendAudit(ctx, tx, scope.TenantID, systemActor(), "operation.expired", string(task.ID), domain.AuditFailure, map[string]any{"reason": code, "attempt": task.Attempt}); err != nil {
+					return err
+				}
+				return e.notifyTerminal(ctx, tx, scope, task.ID)
 			}); err != nil && !domain.IsCode(err, domain.ProblemConflict) {
 				return err
 			}
@@ -470,7 +508,10 @@ func (e *Engine) pollOnce(ctx context.Context, scope domain.TenantScope, identit
 				if _, err := tx.Tasks().Finish(ctx, scope, task.ID, domain.TaskFailed, nil, &code, &msg); err != nil {
 					return err
 				}
-				return e.appendAudit(ctx, tx, scope.TenantID, systemActor(), "operation.expired", string(task.ID), domain.AuditFailure, map[string]any{"reason": code})
+				if err := e.appendAudit(ctx, tx, scope.TenantID, systemActor(), "operation.expired", string(task.ID), domain.AuditFailure, map[string]any{"reason": code}); err != nil {
+					return err
+				}
+				return e.notifyTerminal(ctx, tx, scope, task.ID)
 			})
 			continue
 		}
@@ -687,6 +728,9 @@ func (e *Engine) ReportResult(ctx context.Context, scope domain.TenantScope, ide
 			if err := e.appendAudit(ctx, tx, scope.TenantID, actor, "operation.completed", string(task.ID), domain.AuditSuccess, map[string]any{"attempt": input.Attempt}); err != nil {
 				return err
 			}
+			if err := e.notifyTerminal(ctx, tx, scope, task.ID); err != nil {
+				return err
+			}
 			out = agentproto.ResultResponse{TaskID: string(task.ID), Attempt: input.Attempt, Status: string(domain.TaskSucceeded), Stored: false}
 			return nil
 		}
@@ -731,6 +775,9 @@ func (e *Engine) ReportResult(ctx context.Context, scope domain.TenantScope, ide
 			if err := e.appendAudit(ctx, tx, scope.TenantID, actor, "operation.retry_enqueued", retryTaskID, domain.AuditSuccess, map[string]any{"original_task_id": string(task.ID)}); err != nil {
 				return err
 			}
+			if err := e.notifyTerminal(ctx, tx, scope, task.ID); err != nil {
+				return err
+			}
 			out = agentproto.ResultResponse{TaskID: string(task.ID), Attempt: input.Attempt, Status: string(domain.TaskFailed), Stored: false, RetryTaskID: retryTaskID}
 			return nil
 		}
@@ -746,6 +793,9 @@ func (e *Engine) ReportResult(ctx context.Context, scope domain.TenantScope, ide
 			return err
 		}
 		if err := e.appendAudit(ctx, tx, scope.TenantID, actor, "operation.failed", string(task.ID), domain.AuditFailure, map[string]any{"attempt": input.Attempt, "error_class": input.ErrorClass, "error_code": errorCode}); err != nil {
+			return err
+		}
+		if err := e.notifyTerminal(ctx, tx, scope, task.ID); err != nil {
 			return err
 		}
 		out = agentproto.ResultResponse{TaskID: string(task.ID), Attempt: input.Attempt, Status: string(domain.TaskFailed), Stored: false}
@@ -792,6 +842,9 @@ func (e *Engine) Cancel(ctx context.Context, scope domain.TenantScope, taskID do
 			}
 		}
 		if err := e.appendAudit(ctx, tx, scope.TenantID, actor, "operation.cancelled", string(taskID), domain.AuditSuccess, map[string]any{}); err != nil {
+			return err
+		}
+		if err := e.notifyTerminal(ctx, tx, scope, taskID); err != nil {
 			return err
 		}
 		out = finished

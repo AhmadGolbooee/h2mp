@@ -22,40 +22,44 @@ var safeTokenPattern = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
 
 // Options configures the Agent runtime. Zero values select secure defaults.
 type Options struct {
-	Config        Config
-	Logger        logging.Logger
-	Clock         domain.Clock
-	IDs           domain.IDGenerator
-	Client        CPClient
-	HelperFactory HelperFactory
-	BackoffBase   time.Duration
-	BackoffMax    time.Duration
+	Config            Config
+	Logger            logging.Logger
+	Clock             domain.Clock
+	IDs               domain.IDGenerator
+	Client            CPClient
+	HelperFactory     HelperFactory
+	BackoffBase       time.Duration
+	BackoffMax        time.Duration
+	CoreHealthTimeout time.Duration
+	CoreHealthPoll    time.Duration
 }
 
 // Runtime is the unprivileged local Agent loop.
 type Runtime struct {
-	cfg            Config
-	logger         logging.Logger
-	clock          domain.Clock
-	ids            domain.IDGenerator
-	client         CPClient
-	helper         *helperSession
-	journal        *Journal
-	audit          *AuditBuffer
-	cache          *StateCache
-	identity       identityState
-	startedAt      time.Time
-	backoffBase    time.Duration
-	backoffMax     time.Duration
-	state          string
-	lastErrorCode  string
-	lastHeartbeat  *time.Time
-	lastPoll       *time.Time
-	sequence       int64
-	hbInterval     time.Duration
-	pollWait       time.Duration
-	serverMaxItems int
-	statusPath     string
+	cfg               Config
+	logger            logging.Logger
+	clock             domain.Clock
+	ids               domain.IDGenerator
+	client            CPClient
+	helper            *helperSession
+	journal           *Journal
+	audit             *AuditBuffer
+	cache             *StateCache
+	identity          identityState
+	startedAt         time.Time
+	backoffBase       time.Duration
+	backoffMax        time.Duration
+	state             string
+	lastErrorCode     string
+	lastHeartbeat     *time.Time
+	lastPoll          *time.Time
+	sequence          int64
+	hbInterval        time.Duration
+	pollWait          time.Duration
+	serverMaxItems    int
+	statusPath        string
+	coreHealthTimeout time.Duration
+	coreHealthPoll    time.Duration
 }
 
 // NewRuntime validates options and constructs a Runtime without starting it.
@@ -96,13 +100,22 @@ func NewRuntime(opts Options) (*Runtime, error) {
 	if backoffMax < backoffBase {
 		backoffMax = backoffBase
 	}
+	healthTimeout := opts.CoreHealthTimeout
+	if healthTimeout <= 0 {
+		healthTimeout = 8 * time.Second
+	}
+	healthPoll := opts.CoreHealthPoll
+	if healthPoll <= 0 {
+		healthPoll = 100 * time.Millisecond
+	}
 	rt := &Runtime{
 		cfg: opts.Config, logger: logger, clock: opts.Clock, ids: opts.IDs, client: client,
 		helper:      newHelperSession(opts.Config.HelperSocket, time.Duration(opts.Config.HelperTimeoutSeconds)*time.Second, opts.HelperFactory),
 		backoffBase: backoffBase, backoffMax: backoffMax,
 		state: "starting", hbInterval: time.Duration(opts.Config.HeartbeatIntervalSeconds) * time.Second,
 		pollWait: time.Duration(opts.Config.PollWaitSeconds) * time.Second, serverMaxItems: ops.DefaultMaxPollItems,
-		statusPath: filepath.Join(opts.Config.StateDir, "status.json"),
+		statusPath:        filepath.Join(opts.Config.StateDir, "status.json"),
+		coreHealthTimeout: healthTimeout, coreHealthPoll: healthPoll,
 	}
 	return rt, nil
 }
@@ -581,12 +594,12 @@ func (rt *Runtime) validateAssignmentTask(a agentproto.Assignment) (string, *exe
 		out := failureOutcome(agentproto.ErrorClassValidation, "invalid_preconditions", "task preconditions are invalid")
 		return "", &out
 	}
-	expected, constrained, err := ops.ParsePreconditions(string(a.Preconditions))
+	pre, err := ops.ParsePreconditionsFull(string(a.Preconditions))
 	if err != nil {
 		out := failureOutcome(agentproto.ErrorClassValidation, "invalid_preconditions", "task preconditions are invalid")
 		return "", &out
 	}
-	if constrained && expected != 0 {
+	if !strings.HasPrefix(a.Type, "core.") && pre.ExpectedGeneration != nil && *pre.ExpectedGeneration != 0 {
 		out := failureOutcome(agentproto.ErrorClassPrecondition, "stale_generation", "expected generation does not match local state")
 		return "", &out
 	}
@@ -670,7 +683,7 @@ func (rt *Runtime) handleAssignment(ctx context.Context, a agentproto.Assignment
 		if err := rt.journal.MarkExecuting(a.TaskID, a.Attempt); err != nil {
 			return err
 		}
-		outcome := executeTask(ctx, rt.helper, a.TaskID, a.Attempt, a.Type, canonical)
+		outcome := rt.executeAssignmentTask(ctx, a, canonical)
 		if err := rt.journal.MarkCompleted(a.TaskID, a.Attempt, outcome.Result, outcome.ErrorClass, outcome.ErrorCode, outcome.ErrorMessage); err != nil {
 			return err
 		}

@@ -92,6 +92,32 @@ func (h *Handler) registerRoutes() {
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/audit-events/verify", Handler: h.handleVerifyAudit, Auth: authAny, Permission: "audit:read",
 		Documented: true, OperationID: "verifyAuditChain", Summary: "Verify tenant audit chain", Tags: []string{"audit"}})
 
+	// M5 local Hysteria core instances, typed config and lifecycle.
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/meta/core-versions", Handler: h.handleListCoreVersions, Auth: authAny,
+		Documented: true, OperationID: "listCoreVersions", Summary: "List pinned official core versions", Tags: []string{"meta"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/meta/core-capabilities", Handler: h.handleCoreCapabilities, Auth: authAny,
+		Documented: true, OperationID: "getCoreCapabilities", Summary: "Get managed core capabilities", Tags: []string{"meta"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/instances", Handler: h.handleListInstances, Auth: authAny, Permission: "instance:read",
+		Documented: true, OperationID: "listInstances", Summary: "List Hysteria instances", Tags: []string{"instances"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/instances", Handler: h.handleCreateInstance, Auth: authAny, Permission: "instance:config:write",
+		JSONBody: true, Documented: true, OperationID: "createInstance", Summary: "Create a local Hysteria instance with initial config", Tags: []string{"instances"}, RequestBody: "CreateInstanceRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/instances/{id}", Handler: h.handleGetInstance, Auth: authAny, Permission: "instance:read",
+		Documented: true, OperationID: "getInstance", Summary: "Get Hysteria instance", Tags: []string{"instances"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/instances/{id}/status", Handler: h.handleGetInstanceStatus, Auth: authAny, Permission: "instance:read",
+		Documented: true, OperationID: "getInstanceStatus", Summary: "Get observed instance status and drift", Tags: []string{"instances"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/instances/{id}/config", Handler: h.handleGetInstanceConfig, Auth: authAny, Permission: "instance:read",
+		Documented: true, OperationID: "getInstanceConfig", Summary: "Get redacted config revisions", Tags: []string{"instances"}})
+	h.register(route{Method: http.MethodPut, Path: "/api/v1/instances/{id}/config", Handler: h.handlePutInstanceConfig, Auth: authAny, Permission: "instance:config:write",
+		JSONBody: true, Documented: true, OperationID: "putInstanceConfig", Summary: "Create a validated config revision", Tags: []string{"instances"}, RequestBody: "HysteriaCoreConfigInput", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/instances/{id}/config/validate", Handler: h.handleValidateInstanceConfig, Auth: authAny, Permission: "instance:config:write",
+		JSONBody: true, Documented: true, OperationID: "validateInstanceConfig", Summary: "Dry-run config validation", Tags: []string{"instances"}, RequestBody: "HysteriaCoreConfigInput"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/instances/{id}/config/apply", Handler: h.handleApplyInstanceConfig, Auth: authAny, Permission: "instance:operate",
+		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "applyInstanceConfig", Summary: "Apply a validated config revision via Agent and helper", Tags: []string{"instances"}, RequestBody: "ApplyInstanceConfigRequest", SuccessStatus: http.StatusAccepted})
+	for _, action := range []string{"start", "stop", "restart", "status"} {
+		h.register(route{Method: http.MethodPost, Path: "/api/v1/instances/{id}/actions/" + action, Handler: h.handleInstanceAction(action), Auth: authAny, Permission: "instance:operate",
+			Idempotent: true, CacheResponse: true, Documented: true, OperationID: "instance" + strings.ToUpper(action[:1]) + action[1:], Summary: "Enqueue instance " + action + " operation", Tags: []string{"instances"}, SuccessStatus: http.StatusAccepted})
+	}
+
 	// Operations (M4 typed operations history and safe cancel/retry).
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/operations", Handler: h.handleListOperations, Auth: authAny, Permission: "operations:read",
 		Documented: true, OperationID: "listOperations", Summary: "List recent operations", Tags: []string{"operations"}})
@@ -204,6 +230,9 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 					"schema": map[string]any{"type": "string"},
 				})
 			}
+		}
+		if rt.Path == "/api/v1/meta/core-capabilities" {
+			params = append(params, map[string]any{"name": "version", "in": "query", "required": false, "schema": map[string]any{"type": "string"}})
 		}
 		if len(params) > 0 {
 			op["parameters"] = params

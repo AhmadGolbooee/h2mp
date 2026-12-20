@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,6 +47,7 @@ type parsedRoute struct {
 func parseRoute(method, path string) (parsedRoute, result, bool) {
 	var route parsedRoute
 	known := false
+	requiredMethod := http.MethodPost
 	switch path {
 	case "/agent/v1/heartbeat":
 		route.name = "heartbeat"
@@ -55,6 +57,7 @@ func parseRoute(method, path string) (parsedRoute, result, bool) {
 		known = true
 	default:
 		const prefix = "/agent/v1/operations/"
+		const desiredPrefix = "/agent/v1/desired-state/"
 		if strings.HasPrefix(path, prefix) {
 			rest := strings.TrimPrefix(path, prefix)
 			parts := strings.Split(rest, "/")
@@ -67,12 +70,24 @@ func parseRoute(method, path string) (parsedRoute, result, bool) {
 				route.taskID = id
 				known = true
 			}
+		} else if strings.HasPrefix(path, desiredPrefix) {
+			rest := strings.TrimPrefix(path, desiredPrefix)
+			if rest != "" && !strings.Contains(rest, "/") {
+				id, err := domain.ParseID(rest)
+				if err != nil {
+					return route, problemResult(http.StatusBadRequest, agentproto.ProblemInvalidRequest, "invalid instance id", ""), false
+				}
+				route.name = "desired-state"
+				route.taskID = id
+				requiredMethod = http.MethodGet
+				known = true
+			}
 		}
 	}
 	if !known {
 		return route, problemResult(http.StatusNotFound, agentproto.ProblemNotFound, "endpoint not found", ""), false
 	}
-	if method != http.MethodPost {
+	if method != requiredMethod {
 		return route, problemResult(http.StatusMethodNotAllowed, agentproto.ProblemMethodNotAllowed, "method not allowed", ""), false
 	}
 	return route, result{}, true
@@ -133,17 +148,20 @@ func (s *Server) process(r *http.Request, reqID string) result {
 	if d := s.now().Sub(ts); d > agentproto.MaxSkew || d < -agentproto.MaxSkew {
 		return problemResult(http.StatusUnauthorized, agentproto.ProblemAgentUnauthenticated, "timestamp skew exceeded", reqID)
 	}
-	// 4. Content type and bounded body.
-	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || mediaType != "application/json" {
-		return problemResult(http.StatusUnsupportedMediaType, agentproto.ProblemInvalidRequest, "application/json required", reqID)
-	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, agentproto.MaxBodyBytes+1))
-	if err != nil {
-		return problemResult(http.StatusBadRequest, agentproto.ProblemInvalidRequest, "request body unreadable", reqID)
-	}
-	if len(body) > agentproto.MaxBodyBytes {
-		return problemResult(http.StatusRequestEntityTooLarge, agentproto.ProblemPayloadTooLarge, "request body exceeds limit", reqID)
+	// 4. Content type and bounded body (desired-state is read-only GET).
+	var body []byte
+	if route.name != "desired-state" {
+		mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || mediaType != "application/json" {
+			return problemResult(http.StatusUnsupportedMediaType, agentproto.ProblemInvalidRequest, "application/json required", reqID)
+		}
+		body, err = io.ReadAll(io.LimitReader(r.Body, agentproto.MaxBodyBytes+1))
+		if err != nil {
+			return problemResult(http.StatusBadRequest, agentproto.ProblemInvalidRequest, "request body unreadable", reqID)
+		}
+		if len(body) > agentproto.MaxBodyBytes {
+			return problemResult(http.StatusRequestEntityTooLarge, agentproto.ProblemPayloadTooLarge, "request body exceeds limit", reqID)
+		}
 	}
 	// 5. Strict decode per route.
 	var hbReq agentproto.HeartbeatRequest
@@ -151,6 +169,8 @@ func (s *Server) process(r *http.Request, reqID string) result {
 	var ackReq agentproto.AckRequest
 	var resultReq agentproto.ResultRequest
 	switch route.name {
+	case "desired-state":
+		// GET with query generation; no JSON body.
 	case "heartbeat":
 		if err := agentproto.DecodeStrict(body, &hbReq, 8); err != nil {
 			return problemResult(http.StatusBadRequest, agentproto.ProblemSchemaInvalid, "invalid heartbeat body", reqID)
@@ -203,19 +223,56 @@ func (s *Server) process(r *http.Request, reqID string) result {
 		}
 	}
 	// 7. Replay protection via existing idempotency_keys table (no schema change).
+	// Read-only desired-state responses carry write-only secrets and are never
+	// persisted in idempotency_keys; they still require peercred/headers/identity.
 	principal := "agent:" + string(identity.AgentID)
 	requestHash := agentproto.RequestHash(r.Method, r.URL.Path, body)
 	ctx := ops.WithRequestID(r.Context(), reqID)
-	replay, replayResult, replayErr := s.claimReplay(ctx, scope, principal, reqID, requestHash)
-	if replayErr != nil {
-		return s.mapError(replayErr, reqID)
-	}
-	if replay {
-		return replayResult
+	if route.name != "desired-state" {
+		replay, replayResult, replayErr := s.claimReplay(ctx, scope, principal, reqID, requestHash)
+		if replayErr != nil {
+			return s.mapError(replayErr, reqID)
+		}
+		if replay {
+			return replayResult
+		}
 	}
 	// 8. Execute the typed endpoint.
 	var res result
 	switch route.name {
+	case "desired-state":
+		query := r.URL.Query()
+		for key := range query {
+			if key != "generation" {
+				res = problemResult(http.StatusBadRequest, agentproto.ProblemSchemaInvalid, "unsupported query parameter", reqID)
+				break
+			}
+		}
+		if res.status != 0 {
+			break
+		}
+		generation := int64(0)
+		if raw := strings.TrimSpace(query.Get("generation")); raw != "" {
+			parsed, parseErr := strconv.ParseInt(raw, 10, 64)
+			if parseErr != nil || parsed < 0 {
+				res = problemResult(http.StatusBadRequest, agentproto.ProblemSchemaInvalid, "invalid generation", reqID)
+				break
+			}
+			generation = parsed
+		}
+		if s.cfg.DesiredState == nil {
+			res = problemResult(http.StatusServiceUnavailable, agentproto.ProblemTemporarilyUnavail, "desired state provider unavailable", reqID)
+			break
+		}
+		desired, desiredErr := s.cfg.DesiredState.DesiredState(ctx, scope, route.taskID, generation)
+		if desiredErr != nil {
+			res = s.mapError(desiredErr, reqID)
+			break
+		}
+		res = jsonResult(http.StatusOK, desired)
+		if len(res.body) > agentproto.MaxBodyBytes {
+			res = problemResult(http.StatusInternalServerError, agentproto.ProblemInternal, "desired state exceeds transport bound", reqID)
+		}
 	case "heartbeat":
 		updated, hbErr := s.cfg.Engine.Heartbeat(ctx, scope, identity, hbReq)
 		if hbErr != nil {
@@ -287,6 +344,9 @@ func (s *Server) process(r *http.Request, reqID string) result {
 	}
 	// 9. Complete or release the replay reservation. 5xx responses are not
 	// cached so transient failures can be retried with a fresh request id.
+	if route.name == "desired-state" {
+		return res
+	}
 	if res.status >= 500 {
 		_ = s.cfg.Store.Idempotency().DeletePending(ctx, scope, principal, agentEndpointScope, reqID)
 	} else if err := s.cfg.Store.Idempotency().Complete(ctx, scope, principal, agentEndpointScope, reqID, requestHash, res.status, res.body); err != nil {

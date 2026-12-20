@@ -15,16 +15,108 @@ import (
 )
 
 const (
-	TaskTestHelperPing     = "test.helper_ping"
-	TaskDiagnosticsCollect = "diagnostics.collect"
-	TaskTestEcho           = "test.echo"
+	TaskTestHelperPing      = "test.helper_ping"
+	TaskDiagnosticsCollect  = "diagnostics.collect"
+	TaskTestEcho            = "test.echo"
+	TaskCoreConfigApply     = "core.config.apply"
+	TaskCoreInstanceStart   = "core.instance.start"
+	TaskCoreInstanceStop    = "core.instance.stop"
+	TaskCoreInstanceRestart = "core.instance.restart"
+	TaskCoreInstanceStatus  = "core.instance.status"
 )
 
-// Closed M4 task type registry. M5+ product types are intentionally absent.
+// Closed M5 task type registry (M4 test tasks + M5 core instance lifecycle).
 var allowedTaskTypes = map[string]bool{
-	TaskTestHelperPing:     true,
-	TaskDiagnosticsCollect: true,
-	TaskTestEcho:           true,
+	TaskTestHelperPing:      true,
+	TaskDiagnosticsCollect:  true,
+	TaskTestEcho:            true,
+	TaskCoreConfigApply:     true,
+	TaskCoreInstanceStart:   true,
+	TaskCoreInstanceStop:    true,
+	TaskCoreInstanceRestart: true,
+	TaskCoreInstanceStatus:  true,
+}
+
+// CoreConfigApplyParams is the closed parameter schema for core.config.apply.
+type CoreConfigApplyParams struct {
+	InstanceID                     string `json:"instance_id"`
+	Generation                     int64  `json:"generation"`
+	ConfigSHA256                   string `json:"config_sha256"`
+	CertificateFingerprint         string `json:"certificate_fingerprint"`
+	PreviousGeneration             int64  `json:"previous_generation,omitempty"`
+	PreviousConfigSHA256           string `json:"previous_config_sha256,omitempty"`
+	PreviousCertificateFingerprint string `json:"previous_certificate_fingerprint,omitempty"`
+}
+
+// CoreInstanceParams is the closed parameter schema for lifecycle tasks.
+type CoreInstanceParams struct {
+	InstanceID   string `json:"instance_id"`
+	InstanceName string `json:"instance_name"`
+}
+
+// ParseCoreConfigApplyParams strictly parses validated config.apply params.
+func ParseCoreConfigApplyParams(raw string) (CoreConfigApplyParams, error) {
+	var params CoreConfigApplyParams
+	if err := agentproto.DecodeStrict([]byte(raw), &params, 4); err != nil {
+		return params, domain.ValidationError("parameters", "invalid config apply parameters")
+	}
+	if err := validateCoreConfigApplyParams(params); err != nil {
+		return params, err
+	}
+	return params, nil
+}
+
+// ParseCoreInstanceParams strictly parses validated lifecycle params.
+func ParseCoreInstanceParams(raw string) (CoreInstanceParams, error) {
+	var params CoreInstanceParams
+	if err := agentproto.DecodeStrict([]byte(raw), &params, 4); err != nil {
+		return params, domain.ValidationError("parameters", "invalid instance task parameters")
+	}
+	if err := validateCoreInstanceParams(params); err != nil {
+		return params, err
+	}
+	return params, nil
+}
+
+func validateCoreInstanceParams(params CoreInstanceParams) error {
+	if _, err := domain.ParseID(params.InstanceID); err != nil {
+		return domain.ValidationError("parameters", "invalid instance_id")
+	}
+	if err := domain.ValidateInstanceName(params.InstanceName); err != nil {
+		return domain.ValidationError("parameters", "invalid instance_name")
+	}
+	return nil
+}
+
+func validateCoreConfigApplyParams(params CoreConfigApplyParams) error {
+	if _, err := domain.ParseID(params.InstanceID); err != nil {
+		return domain.ValidationError("parameters", "invalid instance_id")
+	}
+	if params.Generation < 1 {
+		return domain.ValidationError("parameters", "generation must be >= 1")
+	}
+	if err := domain.ValidateSHA256Hex("config_sha256", params.ConfigSHA256); err != nil {
+		return domain.ValidationError("parameters", "invalid config_sha256")
+	}
+	if err := domain.ValidateSHA256Hex("certificate_fingerprint", params.CertificateFingerprint); err != nil {
+		return domain.ValidationError("parameters", "invalid certificate_fingerprint")
+	}
+	if params.PreviousGeneration < 0 {
+		return domain.ValidationError("parameters", "invalid previous_generation")
+	}
+	if params.PreviousGeneration == 0 {
+		if params.PreviousConfigSHA256 != "" || params.PreviousCertificateFingerprint != "" {
+			return domain.ValidationError("parameters", "previous fields require previous_generation")
+		}
+		return nil
+	}
+	if err := domain.ValidateSHA256Hex("previous_config_sha256", params.PreviousConfigSHA256); err != nil {
+		return domain.ValidationError("parameters", "invalid previous_config_sha256")
+	}
+	if err := domain.ValidateSHA256Hex("previous_certificate_fingerprint", params.PreviousCertificateFingerprint); err != nil {
+		return domain.ValidationError("parameters", "invalid previous_certificate_fingerprint")
+	}
+	return nil
 }
 
 var (
@@ -37,7 +129,11 @@ func KnownTaskType(taskType string) bool { return allowedTaskTypes[taskType] }
 
 // TaskTypes returns the closed M4 task type list.
 func TaskTypes() []string {
-	return []string{TaskDiagnosticsCollect, TaskTestEcho, TaskTestHelperPing}
+	return []string{
+		TaskDiagnosticsCollect, TaskTestEcho, TaskTestHelperPing,
+		TaskCoreConfigApply, TaskCoreInstanceStart, TaskCoreInstanceStop,
+		TaskCoreInstanceRestart, TaskCoreInstanceStatus,
+	}
 }
 
 // Capabilities returns the compiled task capabilities advertised by the Agent.
@@ -89,13 +185,40 @@ func ValidateTaskParameters(taskType, raw string) (string, error) {
 		}
 		data, _ := json.Marshal(params)
 		return string(data), nil
+	case TaskCoreConfigApply:
+		var params CoreConfigApplyParams
+		if err := agentproto.DecodeStrict([]byte(raw), &params, 4); err != nil {
+			return "", domain.ValidationError("parameters", "invalid config apply parameters")
+		}
+		if err := validateCoreConfigApplyParams(params); err != nil {
+			return "", err
+		}
+		data, _ := json.Marshal(params)
+		return string(data), nil
+	case TaskCoreInstanceStart, TaskCoreInstanceStop, TaskCoreInstanceRestart, TaskCoreInstanceStatus:
+		var params CoreInstanceParams
+		if err := agentproto.DecodeStrict([]byte(raw), &params, 4); err != nil {
+			return "", domain.ValidationError("parameters", "invalid instance task parameters")
+		}
+		if err := validateCoreInstanceParams(params); err != nil {
+			return "", err
+		}
+		data, _ := json.Marshal(params)
+		return string(data), nil
 	default:
 		return "", domain.NewError(domain.ProblemValidationFailed, "unsupported operation type")
 	}
 }
 
 type preconditionsParams struct {
-	ExpectedGeneration *int64 `json:"expected_generation,omitempty"`
+	ExpectedGeneration   *int64  `json:"expected_generation,omitempty"`
+	ExpectedConfigSHA256 *string `json:"expected_config_sha256,omitempty"`
+}
+
+// Preconditions is the parsed M5 precondition object.
+type Preconditions struct {
+	ExpectedGeneration   *int64
+	ExpectedConfigSHA256 *string
 }
 
 // ValidatePreconditions validates and canonicalizes the M4 precondition object.
@@ -113,23 +236,48 @@ func ValidatePreconditions(raw string) (string, error) {
 	if params.ExpectedGeneration != nil && *params.ExpectedGeneration < 0 {
 		return "", domain.ValidationError("preconditions", "expected_generation must be non-negative")
 	}
+	if params.ExpectedConfigSHA256 != nil {
+		if err := domain.ValidateSHA256Hex("preconditions", *params.ExpectedConfigSHA256); err != nil {
+			return "", domain.ValidationError("preconditions", "expected_config_sha256 must be 64 lowercase hex characters")
+		}
+	}
 	data, _ := json.Marshal(params)
 	return string(data), nil
 }
 
-// ParsePreconditions returns expected generation (0 if not constrained).
-func ParsePreconditions(raw string) (int64, bool, error) {
+// ParsePreconditionsFull returns the full validated precondition object.
+func ParsePreconditionsFull(raw string) (Preconditions, error) {
+	var out Preconditions
 	if strings.TrimSpace(raw) == "" {
-		return 0, false, nil
+		return out, nil
 	}
 	var params preconditionsParams
 	if err := agentproto.DecodeStrict([]byte(raw), &params, 8); err != nil {
+		return out, err
+	}
+	if params.ExpectedGeneration != nil && *params.ExpectedGeneration < 0 {
+		return out, domain.ValidationError("preconditions", "expected_generation must be non-negative")
+	}
+	if params.ExpectedConfigSHA256 != nil {
+		if err := domain.ValidateSHA256Hex("preconditions", *params.ExpectedConfigSHA256); err != nil {
+			return out, err
+		}
+	}
+	out.ExpectedGeneration = params.ExpectedGeneration
+	out.ExpectedConfigSHA256 = params.ExpectedConfigSHA256
+	return out, nil
+}
+
+// ParsePreconditions returns expected generation (0 if not constrained).
+func ParsePreconditions(raw string) (int64, bool, error) {
+	full, err := ParsePreconditionsFull(raw)
+	if err != nil {
 		return 0, false, err
 	}
-	if params.ExpectedGeneration == nil {
+	if full.ExpectedGeneration == nil {
 		return 0, false, nil
 	}
-	return *params.ExpectedGeneration, true, nil
+	return *full.ExpectedGeneration, true, nil
 }
 
 // ValidateTarget validates target type/id for M4 local tasks.

@@ -179,6 +179,30 @@ type ResultResponse struct {
 	RetryTaskID string `json:"retry_task_id,omitempty"`
 }
 
+// DesiredCertificate is the M5 desired-state certificate payload. KeyPEM is
+// write-only secret material delivered only over the authenticated local socket.
+type DesiredCertificate struct {
+	CertPEM           string    `json:"cert_pem"`
+	KeyPEM            string    `json:"key_pem"`
+	FingerprintSHA256 string    `json:"fingerprint_sha256"`
+	Serial            string    `json:"serial"`
+	SANs              []string  `json:"sans"`
+	NotBefore         time.Time `json:"not_before"`
+	NotAfter          time.Time `json:"not_after"`
+}
+
+// DesiredStateResponse is returned by GET /agent/v1/desired-state/{instance_id}.
+type DesiredStateResponse struct {
+	InstanceID   string             `json:"instance_id"`
+	InstanceName string             `json:"instance_name"`
+	Generation   int64              `json:"generation"`
+	UnitName     string             `json:"unit_name"`
+	ConfigSHA256 string             `json:"config_sha256"`
+	ConfigYAML   string             `json:"config_yaml"`
+	Certificate  DesiredCertificate `json:"certificate"`
+	ClientCAPEM  string             `json:"client_ca_pem,omitempty"`
+}
+
 // Problem is the local JSON problem response.
 type Problem struct {
 	Code      string `json:"code"`

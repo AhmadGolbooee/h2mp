@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -91,7 +92,9 @@ func (c *HTTPClient) call(ctx context.Context, method, path, agentID string, bod
 	}
 	var payload []byte
 	var err error
-	if body != nil {
+	if method == http.MethodGet {
+		payload = nil
+	} else if body != nil {
 		payload, err = json.Marshal(body)
 		if err != nil {
 			return errors.New("agent: encode request")
@@ -111,7 +114,11 @@ func (c *HTTPClient) call(ctx context.Context, method, path, agentID string, bod
 		callCtx, cancel = context.WithTimeout(ctx, c.timeout)
 		defer cancel()
 	}
-	req, err := http.NewRequestWithContext(callCtx, method, "http://unix"+path, bytes.NewReader(payload))
+	var bodyReader io.Reader
+	if payload != nil {
+		bodyReader = bytes.NewReader(payload)
+	}
+	req, err := http.NewRequestWithContext(callCtx, method, "http://unix"+path, bodyReader)
 	if err != nil {
 		return errors.New("agent: build request")
 	}
@@ -119,7 +126,9 @@ func (c *HTTPClient) call(ctx context.Context, method, path, agentID string, bod
 	if err != nil {
 		return errors.New("agent: request id")
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	req.Header.Set(agentproto.HeaderRequestID, string(reqID))
 	req.Header.Set(agentproto.HeaderTimestamp, c.clock.Now().UTC().Format(time.RFC3339Nano))
 	if agentID != "" {
@@ -193,5 +202,20 @@ func (c *HTTPClient) Result(ctx context.Context, agentID, taskID string, req age
 		return out, err
 	}
 	err = c.call(ctx, http.MethodPost, "/agent/v1/operations/"+id+"/result", agentID, req, &out)
+	return out, err
+}
+
+// DesiredState fetches GET /agent/v1/desired-state/{instance_id}?generation=N.
+func (c *HTTPClient) DesiredState(ctx context.Context, agentID, instanceID string, generation int64) (agentproto.DesiredStateResponse, error) {
+	var out agentproto.DesiredStateResponse
+	id, err := validTaskPathID(instanceID)
+	if err != nil {
+		return out, errors.New("agent: invalid instance id")
+	}
+	if generation < 0 {
+		return out, errors.New("agent: invalid desired-state generation")
+	}
+	path := "/agent/v1/desired-state/" + id + "?generation=" + strconv.FormatInt(generation, 10)
+	err = c.call(ctx, http.MethodGet, path, agentID, nil, &out)
 	return out, err
 }

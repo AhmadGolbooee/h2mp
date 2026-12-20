@@ -24,6 +24,33 @@ import (
 
 type dummyConn struct{ net.Conn }
 
+type testDesiredProvider struct {
+	mu         sync.Mutex
+	calls      []string
+	instance   domain.ID
+	generation int64
+	err        error
+}
+
+func (p *testDesiredProvider) DesiredState(ctx context.Context, scope domain.TenantScope, instanceID domain.ID, generation int64) (agentproto.DesiredStateResponse, error) {
+	p.mu.Lock()
+	p.calls = append(p.calls, fmt.Sprintf("%s:%d", instanceID, generation))
+	p.instance = instanceID
+	p.generation = generation
+	err := p.err
+	p.mu.Unlock()
+	if err != nil {
+		return agentproto.DesiredStateResponse{}, err
+	}
+	return agentproto.DesiredStateResponse{
+		InstanceID: string(instanceID), InstanceName: "node-1", Generation: 1, UnitName: "h2mp-instance@node-1.service",
+		ConfigSHA256: strings.Repeat("a", 64), ConfigYAML: "listen: \":443\"\n", ClientCAPEM: "CA",
+		Certificate: agentproto.DesiredCertificate{
+			CertPEM: "CERT", KeyPEM: "KEY", FingerprintSHA256: strings.Repeat("b", 64),
+		},
+	}, nil
+}
+
 type adapterEnv struct {
 	t          *testing.T
 	srv        *Server
@@ -36,6 +63,7 @@ type adapterEnv struct {
 	agentID    string
 	serverID   string
 	reqCounter int
+	desired    *testDesiredProvider
 }
 
 func newAdapterEnv(t *testing.T) *adapterEnv {
@@ -65,10 +93,13 @@ func newAdapterEnv(t *testing.T) *adapterEnv {
 		t.Fatal(err)
 	}
 	env := &adapterEnv{t: t, eng: eng, st: st, clock: clock, scope: scope, tenantID: tenant.ID, peerUID: 65534}
+	desired := &testDesiredProvider{}
+	env.desired = desired
 	srv, err := NewServer(Config{
 		SocketPath: filepath.Join(t.TempDir(), "agent.sock"), Store: st, Engine: eng, Clock: clock,
 		AllowedUID: 65534, TenantSlug: "default", ServerName: "local",
-		PeerCred: func(net.Conn) (uint32, uint32, error) { return env.peerUID, 65534, nil },
+		PeerCred:     func(net.Conn) (uint32, uint32, error) { return env.peerUID, 65534, nil },
+		DesiredState: desired,
 	})
 	if err != nil {
 		t.Fatalf("new server: %v", err)
@@ -367,6 +398,49 @@ func TestPollAckResultFlowAndReplayConflict(t *testing.T) {
 }
 
 func domainIDPtr(id domain.ID) *domain.ID { return &id }
+
+func TestDesiredStateEndpointAuthBoundsAndNoReplayPersistence(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.bootstrap()
+	instanceID := mustID(t)
+	path := "/agent/v1/desired-state/" + string(instanceID) + "?generation=1"
+	rec := e.do(http.MethodGet, path, nil, headers{reqID: e.nextReqID(), agentID: e.agentID})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("desired state: %d %s", rec.Code, rec.Body.String())
+	}
+	var out agentproto.DesiredStateResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out.InstanceID != string(instanceID) || out.InstanceName != "node-1" {
+		t.Fatalf("unexpected desired state: %+v err=%v", out, err)
+	}
+	// Same request id is not replayed from persistent storage (secrets not stored).
+	rec2 := e.do(http.MethodGet, path, nil, headers{reqID: e.nextReqID(), agentID: e.agentID})
+	if rec2.Code != http.StatusOK || rec2.Header().Get("X-H2MP-Replayed") != "" {
+		t.Fatalf("desired state unexpected replay: %d %v", rec2.Code, rec2.Header())
+	}
+	if e.desired.generation != 1 || e.desired.instance != instanceID {
+		t.Fatalf("provider call mismatch: gen=%d id=%s", e.desired.generation, e.desired.instance)
+	}
+	// Wrong agent, missing headers, invalid query, wrong method rejected.
+	if rec := e.do(http.MethodGet, path, nil, headers{reqID: e.nextReqID(), agentID: string(mustID(t))}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong agent desired state: %d", rec.Code)
+	}
+	if rec := e.do(http.MethodGet, "/agent/v1/desired-state/"+string(instanceID)+"?generation=x", nil, headers{reqID: e.nextReqID(), agentID: e.agentID}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid generation: %d", rec.Code)
+	}
+	if rec := e.do(http.MethodGet, "/agent/v1/desired-state/"+string(instanceID)+"?other=1", nil, headers{reqID: e.nextReqID(), agentID: e.agentID}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown query: %d", rec.Code)
+	}
+	if rec := e.do(http.MethodPost, path, []byte(`{}`), headers{reqID: e.nextReqID(), agentID: e.agentID}); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST desired state: %d", rec.Code)
+	}
+	// Provider error mapped safely.
+	e.desired.mu.Lock()
+	e.desired.err = domain.NotFoundError("missing config")
+	e.desired.mu.Unlock()
+	if rec := e.do(http.MethodGet, path, nil, headers{reqID: e.nextReqID(), agentID: e.agentID}); rec.Code != http.StatusNotFound || decodeProblem(t, rec).Code != "not_found" {
+		t.Fatalf("provider error mapping: %d %s", rec.Code, rec.Body.String())
+	}
+}
 
 func TestPollConcurrencyLimit(t *testing.T) {
 	e := newAdapterEnv(t)
