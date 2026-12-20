@@ -51,6 +51,15 @@ func (k MasterKey) Bytes() []byte {
 	return out
 }
 
+// IsZero reports whether the key is all zero bytes (uninitialized).
+func (k MasterKey) IsZero() bool {
+	var acc byte
+	for _, b := range k.key {
+		acc |= b
+	}
+	return acc == 0
+}
+
 // String redacts the key.
 func (k MasterKey) String() string { return "[REDACTED]" }
 
