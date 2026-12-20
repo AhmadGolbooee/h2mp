@@ -346,3 +346,32 @@ Phase 2 progress, per-group findings, and remaining work are tracked in `researc
 - **F-2 FIXED:** `role:write` cannot grant `admin:write` or unheld permissions, cannot modify higher-authority custom roles, and admin:write delegation cannot assign Owner/Admin/Viewer roles beyond caller authority; Owner/Admin/Operator/Viewer/Auditor built-in behavior preserved; last-owner checks serialized on SQLite/PostgreSQL.
 - Verification: full Go suite/static/CI PASS; targeted regressions and both probes PASS; Linux/PostgreSQL contract + concurrency PASS; race **NOT VERIFIED** (no GCC/CGO).
 - Git: remediation commits `f74fc83`, `be0f97c`; no existing commits rewritten/deleted; **M3 NOT STARTED**.
+
+## M3 execution log (authorized 2026-12-20)
+
+| Date (UTC) | Action | Result |
+|---|---|---|
+| 2026-12-20 | Read M3 plans/architecture/gates/PoC; wrote `research/m3-preflight-report.md`; established WSL root/systemd/nftables availability | Scope fixed; no ADR change; nftables installed test-only in WSL |
+| 2026-12-20 | Implemented helper strict framed RPC, peercred, socket lifecycle, limits, file writes, systemd lifecycle, nftables typed snapshot/plan/apply/rollback, diagnostics, install slice and embedded hardened units | Commit `4aaecbb`; portable + root tests PASS |
+| 2026-12-20 | Added helper docs/unit templates/build/test harness, scoped constraints for fixed `os/exec` and `x/sys/unix`, M3 Linux runner; updated development/provenance/threat-model/CI/deploy docs | Commit `5a471de`; static/CI PASS |
+| 2026-12-20 | Ran root WSL M3 integration: peercred cross-UID, socket/file/symlink, systemd start/stop/restart/reload/failure/timeout, nftables unrelated v4/v6/NAT preservation + rollback, systemd-analyze, helper log canary, fuzz seeds/short fuzz | PASS; `M3_ROOT_TEST_RC=0`; M2 Linux SQLite/crypto/PostgreSQL regression PASS |
+| 2026-12-20 | Ran full Go/CI/static/build; wrote report/evidence and progress | M3 implementation COMPLETE; gates C03 PASS, others PARTIAL due explicit remaining criteria; **M4 NOT STARTED** |
+
+## M3 deliverables
+
+| File | Purpose |
+|---|---|
+| `implementation/cmd/h2mp-helper/`, `implementation/internal/helper/` | Root helper RPC, peercred/socket, fixed file writes, systemd lifecycle, typed nftables, diagnostics, install slice, units, tests/fuzz |
+| `implementation/docs/helper-protocol.md` | Closed RPC operations/errors, privilege boundary, nftables/file/systemd rules, limitations |
+| `implementation/scripts/m3-linux-tests.ps1` | Cross-compile + WSL root M3 tests and M2 Linux regression runner |
+| `implementation/internal/helper/units/*.service` | Hardened helper/server/instance systemd templates (embedded in binary) |
+| `research/m3-preflight-report.md`, `research/m3-completion-report.md`, `research/m3-evidence/README.md` + logs | M3 scope, implementation/evidence, gate and limitation records |
+
+## M3 outcome
+
+- **M3 implementation COMPLETE (2026-12-20)** within authorized helper/system-operation scope: root helper typed RPC, fixed file operations, real systemd lifecycle, nftables dedicated-table foundation, install/unit slice, Linux root harness; no M4+ functionality.
+- Gates: **G-C03 PASS**; **G-B17/G-C01/G-C02/G-C04/G-C07 PARTIAL** (root tests pass; remaining full installer/distro matrix, Agent/core integration, posture scanner, full firewall M10, race/long-fuzz criteria remain); G-C15/G-C16 and M2 partials unchanged. No unrelated gate closed.
+- **NOT VERIFIED:** `go test -race ./...` (no GCC/CGO); full Debian/RHEL/ARM VM matrix, signed installer/update/uninstall, `install --create-users` execution, long fuzz campaign, full M10 firewall integration.
+- Linux root evidence: WSL2 Ubuntu 24.04 root/systemd 255/nftables 1.0.9; M3 root tests and M2 PostgreSQL regression PASS.
+- Git: M3 commits `4aaecbb`, `5a471de` + evidence/report commit; history preserved.
+- **M4 NOT STARTED. Stop and await explicit user approval.**
