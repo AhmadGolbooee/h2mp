@@ -162,6 +162,29 @@ The script cross-compiles the Linux helper/M2 test binaries, runs root peercred/
 
 It cross-compiles Linux `agent.test`, `agentgw.test` and `helper.test`, runs Agent/adapter tests on Linux, then root integration tests covering real `SO_PEERCRED` cross-UID allow/deny and full Agent→CP adapter→helper typed dispatch with canary log/audit/status checks. `scripts/m3-linux-tests.ps1` remains the M2/M3 regression harness (including PostgreSQL contract extensions).
 
+## M5 additions (official Hysteria Core integration)
+
+- New packages/layout:
+  - `internal/core/` — pinned official Core metadata/verifier, strictly typed M5 config model/renderer/invariants, AES-material self-signed ECDSA cert slice, encrypted document helpers, and loopback-only read-only `GET /traffic` stats client.
+  - `internal/app/instances.go` — encrypted config revision service, core version catalog seed, desired-state provider, apply/lifecycle action enqueue and terminal-result state hook.
+  - `internal/api/handlers_instances.go` — additive `/api/v1/meta/core-*` and `/api/v1/instances*` endpoints (redacted config/cert metadata, apply/lifecycle `202` operations).
+  - `internal/helper/m5_integration_linux_test.go` — WSL root helper file-mode/binary-verify tests and full official Core E2E.
+  - `scripts/build-core.ps1` / `build-core.sh`, `scripts/m5-linux-tests.ps1` — reproducible pinned Core build and Linux M5 harness.
+  - `docs/core-integration.md` — M5 Core pin/provenance/config/lifecycle/security and limitations.
+- Helper additions: `core.config.write`, `core.cert.write`, `core.binary.verify`, `--core-user`/`--core-group` ownership flags, `h2mp-helper install-core --binary`, `MainPID` in service status, `systemctl reset-failed` before start/restart for rollback recovery. Existing M3 `config.write`/`cert.write` behavior is unchanged without core flags.
+- Unit/install: `h2mp-instance@.service` runs as `hysteria` with fixed Core binary/config paths, `--disable-update-check` + `HYSTERIA_DISABLE_UPDATE_CHECK=1`, no CP/Agent/helper dependency; install creates `hysteria` user; helper unit passes core ownership flags.
+- Agent/Protocol additions: `GET /agent/v1/desired-state/{instance_id}?generation=N` (peercred/auth-bound, not persisted in replay store), `internal/agent/m5_core.go` typed execution for `core.config.apply` and `core.instance.start/stop/restart/status` with staged helper writes, loopback stats health gate, previous-desired-state rollback and cert-only hot-reload path.
+- Store additions (no migration): `CoreVersions`, `Instances`, `Configurations` repositories on SQLite and PostgreSQL with shared M5 contract tests.
+- Repro build/verification commands:
+
+```powershell
+./scripts/build-core.ps1
+./scripts/build-core.sh   # POSIX equivalent (source repo + dist args optional)
+./scripts/m5-linux-tests.ps1
+```
+
+`build-core.ps1` verifies the pinned commit/worktree, exports via `git archive`, builds with Go 1.27.3 reproducible flags and checks the pinned SHA-256/size. `m5-linux-tests.ps1` cross-compiles Linux core/agent/agentgw/helper tests, runs portable tests, then WSL root helper/E2E tests against the actual pinned Core binary (systemd unit, official client echo, loopback stats auth, startup rollback, first-apply failure cleanup, lifecycle/crash recovery, Core survival with CP/Agent/helper stopped, permissions/UD/update-check and secret canaries).
+
 ## CI gates
 
 `scripts/ci.ps1` / `scripts/ci.sh` run: `gofmt -l`, `go vet`, `go test -count=1`, `go test -race` (or explicit NOT VERIFIED when no C compiler), short fuzz seed run, static constraint/secret/provenance tests, build (Linux + native Windows where applicable), placeholder manifest generation/verification, M0 acceptance including negative checks (tampered manifest and deliberate failing test must fail). See `ci/README.md`.

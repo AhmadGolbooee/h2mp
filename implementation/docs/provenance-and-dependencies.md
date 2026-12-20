@@ -43,6 +43,14 @@
 | Helper/system operations | Go standard library (`net`, `os/exec`, `syscall`, `crypto/*`) | Go 1.26+ (validated 1.27.3) | BSD-3-Clause (Go) | Fixed absolute `exec.Command` for `/usr/bin/systemctl` and `/usr/sbin/nft` only; no shell, no arbitrary paths/units/commands. `os/exec` is constrained to `internal/helper/`; `sh -c`/shell patterns remain forbidden. |
 | Root test environment | WSL2 Ubuntu 24.04, systemd 255, nftables 1.0.9 | test-only | distro packages | Used only for M3 root integration evidence; not shipped/bundled, no repo dependency. |
 
+## M5 dependency/usage update
+
+| Component | Dependency | Version/source | License | Justification / scope |
+|---|---|---|---|---|
+| Official Hysteria Core artifact | Official `apernet/hysteria` app binary | Pinned source commit `9e099131c474a699d2c310bab676d0d717c497f0` / `v2.14.1`; reproducible source build with Go 1.27.3 (`linux/amd64`), SHA-256 `a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2`, size 25313440 | Upstream MIT for core/app/extras; upstream binary dependency notices recorded in Phase 4 WP1 (includes GPL-3.0 `sagernet/sing`/`sing-tun` via client TUN path and MPL-2.0 modules) | Managed as a separate verified upstream binary at fixed `/usr/local/lib/h2mp/hysteria`, not linked into H2MP Go module. Built reproducibly from `git archive` of the pinned commit via `scripts/build-core.ps1`/`build-core.sh`; installed/verified by `h2mp-helper install-core` and typed `core.binary.verify`. No fork/sing-box integration or source edits. |
+| H2MP Go module | none added in M5 | `go.mod` unchanged | n/a | M5 uses Go standard library (`crypto/ecdsa`, `crypto/x509`, `crypto/tls`, `net/http` for loopback stats client) and existing modules only; no new third-party module. |
+| Core service runtime | systemd + dedicated `hysteria` OS user | Host distro (tested WSL2 Ubuntu 24.04/systemd 255) | distro packages | Unprivileged instance unit with `CAP_NET_BIND_SERVICE`, no shell/arbitrary commands; helper fixed systemctl only. |
+
 M0 was stdlib-only; M1 added only the two persistence drivers and their transitive requirements. `internal/testutil/repo_constraints_test.go` enforces the module allowlist and restricts third-party imports to the corresponding adapter packages.
 
 ## Personal-use scope note

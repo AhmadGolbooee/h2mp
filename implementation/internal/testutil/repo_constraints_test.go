@@ -152,6 +152,12 @@ func TestM1RequiredLayout(t *testing.T) {
 		"internal/agent/client.go", "internal/agent/state.go",
 		"cmd/h2mp-agent/main.go", "internal/helper/units/h2mp-agent.service",
 		"docs/agent-operations.md",
+		"internal/core/pin.go", "internal/core/config.go", "internal/core/cert.go",
+		"internal/core/document.go", "internal/core/stats.go",
+		"internal/app/instances.go", "internal/api/handlers_instances.go",
+		"internal/domain/core.go", "internal/store/storetest/contract_m5.go",
+		"scripts/build-core.ps1", "scripts/build-core.sh", "scripts/m5-linux-tests.ps1",
+		"docs/core-integration.md", "internal/helper/m5_integration_linux_test.go",
 	}
 	for _, rel := range required {
 		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
@@ -199,10 +205,10 @@ var allowedThirdPartyImports = map[string][]string{
 var m2RestrictedImports = map[string][]string{
 	"os/exec":   {"internal/helper/"},
 	"C":         nil,
-	"net":       {"internal/api/", "internal/server/", "internal/helper/", "internal/agentgw/", "internal/agent/"},
-	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agent/"},
+	"net":       {"internal/api/", "internal/server/", "internal/helper/", "internal/agentgw/", "internal/agent/", "internal/core/"},
+	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agent/", "internal/core/"},
 	"net/netip": {"internal/api/", "internal/server/", "internal/helper/"},
-	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/"},
+	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/", "internal/core/"},
 	"net/rpc":   nil,
 	"net/smtp":  nil,
 	"os/signal": {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "cmd/h2mp-agent/"},
