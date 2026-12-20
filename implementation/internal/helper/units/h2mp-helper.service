@@ -1,7 +1,7 @@
 [Unit]
 Description=H2MP privileged helper (typed root operations)
-After=local-fs.target
-Before=h2mp-server.service
+After=local-fs.target h2mp-server.service
+Wants=h2mp-server.service
 ConditionPathIsDirectory=/etc/h2mp
 
 [Service]
@@ -26,8 +26,6 @@ RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
-RuntimeDirectory=h2mp
-RuntimeDirectoryMode=0750
 ReadWritePaths=/etc/h2mp /var/lib/h2mp /run/h2mp
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER
 LockPersonality=yes

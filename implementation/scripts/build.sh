@@ -16,6 +16,7 @@ echo "== build native =="
 CGO_ENABLED=0 go build -trimpath -ldflags "$LDFLAGS" -o dist/h2mp ./cmd/h2mp
 CGO_ENABLED=0 go build -trimpath -ldflags "$LDFLAGS" -o dist/h2mp-server ./cmd/h2mp-server
 CGO_ENABLED=0 go build -trimpath -ldflags "$LDFLAGS" -o dist/h2mp-helper ./cmd/h2mp-helper
+CGO_ENABLED=0 go build -trimpath -ldflags "$LDFLAGS" -o dist/h2mp-agent ./cmd/h2mp-agent
 
 echo "== generate placeholder manifest (ephemeral test key only) =="
 H2MP_RELEASE_ARTIFACT="$ROOT/dist/h2mp" H2MP_RELEASE_OUT="$ROOT/dist" H2MP_RELEASE_VERSION="$VERSION" \

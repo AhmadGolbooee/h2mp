@@ -1,0 +1,42 @@
+[Unit]
+Description=H2MP local Agent (unprivileged)
+After=local-fs.target h2mp-helper.service h2mp-server.service
+Wants=h2mp-server.service
+Requires=h2mp-helper.service
+ConditionPathExists=/etc/h2mp/agent.json
+
+[Service]
+Type=simple
+User=h2mp-agent
+Group=h2mp-agent
+SupplementaryGroups=h2mp
+ExecStart=/usr/local/lib/h2mp/h2mp-agent serve --config /etc/h2mp/agent.json
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectClock=yes
+ProtectKernelLogs=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+ReadWritePaths=/var/lib/h2mp/agent
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

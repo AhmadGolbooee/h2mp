@@ -68,6 +68,7 @@ func TestM0RequiredLayout(t *testing.T) {
 		"scripts/static-check.ps1", "scripts/static-check.sh",
 		"scripts/manifest-verify.ps1", "scripts/manifest-verify.sh",
 		"scripts/acceptance-m0.ps1", "scripts/acceptance-m0.sh", "scripts/m3-linux-tests.ps1",
+		"scripts/m4-linux-tests.ps1",
 		"ci/README.md", "ci/m0-ci.yml.example",
 	}
 	for _, rel := range required {
@@ -88,7 +89,7 @@ func TestM0RequiredLayout(t *testing.T) {
 			name := entry.Name()
 			switch dir {
 			case "cmd":
-				if name != "h2mp" && name != "h2mp-server" && name != "h2mp-helper" {
+				if name != "h2mp" && name != "h2mp-server" && name != "h2mp-helper" && name != "h2mp-agent" {
 					t.Fatalf("unexpected cmd entry: %s", name)
 				}
 			case "migrations":
@@ -144,6 +145,13 @@ func TestM1RequiredLayout(t *testing.T) {
 		"internal/helper/units/h2mp-instance@.service",
 		"internal/helper/root_linux_test.go",
 		"docs/helper-protocol.md",
+		"internal/domain/agent.go", "internal/agentproto/protocol.go", "internal/ops/registry.go",
+		"internal/ops/engine.go", "internal/agentgw/server.go", "internal/agentgw/handler.go",
+		"internal/agent/config.go", "internal/agent/runtime.go", "internal/agent/journal.go",
+		"internal/agent/audit.go", "internal/agent/cache.go", "internal/agent/helper.go",
+		"internal/agent/client.go", "internal/agent/state.go",
+		"cmd/h2mp-agent/main.go", "internal/helper/units/h2mp-agent.service",
+		"docs/agent-operations.md",
 	}
 	for _, rel := range required {
 		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
@@ -179,11 +187,11 @@ var allowedModules = map[string]bool{
 
 // allowedThirdPartyImports maps approved dependency imports to the package
 // subtree where they are allowed. Only persistence adapters may use them.
-var allowedThirdPartyImports = map[string]string{
-	"modernc.org/sqlite":             "internal/store/sqlite/",
-	"github.com/jackc/pgx/v5/stdlib": "internal/store/postgres/",
-	"golang.org/x/crypto/argon2":     "internal/crypto/",
-	"golang.org/x/sys/unix":          "internal/helper/",
+var allowedThirdPartyImports = map[string][]string{
+	"modernc.org/sqlite":             {"internal/store/sqlite/"},
+	"github.com/jackc/pgx/v5/stdlib": {"internal/store/postgres/"},
+	"golang.org/x/crypto/argon2":     {"internal/crypto/"},
+	"golang.org/x/sys/unix":          {"internal/helper/", "internal/agentgw/"},
 }
 
 // m2RestrictedImports limits network/signal/syscall packages to the M2 HTTP
@@ -191,14 +199,14 @@ var allowedThirdPartyImports = map[string]string{
 var m2RestrictedImports = map[string][]string{
 	"os/exec":   {"internal/helper/"},
 	"C":         nil,
-	"net":       {"internal/api/", "internal/server/", "internal/helper/"},
-	"net/http":  {"internal/api/", "internal/server/"},
+	"net":       {"internal/api/", "internal/server/", "internal/helper/", "internal/agentgw/", "internal/agent/"},
+	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agent/"},
 	"net/netip": {"internal/api/", "internal/server/", "internal/helper/"},
 	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/"},
 	"net/rpc":   nil,
 	"net/smtp":  nil,
-	"os/signal": {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/"},
-	"syscall":   {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "internal/helper/"},
+	"os/signal": {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "cmd/h2mp-agent/"},
+	"syscall":   {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "cmd/h2mp-agent/", "internal/helper/"},
 }
 
 func importAllowedInM2(importPath, rel string) bool {
@@ -321,12 +329,19 @@ func TestM0StaticConstraints(t *testing.T) {
 				first = importPath[:slash]
 			}
 			if strings.Contains(first, ".") {
-				allowedSubtree, ok := allowedThirdPartyImports[importPath]
+				allowedSubtrees, ok := allowedThirdPartyImports[importPath]
 				if !ok {
 					t.Fatalf("unapproved third-party import %q in %s", importPath, rel)
 				}
-				if !strings.HasPrefix(rel, allowedSubtree) {
-					t.Fatalf("third-party import %q not allowed in %s (only %s)", importPath, rel, allowedSubtree)
+				allowedHere := false
+				for _, subtree := range allowedSubtrees {
+					if strings.HasPrefix(rel, subtree) {
+						allowedHere = true
+						break
+					}
+				}
+				if !allowedHere {
+					t.Fatalf("third-party import %q not allowed in %s (only %v)", importPath, rel, allowedSubtrees)
 				}
 			}
 		}

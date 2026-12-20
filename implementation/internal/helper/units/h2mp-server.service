@@ -2,13 +2,15 @@
 Description=H2MP Control Plane (unprivileged)
 After=network-online.target
 Wants=network-online.target
-Requires=h2mp-helper.service
 
 [Service]
 Type=simple
 User=h2mp
 Group=h2mp
-ExecStart=/usr/local/lib/h2mp/h2mp-server serve --listen 127.0.0.1:8080 --db /var/lib/h2mp/h2mp.db --master-key /var/lib/h2mp/master.key
+RuntimeDirectory=h2mp
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/local/lib/h2mp/h2mp-server serve --listen 127.0.0.1:8080 --db /var/lib/h2mp/h2mp.db --master-key /var/lib/h2mp/master.key --agent-socket /run/h2mp/agent.sock --agent-allowed-user h2mp-agent --agent-tenant-slug default --agent-server-name local
 Restart=on-failure
 RestartSec=3s
 NoNewPrivileges=yes
@@ -28,7 +30,7 @@ RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
-ReadWritePaths=/var/lib/h2mp
+ReadWritePaths=/var/lib/h2mp /run/h2mp
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 RemoveIPC=yes

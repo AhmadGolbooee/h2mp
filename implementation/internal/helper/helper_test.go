@@ -127,12 +127,12 @@ func TestInstallWritesFixedDirectoriesAndUnits(t *testing.T) {
 	if err := Install(opts); err != nil {
 		t.Fatalf("install: %v", err)
 	}
-	for _, rel := range []string{"etc-h2mp/instances", "etc-h2mp/certs", "var-lib/helper/firewall", "run"} {
+	for _, rel := range []string{"etc-h2mp/instances", "etc-h2mp/certs", "var-lib/helper/firewall", "var-lib/agent", "run"} {
 		if info, err := os.Stat(filepath.Join(base, rel)); err != nil || !info.IsDir() {
 			t.Fatalf("install dir %s missing: %v", rel, err)
 		}
 	}
-	for _, unit := range []string{"h2mp-helper.service", "h2mp-server.service", "h2mp-instance@.service"} {
+	for _, unit := range []string{"h2mp-helper.service", "h2mp-server.service", "h2mp-agent.service", "h2mp-instance@.service"} {
 		data, err := os.ReadFile(filepath.Join(base, "systemd", unit))
 		if err != nil || len(data) == 0 {
 			t.Fatalf("unit %s missing: %v", unit, err)

@@ -57,6 +57,7 @@ func Install(opts InstallOptions) error {
 		{opts.StateDir, 0o700},
 		{filepath.Join(opts.StateDir, "helper"), 0o700},
 		{filepath.Join(opts.StateDir, "helper", "firewall"), 0o700},
+		{filepath.Join(opts.StateDir, "agent"), 0o700},
 		{opts.RuntimeDir, 0o750},
 		{opts.SystemdDir, 0o755},
 		{opts.BinaryDir, 0o755},
@@ -94,8 +95,8 @@ func Install(opts InstallOptions) error {
 			return fmt.Errorf("install: chmod unit %s: %w", target, err)
 		}
 	}
-	fmt.Fprintln(opts.Output, "h2mp helper/server directories and unit templates installed")
-	fmt.Fprintln(opts.Output, "enable with: systemctl daemon-reload && systemctl enable --now h2mp-helper.service h2mp-server.service")
+	fmt.Fprintln(opts.Output, "h2mp helper/server/agent directories and unit templates installed")
+	fmt.Fprintln(opts.Output, "enable with: systemctl daemon-reload && systemctl enable --now h2mp-helper.service h2mp-server.service h2mp-agent.service")
 	return nil
 }
 

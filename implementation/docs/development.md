@@ -139,6 +139,29 @@ The script cross-compiles the Linux helper/M2 test binaries, runs root peercred/
 
 - Build scripts now also build `h2mp-helper` for Windows/Linux. Root integration tests create temporary units/tables/users and clean up; they do not install production units or users.
 
+## M4 additions (local Agent & operations engine)
+
+- New packages/layout:
+  - `cmd/h2mp-agent/` — unprivileged local Agent CLI (`serve` default, `version`).
+  - `internal/agentproto/` — frozen canonical `/agent/v1/*` DTOs, strict JSON decoder, request/body hashing and closed problem/error-class codes.
+  - `internal/ops/` — closed M4 task registry, durable operations engine (leases, target locks, idempotency, retry classification, assignment/result/ack dedupe, audit) and tests.
+  - `internal/agent/` — strict config loader, local identity/journal/audit buffer/desired-state cache, typed M3 helper client integration, Unix-socket protocol client and Agent loop.
+  - `internal/agentgw/` — Mode A local CP Agent adapter over `/run/h2mp/agent.sock` with Linux `SO_PEERCRED`, request integrity headers, replay protection via `idempotency_keys`, bounded payloads and per-agent poll concurrency.
+  - `internal/helper/units/h2mp-agent.service` — unprivileged AF_UNIX-only Agent unit; helper/server/instance units updated for the `/run/h2mp` runtime directory and adapter socket flags.
+  - `docs/agent-operations.md` — protocol/operations/Agent/config/security/deployment contract and limitations.
+- Store contracts gained minimal M4 repository methods without schema migration: task lookup by idempotency key/list, assignment get-by-task-attempt/update/list, and local Mode A server/agent ensure/get/heartbeat (SQLite + PostgreSQL contract suite).
+- API adds `GET /api/v1/operations`, `GET /api/v1/operations/{id}`, `POST /api/v1/operations/{id}/cancel`, `POST /api/v1/operations/{id}/retry` (`operations:read/write`); no generic task/command enqueue endpoint is exposed.
+- `h2mp-server serve` gains optional local Agent socket flags (`--agent-socket`, `--agent-socket-mode`, `--agent-allowed-user|--agent-allowed-uid`, optional `--agent-allowed-gid`, `--agent-tenant-slug`, `--agent-server-name`, `--agent-max-polls`); the socket is disabled by default.
+- Constraint scope updates: `net` allowed additionally in `internal/agentgw/` and `internal/agent/`; `net/http` additionally in those two packages; `os/signal`/`syscall` additionally in `cmd/h2mp-agent/`; `golang.org/x/sys/unix` additionally in `internal/agentgw/` (Linux `SO_PEERCRED`). `os/exec` remains restricted to `internal/helper/`.
+- Build scripts now also build `h2mp-agent` for Windows/Linux. Linux M4 verification harness:
+
+```powershell
+# Requires WSL2 Ubuntu root with systemd/nftables for the helper integration tests.
+./scripts/m4-linux-tests.ps1
+```
+
+It cross-compiles Linux `agent.test`, `agentgw.test` and `helper.test`, runs Agent/adapter tests on Linux, then root integration tests covering real `SO_PEERCRED` cross-UID allow/deny and full Agent→CP adapter→helper typed dispatch with canary log/audit/status checks. `scripts/m3-linux-tests.ps1` remains the M2/M3 regression harness (including PostgreSQL contract extensions).
+
 ## CI gates
 
 `scripts/ci.ps1` / `scripts/ci.sh` run: `gofmt -l`, `go vet`, `go test -count=1`, `go test -race` (or explicit NOT VERIFIED when no C compiler), short fuzz seed run, static constraint/secret/provenance tests, build (Linux + native Windows where applicable), placeholder manifest generation/verification, M0 acceptance including negative checks (tampered manifest and deliberate failing test must fail). See `ci/README.md`.
