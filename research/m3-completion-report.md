@@ -157,7 +157,7 @@ M3 implementation did not close gates merely because code compiles; full gate ac
 
 - `4aaecbb` — M3: implement privileged helper RPC, file, systemd and nftables operations
 - `5a471de` — M3: add helper docs, hardened units build/test harness and constraints
-- Evidence/report/preflight/progress commit follows (`research/m3-preflight-report.md`, `research/m3-completion-report.md`, `research/m3-evidence/*`, `research/progress.md`).
+- `41dda8c` — M3: add completion report, preflight, evidence and progress log (`research/m3-preflight-report.md`, `research/m3-completion-report.md`, `research/m3-evidence/*`, `research/progress.md`).
 
 Prior M0/M1/M2/remediation commits preserved; no history rewritten. Existing untracked fast-verification files remain untouched.
 
