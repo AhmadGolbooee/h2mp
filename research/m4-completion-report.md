@@ -7,7 +7,7 @@
   - `16980fc` — M4: freeze agent protocol, operations engine and store extensions
   - `e78aa39` — M4: implement local Agent runtime, Mode A adapter and operations API
   - `debad45` — M4: add Agent unit, standalone wiring, build harness, docs and constraints
-  - Evidence/report commit follows this report (`research/m4-preflight-report.md`, this report, `research/m4-evidence/`, `research/progress.md`).
+  - `1371543` — M4: add preflight, completion report, evidence and progress log (plus this hash-record follow-up commit).
 - **Decision:** M4 complete within authorized scope. No ADR change, no protocol-breaking change and **no schema migration**. Existing untracked M2 fast-verification files were preserved untouched.
 
 ## 1. Implemented scope
