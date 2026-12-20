@@ -97,7 +97,7 @@ M3+ gates (agent/server/instance/user/subscription/certificate/firewall/backup/u
   - `c69a034` — M2: implement bootstrap, auth, RBAC, API-key, audit and idempotency services
   - `db5ad80` — M2: add /api/v1 middleware/handlers, OpenAPI skeleton and h2mp-server
   - `7316ea9` — M2: update constraints, build scripts and implementation documentation
-  - Final evidence/report commit (`research/m2-preflight-report.md`, `research/m2-evidence/*`, `research/progress.md` update, this report) follows.
+  - `f6c67a4` — M2: add completion report, evidence and progress log (`research/m2-preflight-report.md`, `research/m2-evidence/*`, `research/progress.md`, this report).
 
 ## 8. Stop state
 
