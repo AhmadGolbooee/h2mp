@@ -1,0 +1,238 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"sort"
+	"strings"
+)
+
+func (h *Handler) registerRoutes() {
+	// Public endpoints.
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/auth/login", Handler: h.handleLogin, Auth: authPublic,
+		JSONBody: true, RateLimit: "login", Documented: true, OperationID: "login", Summary: "Password (+TOTP) login", Tags: []string{"auth"}, RequestBody: "LoginRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/auth/totp/verify", Handler: h.handleVerifyTOTP, Auth: authPublic,
+		JSONBody: true, RateLimit: "totp", Documented: true, OperationID: "verifyTOTP", Summary: "Complete TOTP login challenge", Tags: []string{"auth"}, RequestBody: "TOTPVerifyRequest"})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/openapi.json", Handler: h.handleOpenAPI, Auth: authPublic,
+		Documented: true, OperationID: "getOpenAPI", Summary: "OpenAPI 3.1 skeleton", Tags: []string{"system"}})
+	h.register(route{Method: http.MethodGet, Path: "/healthz", Handler: h.handleHealthz, Auth: authPublic,
+		Documented: true, OperationID: "healthz", Summary: "Liveness probe", Tags: []string{"system"}})
+	h.register(route{Method: http.MethodGet, Path: "/readyz", Handler: h.handleReadyz, Auth: authPublic,
+		Documented: true, OperationID: "readyz", Summary: "Readiness probe", Tags: []string{"system"}})
+
+	// Current principal and profile (session or API key).
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/auth/me", Handler: h.handleMe, Auth: authAny,
+		AllowMustChange: true, Documented: true, OperationID: "getMe", Summary: "Current administrator profile", Tags: []string{"auth"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/system/info", Handler: h.handleSystemInfo, Auth: authAny,
+		Documented: true, OperationID: "getSystemInfo", Summary: "Installation and version information", Tags: []string{"system"}})
+
+	// Session-only endpoints.
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/auth/logout", Handler: h.handleLogout, Auth: authSession,
+		AllowMustChange: true, Documented: true, OperationID: "logout", Summary: "Revoke current session", Tags: []string{"auth"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/auth/me", Handler: h.handleUpdateMe, Auth: authSession,
+		JSONBody: true, AllowMustChange: true, Documented: true, OperationID: "updateMe", Summary: "Update own profile", Tags: []string{"auth"}, RequestBody: "UpdateMeRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/auth/password/change", Handler: h.handleChangePassword, Auth: authSession,
+		JSONBody: true, AllowMustChange: true, Documented: true, OperationID: "changePassword", Summary: "Change password and rotate session", Tags: []string{"auth"}, RequestBody: "ChangePasswordRequest"})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/auth/sessions", Handler: h.handleListSessions, Auth: authSession,
+		AllowMustChange: true, Documented: true, OperationID: "listSessions", Summary: "List own sessions", Tags: []string{"auth"}})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/auth/sessions/{id}", Handler: h.handleRevokeSession, Auth: authSession,
+		AllowMustChange: true, Documented: true, OperationID: "revokeSession", Summary: "Revoke own session", Tags: []string{"auth"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/auth/totp/setup", Handler: h.handleTOTPSetup, Auth: authSession,
+		AllowMustChange: true, Documented: true, OperationID: "setupTOTP", Summary: "Start TOTP enrollment", Tags: []string{"auth"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/auth/totp/enable", Handler: h.handleTOTPEnable, Auth: authSession,
+		JSONBody: true, AllowMustChange: true, Documented: true, OperationID: "enableTOTP", Summary: "Enable TOTP and issue recovery codes", Tags: []string{"auth"}, RequestBody: "TOTPCodeRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/auth/totp/disable", Handler: h.handleTOTPDisable, Auth: authSession,
+		JSONBody: true, AllowMustChange: true, Documented: true, OperationID: "disableTOTP", Summary: "Disable TOTP", Tags: []string{"auth"}, RequestBody: "TOTPDisableRequest"})
+
+	// Administrators.
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/admins", Handler: h.handleListAdmins, Auth: authAny, Permission: "admin:list",
+		Documented: true, OperationID: "listAdmins", Summary: "List administrators", Tags: []string{"admins"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/admins", Handler: h.handleCreateAdmin, Auth: authAny, Permission: "admin:write",
+		JSONBody: true, Idempotent: true, CacheResponse: false, Documented: true, OperationID: "createAdmin", Summary: "Create administrator", Tags: []string{"admins"}, RequestBody: "CreateAdminRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/admins/{id}", Handler: h.handleGetAdmin, Auth: authAny, Permission: "admin:list",
+		Documented: true, OperationID: "getAdmin", Summary: "Get administrator", Tags: []string{"admins"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/admins/{id}", Handler: h.handleUpdateAdmin, Auth: authAny, Permission: "admin:write",
+		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "updateAdmin", Summary: "Update administrator", Tags: []string{"admins"}, RequestBody: "UpdateAdminRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/admins/{id}", Handler: h.handleDeleteAdmin, Auth: authAny, Permission: "admin:write",
+		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "deleteAdmin", Summary: "Soft-delete administrator", Tags: []string{"admins"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/admins/{id}/disable", Handler: h.handleDisableAdmin, Auth: authAny, Permission: "admin:write",
+		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "disableAdmin", Summary: "Disable administrator", Tags: []string{"admins"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/admins/{id}/reset-password", Handler: h.handleResetAdminPassword, Auth: authAny, Permission: "admin:write",
+		Idempotent: true, CacheResponse: false, Documented: true, OperationID: "resetAdminPassword", Summary: "Reset administrator password", Tags: []string{"admins"}})
+
+	// Roles and permissions.
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/permissions", Handler: h.handleListPermissions, Auth: authAny, Permission: "role:read",
+		Documented: true, OperationID: "listPermissions", Summary: "List permission catalogue", Tags: []string{"roles"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/roles", Handler: h.handleListRoles, Auth: authAny, Permission: "role:read",
+		Documented: true, OperationID: "listRoles", Summary: "List roles", Tags: []string{"roles"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/roles", Handler: h.handleCreateRole, Auth: authAny, Permission: "role:write",
+		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "createRole", Summary: "Create custom role", Tags: []string{"roles"}, RequestBody: "CreateRoleRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/roles/{id}", Handler: h.handleGetRole, Auth: authAny, Permission: "role:read",
+		Documented: true, OperationID: "getRole", Summary: "Get role", Tags: []string{"roles"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/roles/{id}", Handler: h.handleUpdateRole, Auth: authAny, Permission: "role:write",
+		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "updateRole", Summary: "Update custom role", Tags: []string{"roles"}, RequestBody: "UpdateRoleRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/roles/{id}", Handler: h.handleDeleteRole, Auth: authAny, Permission: "role:write",
+		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "deleteRole", Summary: "Delete custom role", Tags: []string{"roles"}, SuccessStatus: http.StatusNoContent})
+
+	// API keys.
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/api-keys", Handler: h.handleListAPIKeys, Auth: authAny, Permission: "apikey:write",
+		Documented: true, OperationID: "listAPIKeys", Summary: "List API keys", Tags: []string{"api-keys"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/api-keys", Handler: h.handleCreateAPIKey, Auth: authAny, Permission: "apikey:write",
+		JSONBody: true, Idempotent: true, CacheResponse: false, Documented: true, OperationID: "createAPIKey", Summary: "Create scoped API key", Tags: []string{"api-keys"}, RequestBody: "CreateAPIKeyRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/api-keys/{id}", Handler: h.handleGetAPIKey, Auth: authAny, Permission: "apikey:write",
+		Documented: true, OperationID: "getAPIKey", Summary: "Get API key", Tags: []string{"api-keys"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/api-keys/{id}/rotate", Handler: h.handleRotateAPIKey, Auth: authAny, Permission: "apikey:write",
+		Idempotent: true, CacheResponse: false, Documented: true, OperationID: "rotateAPIKey", Summary: "Rotate API key", Tags: []string{"api-keys"}, SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/api-keys/{id}", Handler: h.handleRevokeAPIKey, Auth: authAny, Permission: "apikey:write",
+		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "revokeAPIKey", Summary: "Revoke API key", Tags: []string{"api-keys"}, SuccessStatus: http.StatusNoContent})
+
+	// Audit.
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/audit-events", Handler: h.handleListAudit, Auth: authAny, Permission: "audit:read",
+		Documented: true, OperationID: "listAuditEvents", Summary: "Query audit events", Tags: []string{"audit"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/audit-events/verify", Handler: h.handleVerifyAudit, Auth: authAny, Permission: "audit:read",
+		Documented: true, OperationID: "verifyAuditChain", Summary: "Verify tenant audit chain", Tags: []string{"audit"}})
+}
+
+type openAPISpec struct {
+	OpenAPI    string                    `json:"openapi"`
+	Info       map[string]any            `json:"info"`
+	Paths      map[string]map[string]any `json:"paths"`
+	Components map[string]any            `json:"components"`
+}
+
+func buildOpenAPI(routes []route) ([]byte, error) {
+	spec := openAPISpec{
+		OpenAPI: "3.1.0",
+		Info: map[string]any{
+			"title":       "H2MP Control Plane API",
+			"version":     "1.0.0-m2",
+			"description": "M2 identity, RBAC, API-key and audit API skeleton. Additional milestones extend this spec additively.",
+		},
+		Paths: make(map[string]map[string]any),
+		Components: map[string]any{
+			"securitySchemes": map[string]any{
+				"bearerApiKey":  map[string]any{"type": "http", "scheme": "bearer", "description": "Scoped API key: h2mp_<prefix>_<secret>"},
+				"sessionCookie": map[string]any{"type": "apiKey", "in": "cookie", "name": DefaultSessionCookie},
+			},
+			"schemas": map[string]any{
+				"Problem": map[string]any{
+					"type":     "object",
+					"required": []string{"type", "title", "status", "code"},
+					"properties": map[string]any{
+						"type": map[string]any{"type": "string"}, "title": map[string]any{"type": "string"},
+						"status": map[string]any{"type": "integer"}, "code": map[string]any{"type": "string"},
+						"detail": map[string]any{"type": "string"}, "instance": map[string]any{"type": "string"},
+						"request_id": map[string]any{"type": "string"},
+						"errors":     map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+					},
+				},
+			},
+		},
+	}
+	sorted := append([]route(nil), routes...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if sorted[i].Path != sorted[j].Path {
+			return sorted[i].Path < sorted[j].Path
+		}
+		return sorted[i].Method < sorted[j].Method
+	})
+	for _, rt := range sorted {
+		if !rt.Documented {
+			continue
+		}
+		pathItem := spec.Paths[rt.Path]
+		if pathItem == nil {
+			pathItem = make(map[string]any)
+			spec.Paths[rt.Path] = pathItem
+		}
+		op := map[string]any{
+			"operationId": rt.OperationID,
+			"summary":     rt.Summary,
+			"tags":        rt.Tags,
+			"responses": map[string]any{
+				"200": map[string]any{"description": "Success"},
+				"default": map[string]any{
+					"description": "Problem response",
+					"content": map[string]any{"application/problem+json": map[string]any{
+						"schema": map[string]any{"$ref": "#/components/schemas/Problem"},
+					}},
+				},
+			},
+		}
+		if rt.SuccessStatus != 0 && rt.SuccessStatus != http.StatusOK {
+			op["responses"] = map[string]any{
+				strings.TrimSpace(strings.Join([]string{itoaStatus(rt.SuccessStatus)}, "")): map[string]any{"description": "Success"},
+				"default": map[string]any{
+					"description": "Problem response",
+					"content": map[string]any{"application/problem+json": map[string]any{
+						"schema": map[string]any{"$ref": "#/components/schemas/Problem"},
+					}},
+				},
+			}
+		}
+		if rt.Auth == authPublic {
+			op["security"] = []any{}
+		} else if rt.Auth == authSession {
+			op["security"] = []any{map[string]any{"sessionCookie": []string{}}}
+		} else {
+			op["security"] = []any{map[string]any{"bearerApiKey": []string{}}, map[string]any{"sessionCookie": []string{}}}
+		}
+		var params []any
+		for _, seg := range strings.Split(strings.TrimPrefix(rt.Path, "/"), "/") {
+			if strings.HasPrefix(seg, "{") && strings.HasSuffix(seg, "}") {
+				name := strings.TrimSuffix(strings.TrimPrefix(seg, "{"), "}")
+				params = append(params, map[string]any{
+					"name": name, "in": "path", "required": true,
+					"schema": map[string]any{"type": "string"},
+				})
+			}
+		}
+		if rt.Path == "/api/v1/audit-events" {
+			for _, name := range []string{"actor_type", "actor_id", "action", "resource_type", "resource_id", "outcome", "from", "to", "limit", "cursor"} {
+				params = append(params, map[string]any{
+					"name": name, "in": "query", "required": false,
+					"schema": map[string]any{"type": "string"},
+				})
+			}
+		}
+		if len(params) > 0 {
+			op["parameters"] = params
+		}
+		if rt.JSONBody {
+			op["requestBody"] = map[string]any{
+				"required": true,
+				"content": map[string]any{"application/json": map[string]any{
+					"schema": map[string]any{"type": "object", "title": rt.RequestBody},
+				}},
+			}
+		}
+		pathItem[strings.ToLower(rt.Method)] = op
+	}
+	return json.MarshalIndent(spec, "", "  ")
+}
+
+func itoaStatus(status int) string {
+	return strings.TrimSpace(json.Number(jsonInt(status)).String())
+}
+
+func jsonInt(v int) string {
+	if v == 0 {
+		return "0"
+	}
+	neg := v < 0
+	if neg {
+		v = -v
+	}
+	var buf [20]byte
+	i := len(buf)
+	for v > 0 {
+		i--
+		buf[i] = byte('0' + v%10)
+		v /= 10
+	}
+	if neg {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
+}

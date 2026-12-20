@@ -1,0 +1,275 @@
+// Package server wires the M2 identity/API service into an HTTP server with
+// fail-closed master-key loading, SQLite persistence, TLS enforcement for
+// non-loopback listeners and graceful shutdown.
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"strings"
+	"time"
+
+	"h2mp.local/h2mp/internal/api"
+	"h2mp.local/h2mp/internal/app"
+	"h2mp.local/h2mp/internal/crypto"
+	"h2mp.local/h2mp/internal/domain"
+	"h2mp.local/h2mp/internal/logging"
+	"h2mp.local/h2mp/internal/store"
+	"h2mp.local/h2mp/internal/store/sqlite"
+)
+
+// Version is the M2 server version string.
+const Version = "0.2.0-m2"
+
+// Config configures the HTTP server.
+type Config struct {
+	ListenAddr     string
+	DBPath         string
+	MasterKeyPath  string
+	TrustedProxies []netip.Prefix
+	TLSCertFile    string
+	TLSKeyFile     string
+	Version        string
+	Logger         logging.Logger
+	Clock          domain.Clock
+	AppConfig      app.Config
+}
+
+// DefaultConfig returns secure M2 defaults: loopback HTTP, local SQLite DB and
+// the documented master-key file location.
+func DefaultConfig() Config {
+	return Config{
+		ListenAddr:    "127.0.0.1:8080",
+		DBPath:        "h2mp.db",
+		MasterKeyPath: crypto.DefaultMasterKeyPath,
+		Version:       Version,
+		AppConfig:     app.DefaultConfig(),
+	}
+}
+
+// Server owns the SQLite store, application service and HTTP server.
+type Server struct {
+	cfg        Config
+	store      *sqlite.Store
+	svc        *app.Service
+	handler    http.Handler
+	httpServer *http.Server
+}
+
+// IsLoopbackListen reports whether addr binds only to a loopback interface.
+func IsLoopbackListen(addr string) (bool, error) {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false, fmt.Errorf("invalid listen address %q: %w", addr, err)
+	}
+	host = strings.TrimSpace(host)
+	if strings.EqualFold(host, "localhost") {
+		return true, nil
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false, nil
+	}
+	return ip.IsLoopback(), nil
+}
+
+func validateListener(cfg Config) error {
+	if strings.TrimSpace(cfg.ListenAddr) == "" {
+		return errors.New("server: listen address is required")
+	}
+	loopback, err := IsLoopbackListen(cfg.ListenAddr)
+	if err != nil {
+		return err
+	}
+	hasCert := strings.TrimSpace(cfg.TLSCertFile) != ""
+	hasKey := strings.TrimSpace(cfg.TLSKeyFile) != ""
+	if hasCert != hasKey {
+		return errors.New("server: TLS certificate and key must be configured together")
+	}
+	if !loopback && !hasCert {
+		return errors.New("server: refusing non-loopback plain HTTP; configure TLS certificate and key")
+	}
+	return nil
+}
+
+// New opens the SQLite store, applies migrations, loads the master key (fail
+// closed if missing/invalid) and constructs the API handler.
+func New(ctx context.Context, cfg Config) (*Server, error) {
+	if cfg.ListenAddr == "" {
+		cfg.ListenAddr = DefaultConfig().ListenAddr
+	}
+	if cfg.DBPath == "" {
+		cfg.DBPath = DefaultConfig().DBPath
+	}
+	if cfg.MasterKeyPath == "" {
+		cfg.MasterKeyPath = crypto.DefaultMasterKeyPath
+	}
+	if cfg.Version == "" {
+		cfg.Version = Version
+	}
+	if err := validateListener(cfg); err != nil {
+		return nil, err
+	}
+	master, err := crypto.LoadMasterKeyFile(cfg.MasterKeyPath)
+	if err != nil {
+		return nil, fmt.Errorf("server: load master key: %w", err)
+	}
+	logger := cfg.Logger
+	if logger == nil {
+		logger, err = logging.New(io.Discard, logging.Options{Service: "h2mp-server", Version: cfg.Version})
+		if err != nil {
+			return nil, err
+		}
+	}
+	st, err := sqlite.Open(ctx, cfg.DBPath, store.Options{Clock: cfg.Clock, Version: cfg.Version})
+	if err != nil {
+		return nil, fmt.Errorf("server: open database: %w", err)
+	}
+	if _, err := st.Migrate(ctx, 0); err != nil {
+		_ = st.Close()
+		return nil, fmt.Errorf("server: migrate database: %w", err)
+	}
+	appCfg := cfg.AppConfig
+	if appCfg.PasswordParams == (crypto.PasswordParams{}) {
+		appCfg = app.DefaultConfig()
+	}
+	svc, err := app.New(app.Options{
+		Store: st, Clock: cfg.Clock, MasterKey: master, Config: appCfg, Version: cfg.Version,
+	})
+	if err != nil {
+		_ = st.Close()
+		return nil, err
+	}
+	handler, err := api.New(svc, api.Config{
+		TrustedProxies: cfg.TrustedProxies, Logger: logger, Clock: cfg.Clock,
+	})
+	if err != nil {
+		_ = st.Close()
+		return nil, err
+	}
+	httpSrv := &http.Server{
+		Addr:              cfg.ListenAddr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
+	return &Server{cfg: cfg, store: st, svc: svc, handler: handler, httpServer: httpSrv}, nil
+}
+
+// Handler returns the API HTTP handler.
+func (s *Server) Handler() http.Handler { return s.handler }
+
+// Service returns the application service.
+func (s *Server) Service() *app.Service { return s.svc }
+
+// Store returns the SQLite store.
+func (s *Server) Store() *sqlite.Store { return s.store }
+
+// Close closes the underlying database.
+func (s *Server) Close() error {
+	if s.store == nil {
+		return nil
+	}
+	return s.store.Close()
+}
+
+// Serve serves on ln until ctx is canceled, then shuts down gracefully.
+func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
+	errCh := make(chan error, 1)
+	go func() {
+		var err error
+		if s.cfg.TLSCertFile != "" {
+			err = s.httpServer.ServeTLS(ln, s.cfg.TLSCertFile, s.cfg.TLSKeyFile)
+		} else {
+			err = s.httpServer.Serve(ln)
+		}
+		if errors.Is(err, http.ErrServerClosed) {
+			err = nil
+		}
+		errCh <- err
+	}()
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		shutdownErr := s.httpServer.Shutdown(shutdownCtx)
+		serveErr := <-errCh
+		if shutdownErr != nil {
+			return shutdownErr
+		}
+		return serveErr
+	}
+}
+
+// Run listens on the configured address and serves until ctx is canceled.
+func (s *Server) Run(ctx context.Context) error {
+	ln, err := net.Listen("tcp", s.cfg.ListenAddr)
+	if err != nil {
+		return fmt.Errorf("server: listen %s: %w", s.cfg.ListenAddr, err)
+	}
+	return s.Serve(ctx, ln)
+}
+
+// BootstrapConfig configures local-only first-run bootstrap.
+type BootstrapConfig struct {
+	DBPath           string
+	MasterKeyPath    string
+	TenantSlug       string
+	TenantName       string
+	AdminUsername    string
+	AdminDisplayName string
+	AdminEmail       string
+	InstanceName     string
+	Version          string
+	Clock            domain.Clock
+	AppConfig        app.Config
+}
+
+// Bootstrap performs local-only first-run initialization and returns the
+// one-time Owner credential. It requires an existing master-key file.
+func Bootstrap(ctx context.Context, cfg BootstrapConfig) (app.BootstrapResult, error) {
+	var result app.BootstrapResult
+	if cfg.DBPath == "" {
+		cfg.DBPath = DefaultConfig().DBPath
+	}
+	if cfg.MasterKeyPath == "" {
+		cfg.MasterKeyPath = crypto.DefaultMasterKeyPath
+	}
+	if cfg.Version == "" {
+		cfg.Version = Version
+	}
+	master, err := crypto.LoadMasterKeyFile(cfg.MasterKeyPath)
+	if err != nil {
+		return result, fmt.Errorf("bootstrap: load master key: %w", err)
+	}
+	st, err := sqlite.Open(ctx, cfg.DBPath, store.Options{Clock: cfg.Clock, Version: cfg.Version})
+	if err != nil {
+		return result, fmt.Errorf("bootstrap: open database: %w", err)
+	}
+	defer st.Close()
+	if _, err := st.Migrate(ctx, 0); err != nil {
+		return result, fmt.Errorf("bootstrap: migrate database: %w", err)
+	}
+	appCfg := cfg.AppConfig
+	if appCfg.PasswordParams == (crypto.PasswordParams{}) {
+		appCfg = app.DefaultConfig()
+	}
+	svc, err := app.New(app.Options{Store: st, Clock: cfg.Clock, MasterKey: master, Config: appCfg, Version: cfg.Version})
+	if err != nil {
+		return result, err
+	}
+	return svc.Bootstrap(ctx, app.BootstrapInput{
+		TenantSlug: cfg.TenantSlug, TenantName: cfg.TenantName, AdminUsername: cfg.AdminUsername,
+		AdminDisplayName: cfg.AdminDisplayName, AdminEmail: cfg.AdminEmail, InstanceName: cfg.InstanceName,
+	})
+}
