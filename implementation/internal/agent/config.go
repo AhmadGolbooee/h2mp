@@ -1,0 +1,167 @@
+// Package agent implements the unprivileged M4 local Agent runtime: strict
+// configuration, local identity, durable step journal, bounded local audit
+// buffer, desired-state cache foundation, typed helper client integration and
+// the heartbeat/poll/ack/result loop over the Mode A Unix socket.
+package agent
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"h2mp.local/h2mp/internal/agentproto"
+)
+
+const (
+	Version               = "0.4.0-m4"
+	DefaultServerSocket   = "/run/h2mp/agent.sock"
+	DefaultHelperSocket   = "/run/h2mp/helper.sock"
+	DefaultStateDir       = "/var/lib/h2mp/agent"
+	DefaultConfigPath     = "/etc/h2mp/agent.json"
+	MaxConfigBytes        = 16 * 1024
+	MaxStateFileBytes     = 1 << 20
+	MaxJournalEntries     = 512
+	MaxAuditEvents        = 256
+	MaxDesiredStateBytes  = 64 * 1024
+	DefaultRequestTimeout = 10
+	DefaultHelperTimeout  = 10
+	DefaultHeartbeat      = 30
+	DefaultPollWait       = 20
+	DefaultMaxBackoff     = 60
+)
+
+// Config is the strict JSON Agent configuration. It contains no secrets.
+type Config struct {
+	ServerSocket             string `json:"server_socket"`
+	HelperSocket             string `json:"helper_socket"`
+	StateDir                 string `json:"state_dir"`
+	RequestTimeoutSeconds    int    `json:"request_timeout_s"`
+	HelperTimeoutSeconds     int    `json:"helper_timeout_s"`
+	HeartbeatIntervalSeconds int    `json:"heartbeat_interval_s"`
+	PollWaitSeconds          int    `json:"poll_wait_s"`
+	MaxBackoffSeconds        int    `json:"max_backoff_s"`
+	LogLevel                 string `json:"log_level"`
+}
+
+// DefaultConfig returns secure Mode A defaults.
+func DefaultConfig() Config {
+	return Config{
+		ServerSocket:             DefaultServerSocket,
+		HelperSocket:             DefaultHelperSocket,
+		StateDir:                 DefaultStateDir,
+		RequestTimeoutSeconds:    DefaultRequestTimeout,
+		HelperTimeoutSeconds:     DefaultHelperTimeout,
+		HeartbeatIntervalSeconds: DefaultHeartbeat,
+		PollWaitSeconds:          DefaultPollWait,
+		MaxBackoffSeconds:        DefaultMaxBackoff,
+		LogLevel:                 "info",
+	}
+}
+
+func validateAbsolutePath(field, value string, maxLen int) error {
+	if strings.TrimSpace(value) != value || value == "" {
+		return fmt.Errorf("%s: must be non-empty without surrounding whitespace", field)
+	}
+	if len(value) > maxLen {
+		return fmt.Errorf("%s: exceeds maximum length", field)
+	}
+	if strings.ContainsRune(value, 0) || strings.ContainsAny(value, "\r\n") {
+		return fmt.Errorf("%s: contains invalid characters", field)
+	}
+	// Unix-style absolute paths (including configured defaults) remain valid
+	// on every build platform; Windows-style paths are validated by filepath.
+	if strings.HasPrefix(value, "/") && !strings.ContainsAny(value, "\\") {
+		if path.Clean(value) != value {
+			return fmt.Errorf("%s: must be a clean path", field)
+		}
+		return nil
+	}
+	if !filepath.IsAbs(value) {
+		return fmt.Errorf("%s: must be an absolute path", field)
+	}
+	if filepath.Clean(value) != value {
+		return fmt.Errorf("%s: must be a clean path", field)
+	}
+	return nil
+}
+
+// Validate checks config bounds and closed enums.
+func (c Config) Validate() error {
+	if err := validateAbsolutePath("server_socket", c.ServerSocket, 256); err != nil {
+		return err
+	}
+	if err := validateAbsolutePath("helper_socket", c.HelperSocket, 256); err != nil {
+		return err
+	}
+	if err := validateAbsolutePath("state_dir", c.StateDir, 256); err != nil {
+		return err
+	}
+	if c.ServerSocket == c.HelperSocket {
+		return errors.New("server_socket and helper_socket must differ")
+	}
+	if c.StateDir == "/" || c.StateDir == "\\" || filepath.Dir(c.StateDir) == c.StateDir || path.Dir(c.StateDir) == c.StateDir {
+		return errors.New("state_dir: refusing filesystem root")
+	}
+	if c.RequestTimeoutSeconds < 1 || c.RequestTimeoutSeconds > 120 {
+		return errors.New("request_timeout_s: must be between 1 and 120")
+	}
+	if c.HelperTimeoutSeconds < 1 || c.HelperTimeoutSeconds > 60 {
+		return errors.New("helper_timeout_s: must be between 1 and 60")
+	}
+	if c.HeartbeatIntervalSeconds < 5 || c.HeartbeatIntervalSeconds > 300 {
+		return errors.New("heartbeat_interval_s: must be between 5 and 300")
+	}
+	if c.PollWaitSeconds < 0 || c.PollWaitSeconds > agentproto.MaxPollWaitSeconds {
+		return fmt.Errorf("poll_wait_s: must be between 0 and %d", agentproto.MaxPollWaitSeconds)
+	}
+	if c.MaxBackoffSeconds < 1 || c.MaxBackoffSeconds > 600 {
+		return errors.New("max_backoff_s: must be between 1 and 600")
+	}
+	switch c.LogLevel {
+	case "debug", "info", "warn", "error":
+	default:
+		return errors.New("log_level: must be debug, info, warn or error")
+	}
+	return nil
+}
+
+// LoadConfig reads a bounded strict JSON config file and validates it.
+func LoadConfig(path string) (Config, error) {
+	if err := validateAbsolutePath("config_path", path, 512); err != nil {
+		return Config{}, err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		return Config{}, errors.New("config: must be a regular non-symlink file")
+	}
+	if err := checkConfigFileMode(path); err != nil {
+		return Config{}, err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return Config{}, fmt.Errorf("config: open: %w", err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxConfigBytes+1))
+	if err != nil {
+		return Config{}, fmt.Errorf("config: read: %w", err)
+	}
+	if len(data) > MaxConfigBytes {
+		return Config{}, errors.New("config: exceeds size limit")
+	}
+	var cfg Config
+	if err := agentproto.DecodeStrict(data, &cfg, 4); err != nil {
+		return Config{}, errors.New("config: invalid strict JSON")
+	}
+	if err := cfg.Validate(); err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
+	return cfg, nil
+}

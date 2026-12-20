@@ -11,9 +11,11 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"strings"
 	"time"
 
+	"h2mp.local/h2mp/internal/agentgw"
 	"h2mp.local/h2mp/internal/api"
 	"h2mp.local/h2mp/internal/app"
 	"h2mp.local/h2mp/internal/crypto"
@@ -23,8 +25,8 @@ import (
 	"h2mp.local/h2mp/internal/store/sqlite"
 )
 
-// Version is the M2 server version string.
-const Version = "0.2.0-m2"
+// Version is the M4 server version string.
+const Version = "0.4.0-m4"
 
 // Config configures the HTTP server.
 type Config struct {
@@ -38,17 +40,31 @@ type Config struct {
 	Logger         logging.Logger
 	Clock          domain.Clock
 	AppConfig      app.Config
+
+	// Mode A local Agent adapter (optional; disabled when AgentSocketPath is empty).
+	AgentSocketPath string
+	AgentSocketMode os.FileMode
+	AgentAllowedUID *uint32
+	AgentAllowedGID *uint32
+	AgentTenantSlug string
+	AgentServerName string
+	AgentMaxPolls   int
 }
 
 // DefaultConfig returns secure M2 defaults: loopback HTTP, local SQLite DB and
-// the documented master-key file location.
+// the documented master-key file location. The local Agent socket is disabled
+// by default to preserve existing server behavior.
 func DefaultConfig() Config {
 	return Config{
-		ListenAddr:    "127.0.0.1:8080",
-		DBPath:        "h2mp.db",
-		MasterKeyPath: crypto.DefaultMasterKeyPath,
-		Version:       Version,
-		AppConfig:     app.DefaultConfig(),
+		ListenAddr:      "127.0.0.1:8080",
+		DBPath:          "h2mp.db",
+		MasterKeyPath:   crypto.DefaultMasterKeyPath,
+		Version:         Version,
+		AppConfig:       app.DefaultConfig(),
+		AgentSocketMode: agentgw.DefaultSocketMode,
+		AgentTenantSlug: "default",
+		AgentServerName: "local",
+		AgentMaxPolls:   agentgw.DefaultMaxPolls,
 	}
 }
 
@@ -59,6 +75,7 @@ type Server struct {
 	svc        *app.Service
 	handler    http.Handler
 	httpServer *http.Server
+	agent      *agentgw.Server
 }
 
 // IsLoopbackListen reports whether addr binds only to a loopback interface.
@@ -152,6 +169,30 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		_ = st.Close()
 		return nil, err
 	}
+	var agentServer *agentgw.Server
+	if cfg.AgentSocketPath != "" {
+		if cfg.AgentAllowedUID == nil {
+			_ = st.Close()
+			return nil, errors.New("server: agent socket requires an allowed peer UID")
+		}
+		if cfg.AgentTenantSlug == "" {
+			cfg.AgentTenantSlug = "default"
+		}
+		if cfg.AgentServerName == "" {
+			cfg.AgentServerName = "local"
+		}
+		agentServer, err = agentgw.NewServer(agentgw.Config{
+			SocketPath: cfg.AgentSocketPath, SocketMode: cfg.AgentSocketMode,
+			AllowedUID: *cfg.AgentAllowedUID, AllowedGID: cfg.AgentAllowedGID,
+			Store: st, Engine: svc.Ops(), Clock: cfg.Clock, IDs: svc.IDs(),
+			TenantSlug: cfg.AgentTenantSlug, ServerName: cfg.AgentServerName,
+			MaxPollsPerAgent: cfg.AgentMaxPolls, Logger: logger,
+		})
+		if err != nil {
+			_ = st.Close()
+			return nil, err
+		}
+	}
 	httpSrv := &http.Server{
 		Addr:              cfg.ListenAddr,
 		Handler:           handler,
@@ -161,7 +202,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
-	return &Server{cfg: cfg, store: st, svc: svc, handler: handler, httpServer: httpSrv}, nil
+	return &Server{cfg: cfg, store: st, svc: svc, handler: handler, httpServer: httpSrv, agent: agentServer}, nil
 }
 
 // Handler returns the API HTTP handler.
@@ -173,16 +214,30 @@ func (s *Server) Service() *app.Service { return s.svc }
 // Store returns the SQLite store.
 func (s *Server) Store() *sqlite.Store { return s.store }
 
-// Close closes the underlying database.
+// AgentServer returns the optional Mode A local Agent adapter (nil when disabled).
+func (s *Server) AgentServer() *agentgw.Server { return s.agent }
+
+// Close closes the local Agent adapter (if any) and underlying database.
 func (s *Server) Close() error {
+	if s.agent != nil {
+		_ = s.agent.Close()
+	}
 	if s.store == nil {
 		return nil
 	}
 	return s.store.Close()
 }
 
-// Serve serves on ln until ctx is canceled, then shuts down gracefully.
+// Serve serves on ln (and the optional local Agent socket) until ctx is
+// canceled, then shuts down gracefully.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
+	serveCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var agentErrCh chan error
+	if s.agent != nil {
+		agentErrCh = make(chan error, 1)
+		go func() { agentErrCh <- s.agent.Serve(serveCtx) }()
+	}
 	errCh := make(chan error, 1)
 	go func() {
 		var err error
@@ -196,18 +251,48 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		}
 		errCh <- err
 	}()
+	shutdownHTTP := func() error {
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer shutdownCancel()
+		return s.httpServer.Shutdown(shutdownCtx)
+	}
+	waitAgent := func() error {
+		if agentErrCh == nil {
+			return nil
+		}
+		return <-agentErrCh
+	}
 	select {
 	case err := <-errCh:
+		cancel()
+		agentErr := waitAgent()
+		if err == nil {
+			err = agentErr
+		}
 		return err
-	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		shutdownErr := s.httpServer.Shutdown(shutdownCtx)
+	case agentErr := <-agentErrCh:
+		agentErrCh = nil
+		shutdownErr := shutdownHTTP()
 		serveErr := <-errCh
+		if agentErr != nil {
+			return agentErr
+		}
 		if shutdownErr != nil {
 			return shutdownErr
 		}
 		return serveErr
+	case <-ctx.Done():
+		shutdownErr := shutdownHTTP()
+		serveErr := <-errCh
+		cancel()
+		agentErr := waitAgent()
+		if shutdownErr != nil {
+			return shutdownErr
+		}
+		if serveErr != nil {
+			return serveErr
+		}
+		return agentErr
 	}
 }
 

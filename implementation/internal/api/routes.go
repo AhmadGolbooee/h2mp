@@ -91,6 +91,16 @@ func (h *Handler) registerRoutes() {
 		Documented: true, OperationID: "listAuditEvents", Summary: "Query audit events", Tags: []string{"audit"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/audit-events/verify", Handler: h.handleVerifyAudit, Auth: authAny, Permission: "audit:read",
 		Documented: true, OperationID: "verifyAuditChain", Summary: "Verify tenant audit chain", Tags: []string{"audit"}})
+
+	// Operations (M4 typed operations history and safe cancel/retry).
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/operations", Handler: h.handleListOperations, Auth: authAny, Permission: "operations:read",
+		Documented: true, OperationID: "listOperations", Summary: "List recent operations", Tags: []string{"operations"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/operations/{id}", Handler: h.handleGetOperation, Auth: authAny, Permission: "operations:read",
+		Documented: true, OperationID: "getOperation", Summary: "Get operation task", Tags: []string{"operations"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/operations/{id}/cancel", Handler: h.handleCancelOperation, Auth: authAny, Permission: "operations:write",
+		Documented: true, OperationID: "cancelOperation", Summary: "Cancel a non-running operation", Tags: []string{"operations"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/operations/{id}/retry", Handler: h.handleRetryOperation, Auth: authAny, Permission: "operations:write",
+		Documented: true, OperationID: "retryOperation", Summary: "Retry a terminal failed/cancelled operation", Tags: []string{"operations"}, SuccessStatus: http.StatusCreated})
 }
 
 type openAPISpec struct {

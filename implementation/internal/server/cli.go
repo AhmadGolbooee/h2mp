@@ -9,7 +9,9 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -73,6 +75,14 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	trustedProxies := fs.String("trusted-proxy", "", "comma-separated CIDRs allowed to supply X-Forwarded-For (disabled by default)")
 	tlsCert := fs.String("tls-cert", "", "TLS certificate file (required for non-loopback listeners)")
 	tlsKey := fs.String("tls-key", "", "TLS private key file")
+	agentSocket := fs.String("agent-socket", "", "Mode A local Agent Unix socket path (disabled when empty)")
+	agentSocketMode := fs.String("agent-socket-mode", "0660", "local Agent socket mode (0600 or 0660)")
+	agentAllowedUser := fs.String("agent-allowed-user", "", "OS user allowed to connect to the local Agent socket")
+	agentAllowedUID := fs.String("agent-allowed-uid", "", "numeric OS UID allowed to connect to the local Agent socket")
+	agentAllowedGID := fs.String("agent-allowed-gid", "", "optional numeric OS GID allowed to connect to the local Agent socket")
+	agentTenantSlug := fs.String("agent-tenant-slug", "default", "local Mode A tenant slug")
+	agentServerName := fs.String("agent-server-name", "local", "local Mode A server name")
+	agentMaxPolls := fs.Int("agent-max-polls", 2, "maximum concurrent long-polls per local Agent")
 	logLevel := fs.String("log-level", "info", "log level: debug, info, warn, error")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -86,6 +96,50 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
 		return 2
 	}
+	var allowedUID *uint32
+	var allowedGID *uint32
+	var socketMode os.FileMode
+	if strings.TrimSpace(*agentSocket) != "" {
+		mode, err := strconv.ParseUint(strings.TrimSpace(*agentSocketMode), 8, 32)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "error: agent-socket-mode must be an octal mode")
+			return 2
+		}
+		socketMode = os.FileMode(mode)
+		uidValue := strings.TrimSpace(*agentAllowedUID)
+		if userValue := strings.TrimSpace(*agentAllowedUser); userValue != "" {
+			if uidValue != "" {
+				_, _ = fmt.Fprintln(stderr, "error: specify either agent-allowed-user or agent-allowed-uid, not both")
+				return 2
+			}
+			account, err := user.Lookup(userValue)
+			if err != nil {
+				_, _ = fmt.Fprintf(stderr, "error: lookup agent allowed user: %v\n", err)
+				return 2
+			}
+			uidValue = account.Uid
+		}
+		if uidValue == "" {
+			_, _ = fmt.Fprintln(stderr, "error: agent socket requires --agent-allowed-user or --agent-allowed-uid")
+			return 2
+		}
+		parsedUID, err := strconv.ParseUint(uidValue, 10, 32)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "error: agent-allowed-uid must be a non-negative integer")
+			return 2
+		}
+		uid32 := uint32(parsedUID)
+		allowedUID = &uid32
+		if rawGID := strings.TrimSpace(*agentAllowedGID); rawGID != "" {
+			parsedGID, err := strconv.ParseUint(rawGID, 10, 32)
+			if err != nil {
+				_, _ = fmt.Fprintln(stderr, "error: agent-allowed-gid must be a non-negative integer")
+				return 2
+			}
+			gid32 := uint32(parsedGID)
+			allowedGID = &gid32
+		}
+	}
 	logger, err := logging.New(stderr, logging.Options{Level: *logLevel, Service: "h2mp-server", Version: Version})
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
@@ -98,6 +152,13 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	cfg.TrustedProxies = proxies
 	cfg.TLSCertFile = *tlsCert
 	cfg.TLSKeyFile = *tlsKey
+	cfg.AgentSocketPath = strings.TrimSpace(*agentSocket)
+	cfg.AgentSocketMode = socketMode
+	cfg.AgentAllowedUID = allowedUID
+	cfg.AgentAllowedGID = allowedGID
+	cfg.AgentTenantSlug = *agentTenantSlug
+	cfg.AgentServerName = *agentServerName
+	cfg.AgentMaxPolls = *agentMaxPolls
 	cfg.Logger = logger
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -107,7 +168,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer func() { _ = srv.Close() }()
-	logger.Info("server_started", "listen", cfg.ListenAddr, "tls", cfg.TLSCertFile != "", "db_path", cfg.DBPath)
+	logger.Info("server_started", "listen", cfg.ListenAddr, "tls", cfg.TLSCertFile != "", "db_path", cfg.DBPath, "agent_socket_enabled", cfg.AgentSocketPath != "")
 	if err := srv.Run(ctx); err != nil {
 		logger.Error("server_stopped", "error", err.Error())
 		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)

@@ -13,6 +13,7 @@ import (
 	"h2mp.local/h2mp/internal/config"
 	"h2mp.local/h2mp/internal/crypto"
 	"h2mp.local/h2mp/internal/domain"
+	"h2mp.local/h2mp/internal/ops"
 	"h2mp.local/h2mp/internal/store"
 )
 
@@ -218,6 +219,7 @@ type Service struct {
 	cursorKey   []byte
 	dummyHash   string
 	version     string
+	opsEngine   *ops.Engine
 }
 
 // New validates dependencies and constructs Service; missing master key fails closed.
@@ -251,6 +253,10 @@ func New(opts Options) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("app: generate dummy password hash: %w", err)
 	}
+	opsEngine, err := ops.New(ops.Options{Store: opts.Store, Clock: opts.Clock, IDs: opts.IDs})
+	if err != nil {
+		return nil, fmt.Errorf("app: operations engine: %w", err)
+	}
 	return &Service{
 		store:       opts.Store,
 		clock:       opts.Clock,
@@ -262,6 +268,7 @@ func New(opts Options) (*Service, error) {
 		cursorKey:   crypto.DeriveCursorKey(opts.MasterKey),
 		dummyHash:   dummyHash,
 		version:     opts.Version,
+		opsEngine:   opsEngine,
 	}, nil
 }
 
@@ -271,6 +278,12 @@ func (s *Service) nextID() (domain.ID, error) { return s.ids.NewID() }
 
 // Store exposes the underlying store for API read/integration helpers.
 func (s *Service) Store() store.Store { return s.store }
+
+// Ops returns the shared M4 operations engine.
+func (s *Service) Ops() *ops.Engine { return s.opsEngine }
+
+// IDs returns the service ID generator (used by the local Agent adapter).
+func (s *Service) IDs() domain.IDGenerator { return s.ids }
 
 // Config returns the active service configuration.
 func (s *Service) Config() Config { return s.cfg }
