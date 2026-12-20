@@ -991,6 +991,217 @@ func (r apiKeyRepo) Revoke(ctx context.Context, scope domain.TenantScope, id dom
 	return requireAffected(res)
 }
 
+func scanAssignment(row interface{ Scan(...any) error }) (domain.AgentAssignment, error) {
+	var out domain.AgentAssignment
+	var status string
+	var delivered, leaseExpires sql.NullTime
+	if err := row.Scan(&out.ID, &out.TenantID, &out.ServerID, &out.AgentID, &out.OperationTaskID, &status, &out.Attempt, &delivered, &leaseExpires, &out.CreatedAt); err != nil {
+		return out, store.MapError(err)
+	}
+	out.Status = domain.AgentAssignmentStatus(status)
+	out.DeliveredAt = pgNullTimePtr(delivered)
+	out.LeaseExpiresAt = pgNullTimePtr(leaseExpires)
+	return out, nil
+}
+
+func (r assignmentRepo) GetByTaskAttempt(ctx context.Context, scope domain.TenantScope, taskID domain.ID, attempt int) (domain.AgentAssignment, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.AgentAssignment{}, err
+	}
+	row := r.s.q().QueryRowContext(ctx, `SELECT id, tenant_id, server_id, agent_id, operation_task_id, status, attempt, delivered_at, lease_expires_at, created_at
+		FROM agent_assignments WHERE tenant_id = $1 AND operation_task_id = $2 AND attempt = $3`, string(scope.TenantID), string(taskID), attempt)
+	return scanAssignment(row)
+}
+
+func (r assignmentRepo) UpdateStatus(ctx context.Context, scope domain.TenantScope, id domain.ID, status domain.AgentAssignmentStatus, deliveredAt, leaseExpiresAt *time.Time) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if !status.Valid() {
+		return domain.ValidationError("status", "invalid assignment status")
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE agent_assignments SET status = $1, delivered_at = $2, lease_expires_at = $3
+		WHERE tenant_id = $4 AND id = $5`, string(status), pgTimePtr(deliveredAt), pgTimePtr(leaseExpiresAt), string(scope.TenantID), string(id))
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
+func (r assignmentRepo) ListByTask(ctx context.Context, scope domain.TenantScope, taskID domain.ID) ([]domain.AgentAssignment, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	rows, err := r.s.q().QueryContext(ctx, `SELECT id, tenant_id, server_id, agent_id, operation_task_id, status, attempt, delivered_at, lease_expires_at, created_at
+		FROM agent_assignments WHERE tenant_id = $1 AND operation_task_id = $2 ORDER BY attempt ASC, created_at ASC`, string(scope.TenantID), string(taskID))
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.AgentAssignment
+	for rows.Next() {
+		assignment, scanErr := scanAssignment(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, assignment)
+	}
+	return out, rows.Err()
+}
+
+// --- local Mode A agent identity ---
+
+type localAgentRepo struct{ s *Store }
+
+func (s *Store) LocalAgents() store.LocalAgentRepository { return localAgentRepo{s: s} }
+
+const localAgentColumns = `a.tenant_id, s.id, a.id, s.name, a.status, a.protocol_version, a.agent_version, a.capabilities, a.os, a.arch, a.clock_offset_ms, a.buffer_depth_bytes, a.last_heartbeat_at, s.created_at, a.updated_at`
+
+func scanLocalAgent(row interface{ Scan(...any) error }) (domain.LocalAgent, error) {
+	var out domain.LocalAgent
+	var caps string
+	var clock sql.NullInt64
+	var lastHeartbeat sql.NullTime
+	if err := row.Scan(&out.TenantID, &out.ServerID, &out.AgentID, &out.ServerName, &out.Status, &out.ProtocolVersion,
+		&out.AgentVersion, &caps, &out.OS, &out.Arch, &clock, &out.BufferDepthBytes, &lastHeartbeat, &out.CreatedAt, &out.UpdatedAt); err != nil {
+		return out, store.MapError(err)
+	}
+	if err := json.Unmarshal([]byte(caps), &out.Capabilities); err != nil {
+		return out, fmt.Errorf("decode agent capabilities: %w", err)
+	}
+	if clock.Valid {
+		v := clock.Int64
+		out.ClockOffsetMS = &v
+	}
+	out.LastHeartbeatAt = pgNullTimePtr(lastHeartbeat)
+	return out, nil
+}
+
+func (r localAgentRepo) EnsureLocalAgent(ctx context.Context, scope domain.TenantScope, serverName, protocolVersion, agentVersion, osName, arch string, capabilities []string) (domain.LocalAgent, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.LocalAgent{}, err
+	}
+	if strings.TrimSpace(serverName) == "" || len(serverName) > 128 {
+		return domain.LocalAgent{}, domain.ValidationError("server_name", "must be non-empty up to 128 characters")
+	}
+	if strings.TrimSpace(protocolVersion) == "" || strings.TrimSpace(agentVersion) == "" {
+		return domain.LocalAgent{}, domain.ValidationError("version", "protocol and agent versions are required")
+	}
+	if capabilities == nil {
+		capabilities = []string{}
+	}
+	capsBytes, err := json.Marshal(capabilities)
+	if err != nil {
+		return domain.LocalAgent{}, domain.ValidationError("capabilities", "invalid capabilities")
+	}
+	var out domain.LocalAgent
+	err = r.s.WithTx(ctx, func(txStore store.Store) error {
+		tx := txStore.(*Store)
+		now := tx.now()
+		var serverID domain.ID
+		var kind string
+		err := tx.q().QueryRowContext(ctx, `SELECT id, kind FROM servers WHERE tenant_id = $1 AND name = $2`, string(scope.TenantID), serverName).Scan(&serverID, &kind)
+		if errors.Is(err, sql.ErrNoRows) {
+			serverID, err = tx.nextID()
+			if err != nil {
+				return err
+			}
+			if _, err := tx.q().ExecContext(ctx, `INSERT INTO servers
+				(id, tenant_id, name, location, tags, kind, status, desired_generation, observed_generation, last_seen_at, labels, created_at, updated_at, version)
+				VALUES ($1,$2,$3,'','[]'::jsonb,'local','offline',0,0,NULL,'{}'::jsonb,$4,$4,1)`,
+				string(serverID), string(scope.TenantID), serverName, now); err != nil {
+				return store.MapError(err)
+			}
+		} else if err != nil {
+			return store.MapError(err)
+		} else if kind != "local" {
+			return domain.ValidationError("server_name", "server exists and is not a local server")
+		}
+		var agentID domain.ID
+		err = tx.q().QueryRowContext(ctx, `SELECT id FROM server_agents WHERE tenant_id = $1 AND server_id = $2`, string(scope.TenantID), string(serverID)).Scan(&agentID)
+		if errors.Is(err, sql.ErrNoRows) {
+			agentID, err = tx.nextID()
+			if err != nil {
+				return err
+			}
+			if _, err := tx.q().ExecContext(ctx, `INSERT INTO server_agents
+				(id, tenant_id, server_id, status, protocol_version, agent_version, capabilities, last_heartbeat_at, clock_offset_ms, buffer_depth_bytes, os, arch, created_at, updated_at)
+				VALUES ($1,$2,$3,'offline',$4,$5,$6::jsonb,NULL,NULL,0,$7,$8,$9,$9)`,
+				string(agentID), string(scope.TenantID), string(serverID), protocolVersion, agentVersion, string(capsBytes), osName, arch, now); err != nil {
+				return store.MapError(err)
+			}
+		} else if err != nil {
+			return store.MapError(err)
+		} else {
+			if _, err := tx.q().ExecContext(ctx, `UPDATE server_agents SET protocol_version = $1, agent_version = $2, capabilities = $3::jsonb, os = $4, arch = $5, updated_at = $6 WHERE tenant_id = $7 AND id = $8`,
+				protocolVersion, agentVersion, string(capsBytes), osName, arch, now, string(scope.TenantID), string(agentID)); err != nil {
+				return store.MapError(err)
+			}
+		}
+		row := tx.q().QueryRowContext(ctx, `SELECT `+localAgentColumns+` FROM servers s JOIN server_agents a ON a.server_id = s.id AND a.tenant_id = s.tenant_id WHERE s.tenant_id = $1 AND s.id = $2`, string(scope.TenantID), string(serverID))
+		out, err = scanLocalAgent(row)
+		return err
+	})
+	return out, err
+}
+
+func (r localAgentRepo) GetLocalAgent(ctx context.Context, scope domain.TenantScope) (domain.LocalAgent, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.LocalAgent{}, err
+	}
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+localAgentColumns+` FROM servers s JOIN server_agents a ON a.server_id = s.id AND a.tenant_id = s.tenant_id
+		WHERE s.tenant_id = $1 AND s.kind = 'local' ORDER BY s.created_at ASC, s.id ASC LIMIT 1`, string(scope.TenantID))
+	return scanLocalAgent(row)
+}
+
+func (r localAgentRepo) GetAgent(ctx context.Context, scope domain.TenantScope, agentID domain.ID) (domain.LocalAgent, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.LocalAgent{}, err
+	}
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+localAgentColumns+` FROM servers s JOIN server_agents a ON a.server_id = s.id AND a.tenant_id = s.tenant_id
+		WHERE s.tenant_id = $1 AND a.id = $2`, string(scope.TenantID), string(agentID))
+	return scanLocalAgent(row)
+}
+
+func (r localAgentRepo) UpdateAgentHeartbeat(ctx context.Context, scope domain.TenantScope, agentID domain.ID, at time.Time, protocolVersion, agentVersion, osName, arch string, capabilities []string, clockOffset *int64, bufferDepth int64, status string) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if bufferDepth < 0 {
+		return domain.ValidationError("buffer_depth_bytes", "must be non-negative")
+	}
+	switch status {
+	case "online", "offline", "degraded":
+	default:
+		return domain.ValidationError("status", "invalid agent status")
+	}
+	if capabilities == nil {
+		capabilities = []string{}
+	}
+	capsBytes, err := json.Marshal(capabilities)
+	if err != nil {
+		return domain.ValidationError("capabilities", "invalid capabilities")
+	}
+	return r.s.WithTx(ctx, func(txStore store.Store) error {
+		tx := txStore.(*Store)
+		var serverID domain.ID
+		if err := tx.q().QueryRowContext(ctx, `SELECT server_id FROM server_agents WHERE tenant_id = $1 AND id = $2`, string(scope.TenantID), string(agentID)).Scan(&serverID); err != nil {
+			return store.MapError(err)
+		}
+		res, err := tx.q().ExecContext(ctx, `UPDATE server_agents SET status = $1, protocol_version = $2, agent_version = $3, capabilities = $4::jsonb, last_heartbeat_at = $5, clock_offset_ms = $6, buffer_depth_bytes = $7, os = $8, arch = $9, updated_at = $5 WHERE tenant_id = $10 AND id = $11`,
+			status, protocolVersion, agentVersion, string(capsBytes), at.UTC(), clockOffset, bufferDepth, osName, arch, string(scope.TenantID), string(agentID))
+		if err != nil {
+			return store.MapError(err)
+		}
+		if err := requireAffected(res); err != nil {
+			return err
+		}
+		_, err = tx.q().ExecContext(ctx, `UPDATE servers SET status = $1, last_seen_at = $2, core_agent_version = $3, updated_at = $2, version = version + 1 WHERE tenant_id = $4 AND id = $5`,
+			status, at.UTC(), agentVersion, string(scope.TenantID), string(serverID))
+		return store.MapError(err)
+	})
+}
+
 // --- idempotency ---
 
 type idempotencyRepo struct{ s *Store }
@@ -1407,6 +1618,43 @@ func (r taskRepo) Get(ctx context.Context, scope domain.TenantScope, id domain.I
 	}
 	row := r.s.q().QueryRowContext(ctx, `SELECT `+taskColumns+` FROM operation_tasks WHERE tenant_id = $1 AND id = $2`, string(scope.TenantID), string(id))
 	return scanTask(row)
+}
+
+func (r taskRepo) GetByIdempotencyKey(ctx context.Context, scope domain.TenantScope, key string) (domain.OperationTask, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.OperationTask{}, err
+	}
+	if strings.TrimSpace(key) == "" {
+		return domain.OperationTask{}, domain.ValidationError("idempotency_key", "must not be empty")
+	}
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+taskColumns+` FROM operation_tasks WHERE tenant_id = $1 AND idempotency_key = $2`, string(scope.TenantID), key)
+	return scanTask(row)
+}
+
+func (r taskRepo) List(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.OperationTask, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 1000 {
+		limit = 1000
+	}
+	rows, err := r.s.q().QueryContext(ctx, `SELECT `+taskColumns+` FROM operation_tasks WHERE tenant_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2`, string(scope.TenantID), limit)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.OperationTask
+	for rows.Next() {
+		task, scanErr := scanTask(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, task)
+	}
+	return out, rows.Err()
 }
 
 func (r taskRepo) Claim(ctx context.Context, worker string, limit int, leaseDuration time.Duration) ([]domain.OperationTask, error) {

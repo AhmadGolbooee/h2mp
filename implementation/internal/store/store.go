@@ -43,6 +43,7 @@ type Store interface {
 	Audit() AuditRepository
 	Tasks() OperationTaskRepository
 	Assignments() AgentAssignmentRepository
+	LocalAgents() LocalAgentRepository
 	Usage() UsageRepository
 }
 
@@ -171,6 +172,8 @@ type AuditRepository interface {
 type OperationTaskRepository interface {
 	Create(ctx context.Context, scope domain.TenantScope, task domain.OperationTask) error
 	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.OperationTask, error)
+	GetByIdempotencyKey(ctx context.Context, scope domain.TenantScope, key string) (domain.OperationTask, error)
+	List(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.OperationTask, error)
 	// Claim leases up to limit queued tasks (or tasks whose lease expired).
 	Claim(ctx context.Context, worker string, limit int, leaseDuration time.Duration) ([]domain.OperationTask, error)
 	// SetStatus transitions a task to a new status using the domain state machine.
@@ -183,6 +186,17 @@ type OperationTaskRepository interface {
 type AgentAssignmentRepository interface {
 	Create(ctx context.Context, scope domain.TenantScope, assignment domain.AgentAssignment) error
 	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.AgentAssignment, error)
+	GetByTaskAttempt(ctx context.Context, scope domain.TenantScope, taskID domain.ID, attempt int) (domain.AgentAssignment, error)
+	UpdateStatus(ctx context.Context, scope domain.TenantScope, id domain.ID, status domain.AgentAssignmentStatus, deliveredAt, leaseExpiresAt *time.Time) error
+	ListByTask(ctx context.Context, scope domain.TenantScope, taskID domain.ID) ([]domain.AgentAssignment, error)
+}
+
+// LocalAgentRepository manages the Mode A local Server/ServerAgent identity.
+type LocalAgentRepository interface {
+	EnsureLocalAgent(ctx context.Context, scope domain.TenantScope, serverName, protocolVersion, agentVersion, osName, arch string, capabilities []string) (domain.LocalAgent, error)
+	GetLocalAgent(ctx context.Context, scope domain.TenantScope) (domain.LocalAgent, error)
+	GetAgent(ctx context.Context, scope domain.TenantScope, agentID domain.ID) (domain.LocalAgent, error)
+	UpdateAgentHeartbeat(ctx context.Context, scope domain.TenantScope, agentID domain.ID, at time.Time, protocolVersion, agentVersion, osName, arch string, capabilities []string, clockOffset *int64, bufferDepth int64, status string) error
 }
 
 // UsageOutcome classifies a usage event insert.

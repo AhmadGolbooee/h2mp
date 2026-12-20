@@ -51,6 +51,7 @@ func Run(t *testing.T, newEnv func(t *testing.T) *Env) {
 	t.Run("UsageDedupeConcurrencyAndTotals", func(t *testing.T) { testUsage(t, newEnv(t)) })
 	t.Run("AuditAppendChainAndAppendOnly", func(t *testing.T) { testAudit(t, newEnv(t)) })
 	t.Run("M2IdentityAndAuditContracts", func(t *testing.T) { testM2Contracts(t, newEnv(t)) })
+	t.Run("M4LocalAgentAndTaskQueryContracts", func(t *testing.T) { testM4Contracts(t, newEnv(t)) })
 }
 
 func ctxT(t *testing.T) context.Context {
