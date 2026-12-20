@@ -606,6 +606,12 @@ func (r roleRepo) ListAdministratorPermissions(ctx context.Context, scope domain
 	return out, rows.Err()
 }
 
+func (r roleRepo) LockTenantRoles(ctx context.Context, scope domain.TenantScope) error {
+	// SQLite write transactions use BEGIN IMMEDIATE and are serialized within
+	// the single control-plane process; no additional lock is required.
+	return scope.Validate()
+}
+
 func (r roleRepo) ListAdministratorRoleIDs(ctx context.Context, scope domain.TenantScope, adminID domain.ID) ([]domain.ID, error) {
 	if err := scope.Validate(); err != nil {
 		return nil, err
@@ -1099,6 +1105,33 @@ func (r idempotencyRepo) Insert(ctx context.Context, record domain.IdempotencyRe
 		string(record.ID), string(record.TenantID), record.PrincipalID, record.EndpointScope, record.Key, record.RequestHash,
 		status, nullableBytes(record.ResponseBody), nullIDValue(record.ResourceID), formatTS(record.CreatedAt), formatTS(record.ExpiresAt))
 	return store.MapError(err)
+}
+
+func (r idempotencyRepo) Complete(ctx context.Context, scope domain.TenantScope, principalID, endpointScope, key, requestHash string, status int, body []byte) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE idempotency_keys
+		SET response_status = ?, response_body = ?
+		WHERE tenant_id = ? AND principal_id = ? AND endpoint_scope = ? AND key = ? AND request_hash = ? AND response_status IS NULL`,
+		status, nullableBytes(body), string(scope.TenantID), principalID, endpointScope, key, requestHash)
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
+func (r idempotencyRepo) DeletePending(ctx context.Context, scope domain.TenantScope, principalID, endpointScope, key string) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `DELETE FROM idempotency_keys
+		WHERE tenant_id = ? AND principal_id = ? AND endpoint_scope = ? AND key = ? AND response_status IS NULL`,
+		string(scope.TenantID), principalID, endpointScope, key)
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
 }
 
 // --- audit ---

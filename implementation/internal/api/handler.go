@@ -7,10 +7,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -94,12 +92,13 @@ const (
 
 // Handler is the /api/v1 HTTP handler.
 type Handler struct {
-	svc     *app.Service
-	cfg     Config
-	routes  []route
-	limiter *app.RateLimiter
-	logger  logging.Logger
-	openapi []byte
+	svc       *app.Service
+	cfg       Config
+	routes    []route
+	limiter   *app.RateLimiter
+	logger    logging.Logger
+	openapi   []byte
+	idemLocks keyedMutex
 }
 
 // New constructs the API handler over svc.
@@ -700,77 +699,6 @@ func (c *captureWriter) Write(b []byte) (int, error) {
 		c.status = http.StatusOK
 	}
 	return c.body.Write(b)
-}
-
-func (h *Handler) serveIdempotent(w http.ResponseWriter, r *http.Request, rt *route, principal *app.Principal, key string) {
-	if len(key) > app.MaxIdempotencyKeyLength {
-		h.writeProblem(w, r, domain.ValidationError("Idempotency-Key", "must be at most %d characters", app.MaxIdempotencyKeyLength))
-		return
-	}
-	for _, ch := range key {
-		if ch < 0x21 || ch > 0x7e {
-			h.writeProblem(w, r, domain.ValidationError("Idempotency-Key", "contains invalid characters"))
-			return
-		}
-	}
-	scope, err := domain.NewTenantScope(principal.TenantID)
-	if err != nil {
-		h.writeProblem(w, r, err)
-		return
-	}
-	principalKey := principalID(principal)
-	endpointScope := rt.Method + " " + rt.Path
-	sum := sha256.Sum256(bodyFromContext(r.Context()))
-	requestHash := hex.EncodeToString(sum[:])
-	now := h.cfg.Clock.Now().UTC()
-
-	record, err := h.svc.LookupIdempotency(r.Context(), scope, principalKey, endpointScope, key)
-	if err == nil {
-		if !now.Before(record.ExpiresAt) {
-			writeProblemCode(w, r, domain.ProblemIdempotencyConflict, "idempotency key has expired")
-			return
-		}
-		if record.RequestHash != requestHash {
-			writeProblemCode(w, r, domain.ProblemIdempotencyConflict, "idempotency key was used with a different request")
-			return
-		}
-		h.replayIdempotent(w, record)
-		return
-	}
-	if !domain.IsCode(err, domain.ProblemNotFound) {
-		h.writeProblem(w, r, err)
-		return
-	}
-
-	capture := newCaptureWriter()
-	rt.Handler(capture, r)
-	if capture.status == 0 {
-		capture.status = http.StatusOK
-	}
-	if capture.status >= 200 && capture.status < 300 {
-		bodyCopy := append([]byte(nil), capture.body.Bytes()...)
-		_, saveErr := h.svc.SaveIdempotency(r.Context(), scope, principalKey, endpointScope, key, requestHash, capture.status, bodyCopy, nil)
-		if saveErr != nil {
-			// A concurrent request may have stored the same key; replay if equivalent.
-			if existing, lookupErr := h.svc.LookupIdempotency(r.Context(), scope, principalKey, endpointScope, key); lookupErr == nil {
-				if existing.RequestHash != requestHash {
-					writeProblemCode(w, r, domain.ProblemIdempotencyConflict, "idempotency key was used with a different request")
-					return
-				}
-				h.replayIdempotent(w, existing)
-				return
-			}
-			h.writeProblem(w, r, saveErr)
-			return
-		}
-	}
-	for k, values := range capture.header {
-		for _, v := range values {
-			w.Header().Add(k, v)
-		}
-	}
-	w.WriteHeader(capture.status)
-	_, _ = w.Write(capture.body.Bytes())
 }
 
 func (h *Handler) replayIdempotent(w http.ResponseWriter, record domain.IdempotencyRecord) {

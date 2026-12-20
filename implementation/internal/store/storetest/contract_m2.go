@@ -262,4 +262,39 @@ func testM2Contracts(t *testing.T, env *Env) {
 	if _, err := st.Audit().Query(ctx, domain.TenantScope{}, store.AuditFilter{}); err == nil {
 		t.Fatal("invalid empty scope accepted")
 	}
+
+	// Idempotency reservation lifecycle: pending insert, hash-bound completion,
+	// single completion, pending-only release, and tenant isolation.
+	pending := domain.IdempotencyRecord{
+		ID: newID(t), TenantID: tenantA.ID, PrincipalID: "owner:test", EndpointScope: "v2:pending-scope",
+		Key: "pending-key", RequestHash: "v2:pending-hash", CreatedAt: now, ExpiresAt: now.Add(time.Hour),
+	}
+	reqNoErr(t, st.Idempotency().Insert(ctx, pending), "insert pending idempotency record")
+	gotPending, err := st.Idempotency().Get(ctx, scopeA, pending.PrincipalID, pending.EndpointScope, pending.Key)
+	reqNoErr(t, err, "get pending idempotency record")
+	if gotPending.ResponseStatus != nil || len(gotPending.ResponseBody) != 0 {
+		t.Fatalf("pending idempotency record has a response: %+v", gotPending)
+	}
+	reqCode(t, st.Idempotency().Complete(ctx, scopeA, pending.PrincipalID, pending.EndpointScope, pending.Key, "v2:wrong-hash", 201, []byte(`{"wrong":true}`)), domain.ProblemNotFound, "complete with wrong request hash")
+	reqNoErr(t, st.Idempotency().Complete(ctx, scopeA, pending.PrincipalID, pending.EndpointScope, pending.Key, "v2:pending-hash", 201, []byte(`{"ok":true}`)), "complete pending idempotency record")
+	completed, err := st.Idempotency().Get(ctx, scopeA, pending.PrincipalID, pending.EndpointScope, pending.Key)
+	reqNoErr(t, err, "get completed idempotency record")
+	if completed.ResponseStatus == nil || *completed.ResponseStatus != 201 || string(completed.ResponseBody) != `{"ok":true}` {
+		t.Fatalf("completed idempotency record mismatch: %+v", completed)
+	}
+	reqCode(t, st.Idempotency().Complete(ctx, scopeA, pending.PrincipalID, pending.EndpointScope, pending.Key, "v2:pending-hash", 202, nil), domain.ProblemNotFound, "double complete idempotency record")
+	reqCode(t, st.Idempotency().DeletePending(ctx, scopeA, pending.PrincipalID, pending.EndpointScope, pending.Key), domain.ProblemNotFound, "delete completed idempotency record")
+	pending2 := pending
+	pending2.ID = newID(t)
+	pending2.Key = "pending-key-2"
+	reqNoErr(t, st.Idempotency().Insert(ctx, pending2), "insert second pending idempotency record")
+	reqCode(t, st.Idempotency().DeletePending(ctx, scopeB, pending2.PrincipalID, pending2.EndpointScope, pending2.Key), domain.ProblemNotFound, "cross-tenant delete pending")
+	reqNoErr(t, st.Idempotency().DeletePending(ctx, scopeA, pending2.PrincipalID, pending2.EndpointScope, pending2.Key), "delete pending idempotency record")
+	_, err = st.Idempotency().Get(ctx, scopeA, pending2.PrincipalID, pending2.EndpointScope, pending2.Key)
+	reqCode(t, err, domain.ProblemNotFound, "deleted pending idempotency record")
+
+	// Tenant role locking is callable inside a transaction on both engines.
+	reqNoErr(t, st.WithTx(ctx, func(tx store.Store) error {
+		return tx.Roles().LockTenantRoles(ctx, scopeA)
+	}), "lock tenant roles inside transaction")
 }

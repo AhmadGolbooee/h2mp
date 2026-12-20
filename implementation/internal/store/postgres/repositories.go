@@ -570,6 +570,21 @@ func (r roleRepo) ListAdministratorPermissions(ctx context.Context, scope domain
 	return out, rows.Err()
 }
 
+func roleLockKey(scope domain.TenantScope) int64 {
+	sum := sha256.Sum256([]byte("roles:" + string(scope.TenantID)))
+	return int64(binary.BigEndian.Uint64(sum[:8]))
+}
+
+func (r roleRepo) LockTenantRoles(ctx context.Context, scope domain.TenantScope) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if _, err := r.s.q().ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", roleLockKey(scope)); err != nil {
+		return store.MapError(err)
+	}
+	return nil
+}
+
 func (r roleRepo) ListAdministratorRoleIDs(ctx context.Context, scope domain.TenantScope, adminID domain.ID) ([]domain.ID, error) {
 	if err := scope.Validate(); err != nil {
 		return nil, err
@@ -1020,6 +1035,33 @@ func (r idempotencyRepo) Insert(ctx context.Context, record domain.IdempotencyRe
 		string(record.ID), string(record.TenantID), record.PrincipalID, record.EndpointScope, record.Key, record.RequestHash,
 		status, pgBytes(record.ResponseBody), pgIDPtr(record.ResourceID), record.CreatedAt.UTC(), record.ExpiresAt.UTC())
 	return store.MapError(err)
+}
+
+func (r idempotencyRepo) Complete(ctx context.Context, scope domain.TenantScope, principalID, endpointScope, key, requestHash string, status int, body []byte) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE idempotency_keys
+		SET response_status = $1, response_body = $2
+		WHERE tenant_id = $3 AND principal_id = $4 AND endpoint_scope = $5 AND key = $6 AND request_hash = $7 AND response_status IS NULL`,
+		status, pgBytes(body), string(scope.TenantID), principalID, endpointScope, key, requestHash)
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
+func (r idempotencyRepo) DeletePending(ctx context.Context, scope domain.TenantScope, principalID, endpointScope, key string) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `DELETE FROM idempotency_keys
+		WHERE tenant_id = $1 AND principal_id = $2 AND endpoint_scope = $3 AND key = $4 AND response_status IS NULL`,
+		string(scope.TenantID), principalID, endpointScope, key)
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
 }
 
 // --- audit ---

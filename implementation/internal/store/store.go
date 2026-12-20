@@ -88,6 +88,10 @@ type RoleRepository interface {
 	ClearRolePermissions(ctx context.Context, roleID domain.ID) error
 	ListRolePermissionCodes(ctx context.Context, roleID domain.ID) ([]string, error)
 	AssignRole(ctx context.Context, scope domain.TenantScope, binding domain.RoleBinding) error
+	// LockTenantRoles serializes last-owner/role-membership checks for a tenant
+	// inside the current transaction (PostgreSQL advisory lock; SQLite write
+	// transactions are already serialized by BEGIN IMMEDIATE).
+	LockTenantRoles(ctx context.Context, scope domain.TenantScope) error
 	ListAdministratorPermissions(ctx context.Context, scope domain.TenantScope, adminID domain.ID) ([]string, error)
 	ListAdministratorRoleIDs(ctx context.Context, scope domain.TenantScope, adminID domain.ID) ([]domain.ID, error)
 	ReplaceAdministratorRoles(ctx context.Context, scope domain.TenantScope, adminID domain.ID, roleIDs []domain.ID, now time.Time, createdBy *domain.ID) error
@@ -129,6 +133,13 @@ type APIKeyRepository interface {
 type IdempotencyRepository interface {
 	Get(ctx context.Context, scope domain.TenantScope, principalID, endpointScope, key string) (domain.IdempotencyRecord, error)
 	Insert(ctx context.Context, record domain.IdempotencyRecord) error
+	// Complete stores the response for a pending reservation matching
+	// requestHash. It returns not_found when the reservation is missing,
+	// already completed, or has a different request hash.
+	Complete(ctx context.Context, scope domain.TenantScope, principalID, endpointScope, key, requestHash string, status int, body []byte) error
+	// DeletePending removes an incomplete reservation (failed/aborted request)
+	// and never deletes a completed response.
+	DeletePending(ctx context.Context, scope domain.TenantScope, principalID, endpointScope, key string) error
 }
 
 // AuditFilter selects and paginates audit events in reverse chronological
