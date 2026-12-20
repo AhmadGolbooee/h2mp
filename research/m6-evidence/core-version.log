@@ -1,0 +1,20 @@
+﻿=== pinned source ===
+commit=9e099131c474a699d2c310bab676d0d717c497f0
+status=
+remote=https://github.com/apernet/hysteria.git
+
+ΓûæΓûêΓûæΓûêΓûæΓûêΓûæΓûêΓûæΓûêΓûÇΓûÇΓûæΓûÇΓûêΓûÇΓûæΓûêΓûÇΓûÇΓûæΓûêΓûÇΓûäΓûæΓûÇΓûêΓûÇΓûæΓûêΓûÇΓûêΓûæΓûæΓûæΓûÇΓûÇΓûä
+ΓûæΓûêΓûÇΓûêΓûæΓûæΓûêΓûæΓûæΓûÇΓûÇΓûêΓûæΓûæΓûêΓûæΓûæΓûêΓûÇΓûÇΓûæΓûêΓûÇΓûäΓûæΓûæΓûêΓûæΓûæΓûêΓûÇΓûêΓûæΓûæΓûæΓûäΓûÇΓûæ
+ΓûæΓûÇΓûæΓûÇΓûæΓûæΓûÇΓûæΓûæΓûÇΓûÇΓûÇΓûæΓûæΓûÇΓûæΓûæΓûÇΓûÇΓûÇΓûæΓûÇΓûæΓûÇΓûæΓûÇΓûÇΓûÇΓûæΓûÇΓûæΓûÇΓûæΓûæΓûæΓûÇΓûÇΓûÇ
+
+a powerful, lightning fast and censorship resistant proxy
+Aperture Internet Laboratory <https://github.com/apernet>
+
+Version:	v2.14.1
+BuildDate:	2026-12-15T21:57:24Z
+BuildType:	release
+Toolchain:	go1.27.3
+CommitHash:	9e099131c474a699d2c310bab676d0d717c497f0
+Platform:	linux
+Architecture:	amd64
+Libraries:	quic-go=github.com/apernet/quic-go/v0.65.1-0.20261109005002-2895f039137a

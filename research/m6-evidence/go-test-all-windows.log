@@ -1,0 +1,29 @@
+﻿?   	h2mp.local/h2mp/cmd/h2mp	[no test files]
+?   	h2mp.local/h2mp/cmd/h2mp-agent	[no test files]
+?   	h2mp.local/h2mp/cmd/h2mp-authd	[no test files]
+ok  	h2mp.local/h2mp/cmd/h2mp-helper	3.104s
+?   	h2mp.local/h2mp/cmd/h2mp-server	[no test files]
+ok  	h2mp.local/h2mp/internal/agent	8.220s
+ok  	h2mp.local/h2mp/internal/agentgw	2.090s
+ok  	h2mp.local/h2mp/internal/agentproto	1.443s
+ok  	h2mp.local/h2mp/internal/api	11.355s
+ok  	h2mp.local/h2mp/internal/app	11.097s
+ok  	h2mp.local/h2mp/internal/authd	1.981s
+ok  	h2mp.local/h2mp/internal/cli	1.163s
+ok  	h2mp.local/h2mp/internal/config	1.192s
+ok  	h2mp.local/h2mp/internal/core	1.779s
+ok  	h2mp.local/h2mp/internal/crypto	0.891s
+ok  	h2mp.local/h2mp/internal/domain	0.851s
+ok  	h2mp.local/h2mp/internal/helper	1.395s
+ok  	h2mp.local/h2mp/internal/logging	0.772s
+ok  	h2mp.local/h2mp/internal/ops	5.155s
+ok  	h2mp.local/h2mp/internal/release	1.918s
+ok  	h2mp.local/h2mp/internal/server	2.394s
+?   	h2mp.local/h2mp/internal/store	[no test files]
+ok  	h2mp.local/h2mp/internal/store/migrations	0.923s
+ok  	h2mp.local/h2mp/internal/store/postgres	0.434s
+ok  	h2mp.local/h2mp/internal/store/sqlite	4.360s
+?   	h2mp.local/h2mp/internal/store/storetest	[no test files]
+ok  	h2mp.local/h2mp/internal/testutil	2.242s
+ok  	h2mp.local/h2mp/internal/version	1.561s
+test_exit=0

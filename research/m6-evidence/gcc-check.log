@@ -1,0 +1,3 @@
+﻿go_version=go version go1.27.3 windows/amd64
+windows_gcc=False
+wsl_gcc=
