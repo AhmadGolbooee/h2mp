@@ -8,7 +8,7 @@
   - `6a80bea` — M5: extend helper core file, binary verification and instance unit support
   - `7d4079c` — M5: implement core desired-state, operations tasks, instance service and Agent execution
   - `0342091` — M5: add Core integration docs, provenance inventory, constraints and Linux harness
-  - `research/m5-evidence/` + reports/progress commit (hash recorded in follow-up commit)
+  - `627e838` — M5: add preflight, completion report, evidence and progress log (plus this hash-record follow-up commit)
 - **Decision:** M5 complete within authorized scope. No ADR change, no database schema migration, no new H2MP Go module dependency; API additions are additive and documented in `docs/core-integration.md`.
 
 ## 1. Implemented functionality
