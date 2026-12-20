@@ -1458,6 +1458,29 @@ func (r instanceRepo) List(ctx context.Context, scope domain.TenantScope, limit 
 	return out, rows.Err()
 }
 
+func (r instanceRepo) ListAll(ctx context.Context, limit int) ([]domain.HysteriaInstance, error) {
+	if limit <= 0 {
+		limit = 1000
+	}
+	if limit > 5000 {
+		limit = 5000
+	}
+	rows, err := r.s.q().QueryContext(ctx, `SELECT `+instanceColumns+` FROM hysteria_instances ORDER BY created_at ASC, id ASC LIMIT ?`, limit)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.HysteriaInstance
+	for rows.Next() {
+		item, scanErr := scanHysteriaInstance(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
 func (r instanceRepo) Update(ctx context.Context, scope domain.TenantScope, instance domain.HysteriaInstance) error {
 	if err := scope.Validate(); err != nil {
 		return err

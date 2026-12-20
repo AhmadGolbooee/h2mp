@@ -87,14 +87,6 @@ func (s *Service) CreateInstance(ctx context.Context, principal *Principal, inpu
 		return view, domain.ValidationError("config", "%s", safeCoreError(err))
 	}
 	now := s.now()
-	doc, err := core.GenerateConfigDocument(input.Config, input.Name, now)
-	if err != nil {
-		return view, domain.ValidationError("config", "could not generate core configuration")
-	}
-	docJSON, err := json.Marshal(doc)
-	if err != nil {
-		return view, domain.NewError(domain.ProblemInternalError, "config encoding failed")
-	}
 	instanceID, err := s.nextID()
 	if err != nil {
 		return view, err
@@ -103,16 +95,6 @@ func (s *Service) CreateInstance(ctx context.Context, principal *Principal, inpu
 	if err != nil {
 		return view, err
 	}
-	aad := instanceConfigAAD(scope.TenantID, instanceID, 1)
-	encrypted, err := s.EncryptSecret(docJSON, aad)
-	if err != nil {
-		return view, domain.NewError(domain.ProblemInternalError, "config encryption failed")
-	}
-	validationJSON, _ := json.Marshal(map[string]any{
-		"valid": true, "certificate_fingerprint": doc.Certificate.FingerprintSHA256,
-		"certificate_serial": doc.Certificate.Serial, "certificate_not_after": doc.Certificate.NotAfter,
-		"core_version": version.Version,
-	})
 	createdBy := principalAdministratorID(principal)
 	instance := domain.HysteriaInstance{
 		ID: instanceID, TenantID: scope.TenantID, ServerID: local.ServerID, Name: input.Name,
@@ -120,14 +102,37 @@ func (s *Service) CreateInstance(ctx context.Context, principal *Principal, inpu
 		UnitName: "h2mp-instance@" + input.Name + ".service", Enabled: true,
 		CreatedAt: now, UpdatedAt: now, Version: 1,
 	}
-	config := domain.ServerConfiguration{
-		ID: configID, TenantID: scope.TenantID, InstanceID: instanceID, Generation: 1,
-		Status: domain.ConfigValidated, ConfigDocument: encrypted, ConfigSHA256: doc.ConfigSHA256,
-		ValidationResult: string(validationJSON), CreatedBy: createdBy, CreatedAt: now,
-	}
+	var config domain.ServerConfiguration
 	err = s.store.WithTx(ctx, func(tx store.Store) error {
 		if err := tx.Instances().Create(ctx, scope, instance); err != nil {
 			return err
+		}
+		prepared, err := s.prepareInstanceConfigTx(ctx, tx, scope, local.ServerID, instanceID, input.Config, nil, now)
+		if err != nil {
+			return err
+		}
+		doc, err := core.GenerateConfigDocument(prepared, input.Name, now)
+		if err != nil {
+			return domain.ValidationError("config", "could not generate core configuration")
+		}
+		docJSON, err := json.Marshal(doc)
+		if err != nil {
+			return domain.NewError(domain.ProblemInternalError, "config encoding failed")
+		}
+		aad := instanceConfigAAD(scope.TenantID, instanceID, 1)
+		encrypted, err := s.EncryptSecret(docJSON, aad)
+		if err != nil {
+			return domain.NewError(domain.ProblemInternalError, "config encryption failed")
+		}
+		validationJSON, _ := json.Marshal(map[string]any{
+			"valid": true, "certificate_fingerprint": doc.Certificate.FingerprintSHA256,
+			"certificate_serial": doc.Certificate.Serial, "certificate_not_after": doc.Certificate.NotAfter,
+			"core_version": version.Version,
+		})
+		config = domain.ServerConfiguration{
+			ID: configID, TenantID: scope.TenantID, InstanceID: instanceID, Generation: 1,
+			Status: domain.ConfigValidated, ConfigDocument: encrypted, ConfigSHA256: doc.ConfigSHA256,
+			ValidationResult: string(validationJSON), CreatedBy: createdBy, CreatedAt: now,
 		}
 		if err := tx.Configurations().Create(ctx, scope, config); err != nil {
 			return err
@@ -139,6 +144,7 @@ func (s *Service) CreateInstance(ctx context.Context, principal *Principal, inpu
 	if err != nil {
 		return view, err
 	}
+	s.triggerAuthdSync()
 	view.Instance = instance
 	meta, err := s.configMeta(ctx, scope, config)
 	if err != nil {
@@ -300,10 +306,11 @@ func (s *Service) ValidateInstanceConfig(ctx context.Context, principal *Princip
 	if _, err := s.store.Instances().Get(ctx, scope, id); err != nil {
 		return nil, err
 	}
-	if err := core.ValidateConfigInput(&input); err != nil {
-		return nil, domain.ValidationError("config", "%s", safeCoreError(err))
+	normalized, err := normalizeHTTPForValidation(input)
+	if err != nil {
+		return nil, err
 	}
-	return map[string]any{"valid": true, "normalized_config": core.RedactedConfig(input)}, nil
+	return map[string]any{"valid": true, "normalized_config": core.RedactedConfig(normalized)}, nil
 }
 
 // CreateConfigRevision stores a new validated encrypted revision.
@@ -335,29 +342,38 @@ func (s *Service) CreateConfigRevision(ctx context.Context, principal *Principal
 		generation = revs[0].Generation + 1
 	}
 	now := s.now()
-	doc, err := core.GenerateConfigDocument(input, instance.Name, now)
+	previous, err := s.previousHTTPEndpoint(ctx, scope, id)
 	if err != nil {
-		return meta, domain.ValidationError("config", "could not generate core configuration")
+		return meta, err
 	}
-	docJSON, _ := json.Marshal(doc)
 	configID, err := s.nextID()
 	if err != nil {
 		return meta, err
 	}
-	encrypted, err := s.EncryptSecret(docJSON, instanceConfigAAD(scope.TenantID, id, generation))
-	if err != nil {
-		return meta, domain.NewError(domain.ProblemInternalError, "config encryption failed")
-	}
-	validationJSON, _ := json.Marshal(map[string]any{
-		"valid": true, "certificate_fingerprint": doc.Certificate.FingerprintSHA256,
-		"certificate_serial": doc.Certificate.Serial, "certificate_not_after": doc.Certificate.NotAfter,
-	})
-	cfg := domain.ServerConfiguration{
-		ID: configID, TenantID: scope.TenantID, InstanceID: id, Generation: generation,
-		Status: domain.ConfigValidated, ConfigDocument: encrypted, ConfigSHA256: doc.ConfigSHA256,
-		ValidationResult: string(validationJSON), CreatedBy: principalAdministratorID(principal), CreatedAt: now,
-	}
+	var cfg domain.ServerConfiguration
 	err = s.store.WithTx(ctx, func(tx store.Store) error {
+		prepared, err := s.prepareInstanceConfigTx(ctx, tx, scope, instance.ServerID, id, input, previous, now)
+		if err != nil {
+			return err
+		}
+		doc, err := core.GenerateConfigDocument(prepared, instance.Name, now)
+		if err != nil {
+			return domain.ValidationError("config", "could not generate core configuration")
+		}
+		docJSON, _ := json.Marshal(doc)
+		encrypted, err := s.EncryptSecret(docJSON, instanceConfigAAD(scope.TenantID, id, generation))
+		if err != nil {
+			return domain.NewError(domain.ProblemInternalError, "config encryption failed")
+		}
+		validationJSON, _ := json.Marshal(map[string]any{
+			"valid": true, "certificate_fingerprint": doc.Certificate.FingerprintSHA256,
+			"certificate_serial": doc.Certificate.Serial, "certificate_not_after": doc.Certificate.NotAfter,
+		})
+		cfg = domain.ServerConfiguration{
+			ID: configID, TenantID: scope.TenantID, InstanceID: id, Generation: generation,
+			Status: domain.ConfigValidated, ConfigDocument: encrypted, ConfigSHA256: doc.ConfigSHA256,
+			ValidationResult: string(validationJSON), CreatedBy: principalAdministratorID(principal), CreatedAt: now,
+		}
 		if err := tx.Configurations().Create(ctx, scope, cfg); err != nil {
 			return err
 		}
@@ -368,6 +384,7 @@ func (s *Service) CreateConfigRevision(ctx context.Context, principal *Principal
 	if err != nil {
 		return meta, err
 	}
+	s.triggerAuthdSync()
 	return s.configMeta(ctx, scope, cfg)
 }
 
@@ -403,6 +420,11 @@ func (s *Service) ApplyInstanceConfig(ctx context.Context, principal *Principal,
 	targetDoc, err := s.decryptConfigDocument(ctx, scope, target)
 	if err != nil {
 		return zero, err
+	}
+	if targetDoc.Input.Auth.Type == "http" && s.authdCoord != nil {
+		if err := s.authdCoord.EnsureInstance(ctx, string(id)); err != nil {
+			return zero, domain.NewError(domain.ProblemServiceUnavailable, "authentication daemon is not ready for instance")
+		}
 	}
 	var prevGen int64
 	var prevSHA, prevFP string

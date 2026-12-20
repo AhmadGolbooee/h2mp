@@ -220,6 +220,8 @@ type Service struct {
 	dummyHash   string
 	version     string
 	opsEngine   *ops.Engine
+	authdState  *authdServiceState
+	authdCoord  AuthdCoordinator
 }
 
 // New validates dependencies and constructs Service; missing master key fails closed.
@@ -264,6 +266,7 @@ func New(opts Options) (*Service, error) {
 		cursorKey:   crypto.DeriveCursorKey(opts.MasterKey),
 		dummyHash:   dummyHash,
 		version:     opts.Version,
+		authdState:  newAuthdServiceState(),
 	}
 	opsEngine, err := ops.New(ops.Options{
 		Store: opts.Store, Clock: opts.Clock, IDs: opts.IDs,

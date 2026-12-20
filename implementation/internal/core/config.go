@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/url"
 	"path"
 	"regexp"
 	"sort"
@@ -168,26 +167,25 @@ func ValidateConfigInput(input *ConfigInput) error {
 		input.Auth.UserPass = normalized
 		input.Auth.Type = "userpass"
 	case "http", "https":
-		if input.Auth.Password != "" || len(input.Auth.UserPass) > 0 || input.Auth.HTTP == nil {
+		if input.Auth.Password != "" || len(input.Auth.UserPass) > 0 {
 			return errors.New("core: invalid http authentication configuration")
+		}
+		if input.Auth.HTTP == nil {
+			// M6 CP supplies the authd callback URL/secret during config generation.
+			input.Auth.HTTP = &AuthHTTPInput{}
+			input.Auth.Type = "http"
+			break
 		}
 		if input.Auth.HTTP.Insecure {
 			return errors.New("core: auth.http.insecure=true is forbidden for managed instances")
 		}
-		u, err := url.Parse(input.Auth.HTTP.URL)
-		if err != nil || u.Scheme != "https" || u.User != nil || u.Host == "" || u.Path == "" || len(input.Auth.HTTP.URL) > 512 {
-			return errors.New("core: auth.http.url must be a loopback https URL")
+		if input.Auth.HTTP.URL == "" {
+			// Auto-configured by CP for authd; RenderYAML requires a finalized URL.
+			input.Auth.Type = "http"
+			break
 		}
-		host := u.Hostname()
-		ip := net.ParseIP(host)
-		if ip == nil || !ip.IsLoopback() {
-			return errors.New("core: auth.http.url must use a loopback IP address")
-		}
-		if port := u.Port(); port != "" {
-			p, err := strconv.Atoi(port)
-			if err != nil || p < 1 || p > 65535 {
-				return errors.New("core: invalid auth.http.url port")
-			}
+		if err := validateCallbackURL(input.Auth.HTTP.URL, false); err != nil {
+			return err
 		}
 		input.Auth.Type = "http"
 	default:
@@ -340,6 +338,12 @@ func RenderYAML(input ConfigInput, statsSecret, instanceName string) (string, er
 			b.WriteString("    " + yamlString(user) + ": " + yamlString(input.Auth.UserPass[user]) + "\n")
 		}
 	case "http":
+		if input.Auth.HTTP == nil || input.Auth.HTTP.URL == "" {
+			return "", errors.New("core: auth.http.url is not finalized")
+		}
+		if err := validateCallbackURL(input.Auth.HTTP.URL, false); err != nil {
+			return "", err
+		}
 		b.WriteString("  http:\n")
 		b.WriteString("    url: " + yamlString(input.Auth.HTTP.URL) + "\n")
 		b.WriteString("    insecure: false\n")
@@ -467,7 +471,8 @@ func RedactedConfig(input ConfigInput) map[string]any {
 		"traffic_stats_port": input.TrafficStatsPort,
 	}
 	if input.Auth.HTTP != nil {
-		out["auth"].(map[string]any)["http_url"] = input.Auth.HTTP.URL
+		out["auth"].(map[string]any)["http_url"] = RedactCallbackURL(input.Auth.HTTP.URL)
+		out["auth"].(map[string]any)["http_credentials_configured"] = CallbackURLHasCredentials(input.Auth.HTTP.URL)
 	}
 	if len(input.TLS.ClientCAPEM) > 0 {
 		out["tls"].(map[string]any)["client_ca_pem"] = "[REDACTED]"

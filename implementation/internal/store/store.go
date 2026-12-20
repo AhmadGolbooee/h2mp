@@ -48,6 +48,11 @@ type Store interface {
 	Instances() InstanceRepository
 	Configurations() ServerConfigurationRepository
 	Usage() UsageRepository
+	Users() ClientUserRepository
+	Credentials() UserCredentialRepository
+	AccessProfiles() AccessProfileRepository
+	AuthPolicies() AuthenticationPolicyRepository
+	PortAllocations() PortAllocationRepository
 }
 
 // InstallationRepository manages the singleton installation record.
@@ -215,6 +220,9 @@ type InstanceRepository interface {
 	Create(ctx context.Context, scope domain.TenantScope, instance domain.HysteriaInstance) error
 	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.HysteriaInstance, error)
 	List(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.HysteriaInstance, error)
+	// ListAll returns instances across tenants for the node-level authd state
+	// builder. It is never exposed through tenant-facing API handlers.
+	ListAll(ctx context.Context, limit int) ([]domain.HysteriaInstance, error)
 	// Update applies mutable state fields with optimistic version matching and increments version.
 	Update(ctx context.Context, scope domain.TenantScope, instance domain.HysteriaInstance) error
 }
@@ -251,4 +259,51 @@ type UsageRepository interface {
 	InsertEvent(ctx context.Context, scope domain.TenantScope, event domain.TrafficUsageEvent) (UsageInsertResult, error)
 	// Totals returns event and bucket sums for a user in the tenant scope.
 	Totals(ctx context.Context, scope domain.TenantScope, userID domain.ID) (domain.UsageTotals, error)
+}
+
+// ClientUserRepository manages tenant-scoped client users.
+type ClientUserRepository interface {
+	Create(ctx context.Context, scope domain.TenantScope, user domain.ClientUser) error
+	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.ClientUser, error)
+	GetByUsername(ctx context.Context, scope domain.TenantScope, username string) (domain.ClientUser, error)
+	List(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.ClientUser, error)
+	Update(ctx context.Context, scope domain.TenantScope, user domain.ClientUser) error
+}
+
+// UserCredentialRepository manages client credentials (active/revoked).
+type UserCredentialRepository interface {
+	Create(ctx context.Context, scope domain.TenantScope, cred domain.UserCredential) error
+	GetActiveForUser(ctx context.Context, scope domain.TenantScope, userID domain.ID, kind domain.UserCredentialKind) (domain.UserCredential, error)
+	GetByLookupHash(ctx context.Context, scope domain.TenantScope, lookupHash string) (domain.UserCredential, error)
+	ListByUser(ctx context.Context, scope domain.TenantScope, userID domain.ID) ([]domain.UserCredential, error)
+	Revoke(ctx context.Context, scope domain.TenantScope, id domain.ID, revokedAt time.Time) error
+}
+
+// AccessProfileRepository manages access profiles.
+type AccessProfileRepository interface {
+	Create(ctx context.Context, scope domain.TenantScope, profile domain.AccessProfile) error
+	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.AccessProfile, error)
+	GetByName(ctx context.Context, scope domain.TenantScope, name string) (domain.AccessProfile, error)
+	List(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.AccessProfile, error)
+	Update(ctx context.Context, scope domain.TenantScope, profile domain.AccessProfile) error
+	Delete(ctx context.Context, scope domain.TenantScope, id domain.ID) error
+	ClearDefault(ctx context.Context, scope domain.TenantScope, exceptID *domain.ID, now time.Time) error
+}
+
+// AuthenticationPolicyRepository manages per-tenant/instance auth policies.
+type AuthenticationPolicyRepository interface {
+	Create(ctx context.Context, scope domain.TenantScope, policy domain.AuthenticationPolicy) error
+	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.AuthenticationPolicy, error)
+	List(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.AuthenticationPolicy, error)
+	Update(ctx context.Context, scope domain.TenantScope, policy domain.AuthenticationPolicy) error
+	Delete(ctx context.Context, scope domain.TenantScope, id domain.ID) error
+	GetEffectiveForInstance(ctx context.Context, scope domain.TenantScope, instanceID domain.ID) (domain.AuthenticationPolicy, error)
+}
+
+// PortAllocationRepository manages loopback adapter port reservations in the
+// existing port_allocations table. M6 only allocates TCP adapter ports.
+type PortAllocationRepository interface {
+	Allocate(ctx context.Context, scope domain.TenantScope, serverID, instanceID domain.ID, purpose string, start, end int, now time.Time) (int, error)
+	Reserve(ctx context.Context, scope domain.TenantScope, serverID, instanceID domain.ID, purpose string, port int, now time.Time) error
+	ReleaseByInstance(ctx context.Context, scope domain.TenantScope, instanceID domain.ID, now time.Time) error
 }

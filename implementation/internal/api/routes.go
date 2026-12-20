@@ -118,6 +118,46 @@ func (h *Handler) registerRoutes() {
 			Idempotent: true, CacheResponse: true, Documented: true, OperationID: "instance" + strings.ToUpper(action[:1]) + action[1:], Summary: "Enqueue instance " + action + " operation", Tags: []string{"instances"}, SuccessStatus: http.StatusAccepted})
 	}
 
+	// M6 client users, credentials, access profiles and authentication policies.
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/users", Handler: h.handleListUsers, Auth: authAny, Permission: "user:read",
+		Documented: true, OperationID: "listUsers", Summary: "List client users", Tags: []string{"users"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/users", Handler: h.handleCreateUser, Auth: authAny, Permission: "user:write",
+		JSONBody: true, Idempotent: true, CacheResponse: false, Documented: true, OperationID: "createUser", Summary: "Create client user with one-time credential", Tags: []string{"users"}, RequestBody: "CreateUserRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/users/{id}", Handler: h.handleGetUser, Auth: authAny, Permission: "user:read",
+		Documented: true, OperationID: "getUser", Summary: "Get client user", Tags: []string{"users"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/users/{id}", Handler: h.handleUpdateUser, Auth: authAny, Permission: "user:write",
+		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "updateUser", Summary: "Update client user", Tags: []string{"users"}, RequestBody: "UpdateUserRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/users/{id}", Handler: h.handleDeleteUser, Auth: authAny, Permission: "user:delete",
+		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "deleteUser", Summary: "Soft-delete client user", Tags: []string{"users"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/users/{id}/enable", Handler: h.handleSetUserEnabled(true), Auth: authAny, Permission: "user:write",
+		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "enableUser", Summary: "Enable client user", Tags: []string{"users"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/users/{id}/disable", Handler: h.handleSetUserEnabled(false), Auth: authAny, Permission: "user:write",
+		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "disableUser", Summary: "Disable client user", Tags: []string{"users"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/users/{id}/credentials/rotate", Handler: h.handleRotateUserCredential, Auth: authAny, Permission: "user:write",
+		Idempotent: true, CacheResponse: false, Documented: true, OperationID: "rotateUserCredential", Summary: "Rotate client credential (secret shown once)", Tags: []string{"users"}, RequestBody: "RotateCredentialRequest"})
+
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/access-profiles", Handler: h.handleListAccessProfiles, Auth: authAny, Permission: "profile:read",
+		Documented: true, OperationID: "listAccessProfiles", Summary: "List access profiles", Tags: []string{"access-profiles"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/access-profiles", Handler: h.handleCreateAccessProfile, Auth: authAny, Permission: "profile:write",
+		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "createAccessProfile", Summary: "Create access profile", Tags: []string{"access-profiles"}, RequestBody: "AccessProfileRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/access-profiles/{id}", Handler: h.handleGetAccessProfile, Auth: authAny, Permission: "profile:read",
+		Documented: true, OperationID: "getAccessProfile", Summary: "Get access profile", Tags: []string{"access-profiles"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/access-profiles/{id}", Handler: h.handleUpdateAccessProfile, Auth: authAny, Permission: "profile:write",
+		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "updateAccessProfile", Summary: "Update access profile", Tags: []string{"access-profiles"}, RequestBody: "AccessProfileRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/access-profiles/{id}", Handler: h.handleDeleteAccessProfile, Auth: authAny, Permission: "profile:write",
+		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "deleteAccessProfile", Summary: "Delete access profile", Tags: []string{"access-profiles"}, SuccessStatus: http.StatusNoContent})
+
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/auth-policies", Handler: h.handleListAuthPolicies, Auth: authAny, Permission: "policy:read",
+		Documented: true, OperationID: "listAuthPolicies", Summary: "List authentication policies", Tags: []string{"auth-policies"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/auth-policies", Handler: h.handleCreateAuthPolicy, Auth: authAny, Permission: "policy:write",
+		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "createAuthPolicy", Summary: "Create authentication policy", Tags: []string{"auth-policies"}, RequestBody: "AuthPolicyRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/auth-policies/{id}", Handler: h.handleGetAuthPolicy, Auth: authAny, Permission: "policy:read",
+		Documented: true, OperationID: "getAuthPolicy", Summary: "Get authentication policy", Tags: []string{"auth-policies"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/auth-policies/{id}", Handler: h.handleUpdateAuthPolicy, Auth: authAny, Permission: "policy:write",
+		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "updateAuthPolicy", Summary: "Update authentication policy", Tags: []string{"auth-policies"}, RequestBody: "AuthPolicyRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/auth-policies/{id}", Handler: h.handleDeleteAuthPolicy, Auth: authAny, Permission: "policy:write",
+		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "deleteAuthPolicy", Summary: "Delete authentication policy", Tags: []string{"auth-policies"}, SuccessStatus: http.StatusNoContent})
+
 	// Operations (M4 typed operations history and safe cancel/retry).
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/operations", Handler: h.handleListOperations, Auth: authAny, Permission: "operations:read",
 		Documented: true, OperationID: "listOperations", Summary: "List recent operations", Tags: []string{"operations"}})
