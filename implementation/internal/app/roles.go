@@ -28,6 +28,35 @@ type UpdateRoleInput struct {
 	Permissions *[]string
 }
 
+func permissionSet(codes []string) map[string]struct{} {
+	out := make(map[string]struct{}, len(codes))
+	for _, code := range codes {
+		out[code] = struct{}{}
+	}
+	return out
+}
+
+func ensureDelegablePermissions(codes []string, caller map[string]struct{}) error {
+	for _, code := range codes {
+		if _, ok := caller[code]; !ok {
+			return domain.NewError(domain.ProblemForbidden, "cannot delegate permission the caller does not hold")
+		}
+	}
+	return nil
+}
+
+func (s *Service) ensureDelegableRole(ctx context.Context, st store.Store, scope domain.TenantScope, roleID domain.ID, caller map[string]struct{}) error {
+	role, err := s.tenantRoleByID(ctx, st, scope, roleID)
+	if err != nil {
+		return err
+	}
+	codes, err := st.Roles().ListRolePermissionCodes(ctx, role.ID)
+	if err != nil {
+		return err
+	}
+	return ensureDelegablePermissions(codes, caller)
+}
+
 func validatePermissionList(codes []string) error {
 	if len(codes) == 0 {
 		return domain.ValidationError("permissions", "at least one permission is required")
@@ -137,6 +166,13 @@ func (s *Service) CreateRole(ctx context.Context, principal *Principal, input Cr
 	if err := validatePermissionList(input.Permissions); err != nil {
 		return zero, err
 	}
+	callerPerms, err := s.EffectivePermissions(ctx, principal)
+	if err != nil {
+		return zero, err
+	}
+	if err := ensureDelegablePermissions(input.Permissions, callerPerms); err != nil {
+		return zero, err
+	}
 	id, err := s.nextID()
 	if err != nil {
 		return zero, err
@@ -186,6 +222,10 @@ func (s *Service) UpdateRole(ctx context.Context, principal *Principal, id domai
 	if err != nil {
 		return zero, err
 	}
+	callerPerms, err := s.EffectivePermissions(ctx, principal)
+	if err != nil {
+		return zero, err
+	}
 	var out RoleWithPermissions
 	err = s.store.WithTx(ctx, func(tx store.Store) error {
 		role, err := s.tenantRoleByID(ctx, tx, scope, id)
@@ -194,6 +234,13 @@ func (s *Service) UpdateRole(ctx context.Context, principal *Principal, id domai
 		}
 		if role.IsBuiltin {
 			return domain.ConflictError("built-in roles are immutable")
+		}
+		currentCodes, err := tx.Roles().ListRolePermissionCodes(ctx, role.ID)
+		if err != nil {
+			return err
+		}
+		if err := ensureDelegablePermissions(currentCodes, callerPerms); err != nil {
+			return err
 		}
 		if input.Name != nil {
 			name := strings.TrimSpace(*input.Name)
@@ -216,6 +263,9 @@ func (s *Service) UpdateRole(ctx context.Context, principal *Principal, id domai
 		}
 		if input.Permissions != nil {
 			if err := validatePermissionList(*input.Permissions); err != nil {
+				return err
+			}
+			if err := ensureDelegablePermissions(*input.Permissions, callerPerms); err != nil {
 				return err
 			}
 			if err := tx.Roles().ClearRolePermissions(ctx, role.ID); err != nil {
@@ -258,6 +308,10 @@ func (s *Service) DeleteRole(ctx context.Context, principal *Principal, id domai
 	if err != nil {
 		return err
 	}
+	callerPerms, err := s.EffectivePermissions(ctx, principal)
+	if err != nil {
+		return err
+	}
 	return s.store.WithTx(ctx, func(tx store.Store) error {
 		role, err := s.tenantRoleByID(ctx, tx, scope, id)
 		if err != nil {
@@ -265,6 +319,13 @@ func (s *Service) DeleteRole(ctx context.Context, principal *Principal, id domai
 		}
 		if role.IsBuiltin {
 			return domain.ConflictError("built-in roles cannot be deleted")
+		}
+		currentCodes, err := tx.Roles().ListRolePermissionCodes(ctx, role.ID)
+		if err != nil {
+			return err
+		}
+		if err := ensureDelegablePermissions(currentCodes, callerPerms); err != nil {
+			return err
 		}
 		bindings, err := tx.Roles().CountRoleBindings(ctx, scope, role.ID)
 		if err != nil {

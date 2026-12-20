@@ -148,6 +148,10 @@ func (s *Service) CreateAdmin(ctx context.Context, principal *Principal, input C
 	if err != nil {
 		return zero, "", err
 	}
+	callerPerms, err := s.EffectivePermissions(ctx, principal)
+	if err != nil {
+		return zero, "", err
+	}
 	username := strings.TrimSpace(input.Username)
 	if err := domain.ValidateUsername("username", username); err != nil {
 		return zero, "", err
@@ -200,6 +204,13 @@ func (s *Service) CreateAdmin(ctx context.Context, principal *Principal, input C
 		for _, roleID := range roleIDs {
 			role, err := s.tenantRoleByID(ctx, tx, scope, roleID)
 			if err != nil {
+				return err
+			}
+			codes, err := tx.Roles().ListRolePermissionCodes(ctx, role.ID)
+			if err != nil {
+				return err
+			}
+			if err := ensureDelegablePermissions(codes, callerPerms); err != nil {
 				return err
 			}
 			roles = append(roles, role)
@@ -273,6 +284,13 @@ func (s *Service) UpdateAdmin(ctx context.Context, principal *Principal, id doma
 	if err != nil {
 		return domain.Administrator{}, err
 	}
+	var callerPerms map[string]struct{}
+	if input.RoleIDs != nil {
+		callerPerms, err = s.EffectivePermissions(ctx, principal)
+		if err != nil {
+			return domain.Administrator{}, err
+		}
+	}
 	admin, err := s.store.Administrators().Get(ctx, scope, id)
 	if err != nil {
 		return domain.Administrator{}, err
@@ -308,7 +326,7 @@ func (s *Service) UpdateAdmin(ctx context.Context, principal *Principal, id doma
 	err = s.store.WithTx(ctx, func(tx store.Store) error {
 		if input.RoleIDs != nil {
 			for _, roleID := range *input.RoleIDs {
-				if _, err := s.tenantRoleByID(ctx, tx, scope, roleID); err != nil {
+				if err := s.ensureDelegableRole(ctx, tx, scope, roleID, callerPerms); err != nil {
 					return err
 				}
 			}

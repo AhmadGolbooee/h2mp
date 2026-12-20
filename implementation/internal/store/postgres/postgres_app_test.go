@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"encoding/base32"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,6 +14,110 @@ import (
 	"h2mp.local/h2mp/internal/store/postgres"
 	"h2mp.local/h2mp/internal/testutil"
 )
+
+func TestPostgresConcurrentLastOwnerRemovalKeepsAnOwner(t *testing.T) {
+	ctx := context.Background()
+	_, dsn := createSchema(t)
+	clock := testutil.NewFixedClock(fixedNow())
+	st, err := postgres.Open(ctx, dsn, store.Options{Clock: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.Migrate(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	master, err := crypto.GenerateMasterKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := app.DefaultConfig()
+	cfg.PasswordParams = crypto.PasswordParams{MemoryKiB: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32}
+	svc, err := app.New(app.Options{Store: st, Clock: clock, MasterKey: master, Config: cfg, Version: "pg-test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	boot, err := svc.Bootstrap(ctx, app.BootstrapInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerLogin, err := svc.Login(ctx, app.LoginInput{Username: "owner", Password: boot.OneTimePassword})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := svc.AuthenticateSession(ctx, ownerLogin.SessionToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed, err := svc.ChangePassword(ctx, owner, boot.OneTimePassword, "pg-owner-passphrase")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err = svc.AuthenticateSession(ctx, changed.SessionToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roles, err := svc.ListRoles(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ownerRoleID domain.ID
+	for _, role := range roles {
+		if role.Role.Name == "Owner" {
+			ownerRoleID = role.Role.ID
+		}
+	}
+	if ownerRoleID == "" {
+		t.Fatal("Owner role missing")
+	}
+	secondAdmin, oneTime, err := svc.CreateAdmin(ctx, owner, app.CreateAdminInput{Username: "pg-concurrent-owner", RoleIDs: []domain.ID{ownerRoleID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondLogin, err := svc.Login(ctx, app.LoginInput{Username: "pg-concurrent-owner", Password: oneTime})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.AuthenticateSession(ctx, secondLogin.SessionToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 2)
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		results <- svc.DisableAdmin(ctx, owner, secondAdmin.ID)
+	}()
+	go func() {
+		defer wg.Done()
+		results <- svc.DisableAdmin(ctx, second, boot.AdministratorID)
+	}()
+	wg.Wait()
+	close(results)
+	successes, failures := 0, 0
+	for err := range results {
+		if err == nil {
+			successes++
+		} else {
+			failures++
+		}
+	}
+	if successes != 1 || failures != 1 {
+		t.Fatalf("concurrent PG last-owner removal successes=%d failures=%d; want exactly one success and one rejection", successes, failures)
+	}
+	scope, err := domain.NewTenantScope(boot.TenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holders, err := st.Roles().CountRoleHolders(ctx, scope, ownerRoleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if holders < 1 {
+		t.Fatalf("concurrent PG removal left no active Owner (holders=%d)", holders)
+	}
+}
 
 func TestPostgresTOTPEnvelopeAndRewrapWithAppService(t *testing.T) {
 	ctx := context.Background()

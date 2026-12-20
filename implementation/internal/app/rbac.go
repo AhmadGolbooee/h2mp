@@ -492,6 +492,9 @@ func (s *Service) ensureNotLastOwner(ctx context.Context, tx store.Store, scope 
 // ensureOwnerRetained blocks removing the Owner role from the last active Owner.
 // newRoleIDs == nil means the administrator is being disabled/deleted/removed.
 func (s *Service) ensureOwnerRetained(ctx context.Context, tx store.Store, scope domain.TenantScope, targetAdminID domain.ID, newRoleIDs []domain.ID) error {
+	if err := tx.Roles().LockTenantRoles(ctx, scope); err != nil {
+		return err
+	}
 	roles, err := tx.Roles().ListRoles(ctx, &scope)
 	if err != nil {
 		return err
