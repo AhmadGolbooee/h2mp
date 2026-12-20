@@ -37,6 +37,7 @@ type Store interface {
 	Administrators() AdministratorRepository
 	Roles() RoleRepository
 	Sessions() AdminSessionRepository
+	Challenges() ChallengeRepository
 	APIKeys() APIKeyRepository
 	Idempotency() IdempotencyRepository
 	Audit() AuditRepository
@@ -65,23 +66,53 @@ type AdministratorRepository interface {
 	Create(ctx context.Context, scope domain.TenantScope, admin domain.Administrator) error
 	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.Administrator, error)
 	GetByUsername(ctx context.Context, scope domain.TenantScope, username string) (domain.Administrator, error)
+	Update(ctx context.Context, scope domain.TenantScope, admin domain.Administrator) error
+	List(ctx context.Context, scope domain.TenantScope) ([]domain.Administrator, error)
+	ReplaceRecoveryCodes(ctx context.Context, scope domain.TenantScope, adminID domain.ID, codeHashes []string, createdAt time.Time) error
+	ConsumeRecoveryCode(ctx context.Context, scope domain.TenantScope, adminID domain.ID, codeHash string, usedAt time.Time) error
+	DeleteRecoveryCodes(ctx context.Context, scope domain.TenantScope, adminID domain.ID) error
+	CountUnusedRecoveryCodes(ctx context.Context, scope domain.TenantScope, adminID domain.ID) (int, error)
 }
 
 // RoleRepository manages roles, permissions and role bindings.
 type RoleRepository interface {
 	CreateRole(ctx context.Context, role domain.Role) error
 	GetRole(ctx context.Context, roleID domain.ID) (domain.Role, error)
+	UpdateRole(ctx context.Context, role domain.Role) error
+	DeleteRole(ctx context.Context, roleID domain.ID) error
+	ListRoles(ctx context.Context, scope *domain.TenantScope) ([]domain.Role, error)
 	CreatePermission(ctx context.Context, permission domain.Permission) error
 	GetPermissionByCode(ctx context.Context, code string) (domain.Permission, error)
+	ListPermissions(ctx context.Context) ([]domain.Permission, error)
 	GrantPermission(ctx context.Context, roleID, permissionID domain.ID, createdAt time.Time) error
+	ClearRolePermissions(ctx context.Context, roleID domain.ID) error
+	ListRolePermissionCodes(ctx context.Context, roleID domain.ID) ([]string, error)
 	AssignRole(ctx context.Context, scope domain.TenantScope, binding domain.RoleBinding) error
+	ListAdministratorPermissions(ctx context.Context, scope domain.TenantScope, adminID domain.ID) ([]string, error)
+	ListAdministratorRoleIDs(ctx context.Context, scope domain.TenantScope, adminID domain.ID) ([]domain.ID, error)
+	ReplaceAdministratorRoles(ctx context.Context, scope domain.TenantScope, adminID domain.ID, roleIDs []domain.ID, now time.Time, createdBy *domain.ID) error
+	CountRoleHolders(ctx context.Context, scope domain.TenantScope, roleID domain.ID) (int, error)
+	CountRoleBindings(ctx context.Context, scope domain.TenantScope, roleID domain.ID) (int, error)
 }
 
 // AdminSessionRepository manages opaque admin sessions.
 type AdminSessionRepository interface {
 	Create(ctx context.Context, scope domain.TenantScope, session domain.AdminSession) error
 	GetByTokenHash(ctx context.Context, tokenHash string) (domain.AdminSession, error)
+	GetByID(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.AdminSession, error)
+	ListByAdministrator(ctx context.Context, scope domain.TenantScope, adminID domain.ID) ([]domain.AdminSession, error)
+	UpdateLastUsed(ctx context.Context, scope domain.TenantScope, id domain.ID, lastUsed, idleExpiresAt time.Time) error
 	Revoke(ctx context.Context, scope domain.TenantScope, id domain.ID, revokedAt time.Time) error
+	RevokeAllForAdministrator(ctx context.Context, scope domain.TenantScope, adminID domain.ID, revokedAt time.Time, exceptID *domain.ID) (int64, error)
+	RotateToken(ctx context.Context, scope domain.TenantScope, id domain.ID, newTokenHash, newCSRFSecretHash string, now, expiresAt, idleExpiresAt time.Time) (domain.AdminSession, error)
+}
+
+// ChallengeRepository manages short-lived pending TOTP login challenges.
+type ChallengeRepository interface {
+	Create(ctx context.Context, scope domain.TenantScope, challenge domain.TOTPChallenge) error
+	GetByHash(ctx context.Context, challengeHash string) (domain.TOTPChallenge, error)
+	Consume(ctx context.Context, scope domain.TenantScope, id domain.ID, consumedAt time.Time) error
+	DecrementAttempts(ctx context.Context, scope domain.TenantScope, id domain.ID) (int, error)
 }
 
 // APIKeyRepository manages scoped hashed API keys.
@@ -89,6 +120,8 @@ type APIKeyRepository interface {
 	Create(ctx context.Context, scope domain.TenantScope, key domain.APIKey) error
 	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.APIKey, error)
 	GetByPrefix(ctx context.Context, prefix string) (domain.APIKey, error)
+	List(ctx context.Context, scope domain.TenantScope, administratorID *domain.ID) ([]domain.APIKey, error)
+	MarkUsed(ctx context.Context, scope domain.TenantScope, id domain.ID, usedAt time.Time, ipHash *string) error
 	Revoke(ctx context.Context, scope domain.TenantScope, id domain.ID, revokedAt time.Time, reason *string) error
 }
 
@@ -98,11 +131,28 @@ type IdempotencyRepository interface {
 	Insert(ctx context.Context, record domain.IdempotencyRecord) error
 }
 
+// AuditFilter selects and paginates audit events in reverse chronological
+// (ts, id) keyset order.
+type AuditFilter struct {
+	ActorType    *domain.AuditActorType
+	ActorID      *string
+	Action       *string
+	ResourceType *string
+	ResourceID   *string
+	Outcome      *domain.AuditOutcome
+	From         *time.Time
+	To           *time.Time
+	BeforeTS     *time.Time
+	BeforeID     *domain.ID
+	Limit        int
+}
+
 // AuditRepository appends and verifies hash-chained audit events.
 // A nil scope denotes the installation-level chain (tenant_id IS NULL).
 type AuditRepository interface {
 	Append(ctx context.Context, input domain.AuditAppend) (domain.AuditEvent, error)
 	List(ctx context.Context, scope *domain.TenantScope, limit int) ([]domain.AuditEvent, error)
+	Query(ctx context.Context, scope domain.TenantScope, filter AuditFilter) ([]domain.AuditEvent, error)
 	VerifyChain(ctx context.Context, scope *domain.TenantScope) error
 }
 

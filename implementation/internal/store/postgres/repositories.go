@@ -212,26 +212,28 @@ func (r administratorRepo) Create(ctx context.Context, scope domain.TenantScope,
 	_, err := r.s.q().ExecContext(ctx, `INSERT INTO administrators
 		(id, tenant_id, username, email, display_name, password_hash, password_changed_at, status, totp_enabled,
 		 totp_secret_ciphertext, totp_last_counter, failed_login_count, locked_until, last_login_at, locale,
-		 created_at, updated_at, deleted_at, version)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+		 must_change_password, bootstrap_expires_at, created_at, updated_at, deleted_at, version)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
 		string(admin.ID), string(admin.TenantID), admin.Username, pgStringPtr(admin.Email), admin.DisplayName,
 		admin.PasswordHash, pgTimePtr(admin.PasswordChangedAt), string(admin.Status), admin.TOTPEnabled,
 		pgBytes(admin.TOTPSecretCiphertext), counter, admin.FailedLoginCount,
 		pgTimePtr(admin.LockedUntil), pgTimePtr(admin.LastLoginAt), admin.Locale,
+		admin.MustChangePassword, pgTimePtr(admin.BootstrapExpiresAt),
 		admin.CreatedAt.UTC(), admin.UpdatedAt.UTC(), pgTimePtr(admin.DeletedAt), int64(admin.Version))
 	return store.MapError(err)
 }
 
 func scanAdministrator(row interface{ Scan(...any) error }) (domain.Administrator, error) {
 	var out domain.Administrator
-	var passwordChanged, lockedUntil, lastLogin, deleted sql.NullTime
+	var passwordChanged, lockedUntil, lastLogin, deleted, bootstrapExpires sql.NullTime
 	var emailStr sql.NullString
 	var status, locale string
 	var totpCounter sql.NullInt64
 	var version int64
 	if err := row.Scan(&out.ID, &out.TenantID, &out.Username, &emailStr, &out.DisplayName, &out.PasswordHash,
 		&passwordChanged, &status, &out.TOTPEnabled, &out.TOTPSecretCiphertext, &totpCounter,
-		&out.FailedLoginCount, &lockedUntil, &lastLogin, &locale, &out.CreatedAt, &out.UpdatedAt, &deleted, &version); err != nil {
+		&out.FailedLoginCount, &lockedUntil, &lastLogin, &locale, &out.MustChangePassword, &bootstrapExpires,
+		&out.CreatedAt, &out.UpdatedAt, &deleted, &version); err != nil {
 		return out, store.MapError(err)
 	}
 	out.Email = pgNullStringPtr(emailStr)
@@ -245,12 +247,13 @@ func scanAdministrator(row interface{ Scan(...any) error }) (domain.Administrato
 	out.PasswordChangedAt = pgNullTimePtr(passwordChanged)
 	out.LockedUntil = pgNullTimePtr(lockedUntil)
 	out.LastLoginAt = pgNullTimePtr(lastLogin)
+	out.BootstrapExpiresAt = pgNullTimePtr(bootstrapExpires)
 	out.DeletedAt = pgNullTimePtr(deleted)
 	return out, nil
 }
 
 const administratorColumns = `id, tenant_id, username, email, display_name, password_hash, password_changed_at, status, totp_enabled,
- totp_secret_ciphertext, totp_last_counter, failed_login_count, locked_until, last_login_at, locale, created_at, updated_at, deleted_at, version`
+ totp_secret_ciphertext, totp_last_counter, failed_login_count, locked_until, last_login_at, locale, must_change_password, bootstrap_expires_at, created_at, updated_at, deleted_at, version`
 
 func (r administratorRepo) Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.Administrator, error) {
 	if err := scope.Validate(); err != nil {
@@ -266,6 +269,127 @@ func (r administratorRepo) GetByUsername(ctx context.Context, scope domain.Tenan
 	}
 	row := r.s.q().QueryRowContext(ctx, `SELECT `+administratorColumns+` FROM administrators WHERE tenant_id = $1 AND username = $2`, string(scope.TenantID), username)
 	return scanAdministrator(row)
+}
+
+func (r administratorRepo) Update(ctx context.Context, scope domain.TenantScope, admin domain.Administrator) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if admin.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "administrator tenant does not match scope")
+	}
+	if err := admin.Validate(); err != nil {
+		return err
+	}
+	var counter any
+	if admin.TOTPLastCounter != nil {
+		counter = *admin.TOTPLastCounter
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE administrators SET
+		username=$1, email=$2, display_name=$3, password_hash=$4, password_changed_at=$5, status=$6, totp_enabled=$7,
+		totp_secret_ciphertext=$8, totp_last_counter=$9, failed_login_count=$10, locked_until=$11, last_login_at=$12, locale=$13,
+		must_change_password=$14, bootstrap_expires_at=$15, updated_at=$16, deleted_at=$17, version=$18
+		WHERE tenant_id=$19 AND id=$20 AND version=$21`,
+		admin.Username, pgStringPtr(admin.Email), admin.DisplayName, admin.PasswordHash,
+		pgTimePtr(admin.PasswordChangedAt), string(admin.Status), admin.TOTPEnabled,
+		pgBytes(admin.TOTPSecretCiphertext), counter, admin.FailedLoginCount,
+		pgTimePtr(admin.LockedUntil), pgTimePtr(admin.LastLoginAt), admin.Locale,
+		admin.MustChangePassword, pgTimePtr(admin.BootstrapExpiresAt),
+		admin.UpdatedAt.UTC(), pgTimePtr(admin.DeletedAt), int64(admin.Version),
+		string(scope.TenantID), string(admin.ID), int64(admin.Version-1))
+	if err != nil {
+		return store.MapError(err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		var existing int64
+		err := r.s.q().QueryRowContext(ctx, `SELECT version FROM administrators WHERE tenant_id = $1 AND id = $2`, string(scope.TenantID), string(admin.ID)).Scan(&existing)
+		if errors.Is(err, sql.ErrNoRows) {
+			return domain.NotFoundError("administrator not found")
+		}
+		if err != nil {
+			return store.MapError(err)
+		}
+		return domain.ConflictError("administrator version conflict")
+	}
+	return nil
+}
+
+func (r administratorRepo) List(ctx context.Context, scope domain.TenantScope) ([]domain.Administrator, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	rows, err := r.s.q().QueryContext(ctx, `SELECT `+administratorColumns+` FROM administrators WHERE tenant_id = $1 ORDER BY created_at DESC, id DESC`, string(scope.TenantID))
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.Administrator
+	for rows.Next() {
+		admin, scanErr := scanAdministrator(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, admin)
+	}
+	return out, rows.Err()
+}
+
+func (r administratorRepo) ReplaceRecoveryCodes(ctx context.Context, scope domain.TenantScope, adminID domain.ID, codeHashes []string, createdAt time.Time) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	return r.s.WithTx(ctx, func(txStore store.Store) error {
+		tx := txStore.(*Store)
+		if _, err := tx.q().ExecContext(ctx, `DELETE FROM admin_recovery_codes WHERE tenant_id = $1 AND administrator_id = $2`, string(scope.TenantID), string(adminID)); err != nil {
+			return store.MapError(err)
+		}
+		for _, hash := range codeHashes {
+			id, err := tx.nextID()
+			if err != nil {
+				return err
+			}
+			if _, err := tx.q().ExecContext(ctx, `INSERT INTO admin_recovery_codes (id, tenant_id, administrator_id, code_hash, created_at) VALUES ($1,$2,$3,$4,$5)`,
+				string(id), string(scope.TenantID), string(adminID), hash, createdAt.UTC()); err != nil {
+				return store.MapError(err)
+			}
+		}
+		return nil
+	})
+}
+
+func (r administratorRepo) ConsumeRecoveryCode(ctx context.Context, scope domain.TenantScope, adminID domain.ID, codeHash string, usedAt time.Time) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE admin_recovery_codes SET used_at = $1 WHERE tenant_id = $2 AND administrator_id = $3 AND code_hash = $4 AND used_at IS NULL`,
+		usedAt.UTC(), string(scope.TenantID), string(adminID), codeHash)
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
+func (r administratorRepo) DeleteRecoveryCodes(ctx context.Context, scope domain.TenantScope, adminID domain.ID) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `DELETE FROM admin_recovery_codes WHERE tenant_id = $1 AND administrator_id = $2`, string(scope.TenantID), string(adminID))
+	return store.MapError(err)
+}
+
+func (r administratorRepo) CountUnusedRecoveryCodes(ctx context.Context, scope domain.TenantScope, adminID domain.ID) (int, error) {
+	if err := scope.Validate(); err != nil {
+		return 0, err
+	}
+	var count int
+	if err := r.s.q().QueryRowContext(ctx, `SELECT COUNT(*) FROM admin_recovery_codes WHERE tenant_id = $1 AND administrator_id = $2 AND used_at IS NULL`, string(scope.TenantID), string(adminID)).Scan(&count); err != nil {
+		return 0, store.MapError(err)
+	}
+	return count, nil
 }
 
 // --- roles, permissions, bindings ---
@@ -335,6 +459,196 @@ func (r roleRepo) AssignRole(ctx context.Context, scope domain.TenantScope, bind
 	return store.MapError(err)
 }
 
+func (r roleRepo) UpdateRole(ctx context.Context, role domain.Role) error {
+	if err := role.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE roles SET name = $1, description = $2 WHERE id = $3`, role.Name, role.Description, string(role.ID))
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
+func (r roleRepo) DeleteRole(ctx context.Context, roleID domain.ID) error {
+	res, err := r.s.q().ExecContext(ctx, `DELETE FROM roles WHERE id = $1`, string(roleID))
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
+func (r roleRepo) ListRoles(ctx context.Context, scope *domain.TenantScope) ([]domain.Role, error) {
+	var rows *sql.Rows
+	var err error
+	if scope == nil {
+		rows, err = r.s.q().QueryContext(ctx, `SELECT id, tenant_id, name, description, is_builtin FROM roles WHERE tenant_id IS NULL ORDER BY name`)
+	} else {
+		if err := scope.Validate(); err != nil {
+			return nil, err
+		}
+		rows, err = r.s.q().QueryContext(ctx, `SELECT id, tenant_id, name, description, is_builtin FROM roles WHERE tenant_id = $1 ORDER BY name`, string(scope.TenantID))
+	}
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.Role
+	for rows.Next() {
+		var role domain.Role
+		var tenant sql.NullString
+		if err := rows.Scan(&role.ID, &tenant, &role.Name, &role.Description, &role.IsBuiltin); err != nil {
+			return nil, store.MapError(err)
+		}
+		role.TenantID = pgNullIDPtr(tenant)
+		out = append(out, role)
+	}
+	return out, rows.Err()
+}
+
+func (r roleRepo) ListPermissions(ctx context.Context) ([]domain.Permission, error) {
+	rows, err := r.s.q().QueryContext(ctx, `SELECT id, code, description, category FROM permissions ORDER BY code`)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.Permission
+	for rows.Next() {
+		var p domain.Permission
+		if err := rows.Scan(&p.ID, &p.Code, &p.Description, &p.Category); err != nil {
+			return nil, store.MapError(err)
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func (r roleRepo) ClearRolePermissions(ctx context.Context, roleID domain.ID) error {
+	_, err := r.s.q().ExecContext(ctx, `DELETE FROM role_permissions WHERE role_id = $1`, string(roleID))
+	return store.MapError(err)
+}
+
+func (r roleRepo) ListRolePermissionCodes(ctx context.Context, roleID domain.ID) ([]string, error) {
+	rows, err := r.s.q().QueryContext(ctx, `SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE rp.role_id = $1 ORDER BY p.code`, string(roleID))
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, store.MapError(err)
+		}
+		out = append(out, code)
+	}
+	return out, rows.Err()
+}
+
+func (r roleRepo) ListAdministratorPermissions(ctx context.Context, scope domain.TenantScope, adminID domain.ID) ([]string, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	rows, err := r.s.q().QueryContext(ctx, `SELECT DISTINCT p.code
+		FROM role_bindings rb
+		JOIN role_permissions rp ON rp.role_id = rb.role_id
+		JOIN permissions p ON p.id = rp.permission_id
+		WHERE rb.tenant_id = $1 AND rb.administrator_id = $2
+		ORDER BY p.code`, string(scope.TenantID), string(adminID))
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, store.MapError(err)
+		}
+		out = append(out, code)
+	}
+	return out, rows.Err()
+}
+
+func (r roleRepo) ListAdministratorRoleIDs(ctx context.Context, scope domain.TenantScope, adminID domain.ID) ([]domain.ID, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	rows, err := r.s.q().QueryContext(ctx, `SELECT role_id FROM role_bindings WHERE tenant_id = $1 AND administrator_id = $2 ORDER BY role_id`,
+		string(scope.TenantID), string(adminID))
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.ID
+	for rows.Next() {
+		var id domain.ID
+		if err := rows.Scan(&id); err != nil {
+			return nil, store.MapError(err)
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+func (r roleRepo) ReplaceAdministratorRoles(ctx context.Context, scope domain.TenantScope, adminID domain.ID, roleIDs []domain.ID, now time.Time, createdBy *domain.ID) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	return r.s.WithTx(ctx, func(txStore store.Store) error {
+		tx := txStore.(*Store)
+		if _, err := tx.q().ExecContext(ctx, `DELETE FROM role_bindings WHERE tenant_id = $1 AND administrator_id = $2`,
+			string(scope.TenantID), string(adminID)); err != nil {
+			return store.MapError(err)
+		}
+		seen := make(map[domain.ID]bool, len(roleIDs))
+		for _, roleID := range roleIDs {
+			if seen[roleID] {
+				continue
+			}
+			seen[roleID] = true
+			id, err := tx.nextID()
+			if err != nil {
+				return err
+			}
+			if _, err := tx.q().ExecContext(ctx, `INSERT INTO role_bindings (id, tenant_id, administrator_id, role_id, created_at, created_by) VALUES ($1,$2,$3,$4,$5,$6)`,
+				string(id), string(scope.TenantID), string(adminID), string(roleID), now.UTC(), pgIDPtr(createdBy)); err != nil {
+				return store.MapError(err)
+			}
+		}
+		return nil
+	})
+}
+
+func (r roleRepo) CountRoleHolders(ctx context.Context, scope domain.TenantScope, roleID domain.ID) (int, error) {
+	if err := scope.Validate(); err != nil {
+		return 0, err
+	}
+	var count int
+	err := r.s.q().QueryRowContext(ctx, `SELECT COUNT(*)
+		FROM role_bindings rb
+		JOIN administrators a ON a.id = rb.administrator_id AND a.tenant_id = rb.tenant_id
+		WHERE rb.tenant_id = $1 AND rb.role_id = $2 AND a.status = 'active' AND a.deleted_at IS NULL`,
+		string(scope.TenantID), string(roleID)).Scan(&count)
+	if err != nil {
+		return 0, store.MapError(err)
+	}
+	return count, nil
+}
+
+func (r roleRepo) CountRoleBindings(ctx context.Context, scope domain.TenantScope, roleID domain.ID) (int, error) {
+	if err := scope.Validate(); err != nil {
+		return 0, err
+	}
+	var count int
+	err := r.s.q().QueryRowContext(ctx, `SELECT COUNT(*) FROM role_bindings WHERE tenant_id = $1 AND role_id = $2`,
+		string(scope.TenantID), string(roleID)).Scan(&count)
+	if err != nil {
+		return 0, store.MapError(err)
+	}
+	return count, nil
+}
+
 // --- admin sessions ---
 
 type sessionRepo struct{ s *Store }
@@ -361,14 +675,15 @@ func (r sessionRepo) Create(ctx context.Context, scope domain.TenantScope, sessi
 	return store.MapError(err)
 }
 
-func (r sessionRepo) GetByTokenHash(ctx context.Context, tokenHash string) (domain.AdminSession, error) {
+const sessionColumns = `id, tenant_id, administrator_id, token_hash, csrf_secret_hash, created_at, last_used_at,
+ expires_at, idle_expires_at, revoked_at, ip_hash, user_agent, auth_method, ip`
+
+func scanSession(row interface{ Scan(...any) error }) (domain.AdminSession, error) {
 	var out domain.AdminSession
 	var csrfHash, ipHash, ip sql.NullString
 	var revoked sql.NullTime
 	var authMethod string
-	err := r.s.q().QueryRowContext(ctx, `SELECT id, tenant_id, administrator_id, token_hash, csrf_secret_hash, created_at, last_used_at,
-		expires_at, idle_expires_at, revoked_at, ip_hash, user_agent, auth_method, ip FROM admin_sessions WHERE token_hash = $1`, tokenHash).Scan(
-		&out.ID, &out.TenantID, &out.AdministratorID, &out.TokenHash, &csrfHash, &out.CreatedAt, &out.LastUsedAt, &out.ExpiresAt, &out.IdleExpiresAt,
+	err := row.Scan(&out.ID, &out.TenantID, &out.AdministratorID, &out.TokenHash, &csrfHash, &out.CreatedAt, &out.LastUsedAt, &out.ExpiresAt, &out.IdleExpiresAt,
 		&revoked, &ipHash, &out.UserAgent, &authMethod, &ip)
 	if err != nil {
 		return out, store.MapError(err)
@@ -381,6 +696,52 @@ func (r sessionRepo) GetByTokenHash(ctx context.Context, tokenHash string) (doma
 	return out, nil
 }
 
+func (r sessionRepo) GetByTokenHash(ctx context.Context, tokenHash string) (domain.AdminSession, error) {
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+sessionColumns+` FROM admin_sessions WHERE token_hash = $1`, tokenHash)
+	return scanSession(row)
+}
+
+func (r sessionRepo) GetByID(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.AdminSession, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.AdminSession{}, err
+	}
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+sessionColumns+` FROM admin_sessions WHERE tenant_id = $1 AND id = $2`, string(scope.TenantID), string(id))
+	return scanSession(row)
+}
+
+func (r sessionRepo) ListByAdministrator(ctx context.Context, scope domain.TenantScope, adminID domain.ID) ([]domain.AdminSession, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	rows, err := r.s.q().QueryContext(ctx, `SELECT `+sessionColumns+` FROM admin_sessions WHERE tenant_id = $1 AND administrator_id = $2 ORDER BY created_at DESC, id DESC`,
+		string(scope.TenantID), string(adminID))
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.AdminSession
+	for rows.Next() {
+		session, scanErr := scanSession(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, session)
+	}
+	return out, rows.Err()
+}
+
+func (r sessionRepo) UpdateLastUsed(ctx context.Context, scope domain.TenantScope, id domain.ID, lastUsed, idleExpiresAt time.Time) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE admin_sessions SET last_used_at = $1, idle_expires_at = $2 WHERE tenant_id = $3 AND id = $4 AND revoked_at IS NULL`,
+		lastUsed.UTC(), idleExpiresAt.UTC(), string(scope.TenantID), string(id))
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
 func (r sessionRepo) Revoke(ctx context.Context, scope domain.TenantScope, id domain.ID, revokedAt time.Time) error {
 	if err := scope.Validate(); err != nil {
 		return err
@@ -391,6 +752,114 @@ func (r sessionRepo) Revoke(ctx context.Context, scope domain.TenantScope, id do
 		return store.MapError(err)
 	}
 	return requireAffected(res)
+}
+
+func (r sessionRepo) RevokeAllForAdministrator(ctx context.Context, scope domain.TenantScope, adminID domain.ID, revokedAt time.Time, exceptID *domain.ID) (int64, error) {
+	if err := scope.Validate(); err != nil {
+		return 0, err
+	}
+	var res sql.Result
+	var err error
+	if exceptID != nil {
+		res, err = r.s.q().ExecContext(ctx, `UPDATE admin_sessions SET revoked_at = $1 WHERE tenant_id = $2 AND administrator_id = $3 AND revoked_at IS NULL AND id <> $4`,
+			revokedAt.UTC(), string(scope.TenantID), string(adminID), string(*exceptID))
+	} else {
+		res, err = r.s.q().ExecContext(ctx, `UPDATE admin_sessions SET revoked_at = $1 WHERE tenant_id = $2 AND administrator_id = $3 AND revoked_at IS NULL`,
+			revokedAt.UTC(), string(scope.TenantID), string(adminID))
+	}
+	if err != nil {
+		return 0, store.MapError(err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+func (r sessionRepo) RotateToken(ctx context.Context, scope domain.TenantScope, id domain.ID, newTokenHash, newCSRFSecretHash string, now, expiresAt, idleExpiresAt time.Time) (domain.AdminSession, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.AdminSession{}, err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE admin_sessions SET token_hash = $1, csrf_secret_hash = $2, last_used_at = $3, expires_at = $4, idle_expires_at = $5
+		WHERE tenant_id = $6 AND id = $7 AND revoked_at IS NULL`,
+		newTokenHash, newCSRFSecretHash, now.UTC(), expiresAt.UTC(), idleExpiresAt.UTC(), string(scope.TenantID), string(id))
+	if err != nil {
+		return domain.AdminSession{}, store.MapError(err)
+	}
+	if err := requireAffected(res); err != nil {
+		return domain.AdminSession{}, err
+	}
+	return r.GetByID(ctx, scope, id)
+}
+
+// --- TOTP challenges ---
+
+type challengeRepo struct{ s *Store }
+
+func (s *Store) Challenges() store.ChallengeRepository { return challengeRepo{s: s} }
+
+func (r challengeRepo) Create(ctx context.Context, scope domain.TenantScope, challenge domain.TOTPChallenge) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if challenge.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "challenge tenant does not match scope")
+	}
+	if err := challenge.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO admin_totp_challenges
+		(id, tenant_id, administrator_id, challenge_hash, expires_at, attempts_remaining, consumed_at, created_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+		string(challenge.ID), string(challenge.TenantID), string(challenge.AdministratorID), challenge.ChallengeHash,
+		challenge.ExpiresAt.UTC(), challenge.AttemptsRemaining, pgTimePtr(challenge.ConsumedAt), challenge.CreatedAt.UTC())
+	return store.MapError(err)
+}
+
+func scanChallenge(row interface{ Scan(...any) error }) (domain.TOTPChallenge, error) {
+	var out domain.TOTPChallenge
+	var consumed sql.NullTime
+	if err := row.Scan(&out.ID, &out.TenantID, &out.AdministratorID, &out.ChallengeHash, &out.ExpiresAt, &out.AttemptsRemaining, &consumed, &out.CreatedAt); err != nil {
+		return out, store.MapError(err)
+	}
+	out.ConsumedAt = pgNullTimePtr(consumed)
+	return out, nil
+}
+
+func (r challengeRepo) GetByHash(ctx context.Context, challengeHash string) (domain.TOTPChallenge, error) {
+	row := r.s.q().QueryRowContext(ctx, `SELECT id, tenant_id, administrator_id, challenge_hash, expires_at, attempts_remaining, consumed_at, created_at
+		FROM admin_totp_challenges WHERE challenge_hash = $1`, challengeHash)
+	return scanChallenge(row)
+}
+
+func (r challengeRepo) Consume(ctx context.Context, scope domain.TenantScope, id domain.ID, consumedAt time.Time) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE admin_totp_challenges SET consumed_at = $1 WHERE tenant_id = $2 AND id = $3 AND consumed_at IS NULL`,
+		consumedAt.UTC(), string(scope.TenantID), string(id))
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
+func (r challengeRepo) DecrementAttempts(ctx context.Context, scope domain.TenantScope, id domain.ID) (int, error) {
+	if err := scope.Validate(); err != nil {
+		return 0, err
+	}
+	var remaining int
+	err := r.s.q().QueryRowContext(ctx, `UPDATE admin_totp_challenges SET attempts_remaining = attempts_remaining - 1
+		WHERE tenant_id = $1 AND id = $2 AND attempts_remaining > 0 AND consumed_at IS NULL
+		RETURNING attempts_remaining`, string(scope.TenantID), string(id)).Scan(&remaining)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, store.MapError(err)
+	}
+	return remaining, nil
 }
 
 // --- API keys ---
@@ -455,6 +924,44 @@ func (r apiKeyRepo) Get(ctx context.Context, scope domain.TenantScope, id domain
 func (r apiKeyRepo) GetByPrefix(ctx context.Context, prefix string) (domain.APIKey, error) {
 	row := r.s.q().QueryRowContext(ctx, `SELECT `+apiKeyColumns+` FROM api_keys WHERE prefix = $1`, prefix)
 	return scanAPIKey(row)
+}
+
+func (r apiKeyRepo) List(ctx context.Context, scope domain.TenantScope, administratorID *domain.ID) ([]domain.APIKey, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	var rows *sql.Rows
+	var err error
+	if administratorID != nil {
+		rows, err = r.s.q().QueryContext(ctx, `SELECT `+apiKeyColumns+` FROM api_keys WHERE tenant_id = $1 AND administrator_id = $2 ORDER BY created_at DESC, id DESC`, string(scope.TenantID), string(*administratorID))
+	} else {
+		rows, err = r.s.q().QueryContext(ctx, `SELECT `+apiKeyColumns+` FROM api_keys WHERE tenant_id = $1 ORDER BY created_at DESC, id DESC`, string(scope.TenantID))
+	}
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.APIKey
+	for rows.Next() {
+		key, scanErr := scanAPIKey(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, key)
+	}
+	return out, rows.Err()
+}
+
+func (r apiKeyRepo) MarkUsed(ctx context.Context, scope domain.TenantScope, id domain.ID, usedAt time.Time, ipHash *string) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE api_keys SET last_used_at = $1, last_used_ip_hash = $2 WHERE tenant_id = $3 AND id = $4`,
+		usedAt.UTC(), pgStringPtr(ipHash), string(scope.TenantID), string(id))
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
 }
 
 func (r apiKeyRepo) Revoke(ctx context.Context, scope domain.TenantScope, id domain.ID, revokedAt time.Time, reason *string) error {
@@ -556,15 +1063,16 @@ func (r auditRepo) Append(ctx context.Context, input domain.AuditAppend) (domain
 			metadata = "{}"
 		}
 		var prevHash string
+		var lastSeq int64
 		var query string
 		var args []any
 		if input.TenantID == nil {
-			query = `SELECT event_hash FROM audit_events WHERE tenant_id IS NULL ORDER BY ts DESC, id DESC LIMIT 1`
+			query = `SELECT event_hash, chain_seq FROM audit_events WHERE tenant_id IS NULL ORDER BY chain_seq DESC LIMIT 1`
 		} else {
-			query = `SELECT event_hash FROM audit_events WHERE tenant_id = $1 ORDER BY ts DESC, id DESC LIMIT 1`
+			query = `SELECT event_hash, chain_seq FROM audit_events WHERE tenant_id = $1 ORDER BY chain_seq DESC LIMIT 1`
 			args = []any{string(*input.TenantID)}
 		}
-		err := tx.q().QueryRowContext(ctx, query, args...).Scan(&prevHash)
+		err := tx.q().QueryRowContext(ctx, query, args...).Scan(&prevHash, &lastSeq)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return store.MapError(err)
 		}
@@ -573,7 +1081,7 @@ func (r auditRepo) Append(ctx context.Context, input domain.AuditAppend) (domain
 			Action: input.Action, ResourceType: input.ResourceType, ResourceID: input.ResourceID,
 			Outcome: input.Outcome, IP: input.IP, UserAgent: input.UserAgent, RequestID: input.RequestID,
 			TaskID: input.TaskID, BeforeHash: input.BeforeHash, AfterHash: input.AfterHash,
-			Metadata: metadata, PrevHash: prevHash,
+			Metadata: metadata, ChainSeq: lastSeq + 1, PrevHash: prevHash,
 		}
 		hash, err := domain.ComputeAuditEventHash(event)
 		if err != nil {
@@ -584,12 +1092,12 @@ func (r auditRepo) Append(ctx context.Context, input domain.AuditAppend) (domain
 			return err
 		}
 		_, err = tx.q().ExecContext(ctx, `INSERT INTO audit_events
-			(id, tenant_id, ts, actor_type, actor_id, action, resource_type, resource_id, outcome, ip, user_agent, request_id, task_id, before_hash, after_hash, metadata, prev_hash, event_hash)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,$18)`,
+			(id, tenant_id, ts, actor_type, actor_id, action, resource_type, resource_id, outcome, ip, user_agent, request_id, task_id, before_hash, after_hash, metadata, chain_seq, prev_hash, event_hash)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,$19)`,
 			string(event.ID), pgIDPtr(event.TenantID), event.TS.UTC(), string(event.ActorType), pgStringPtr(event.ActorID),
 			event.Action, event.ResourceType, pgStringPtr(event.ResourceID), string(event.Outcome), pgStringPtr(event.IP),
 			event.UserAgent, pgStringPtr(event.RequestID), pgIDPtr(event.TaskID), pgStringPtr(event.BeforeHash),
-			pgStringPtr(event.AfterHash), event.Metadata, event.PrevHash, event.EventHash)
+			pgStringPtr(event.AfterHash), event.Metadata, event.ChainSeq, event.PrevHash, event.EventHash)
 		if err != nil {
 			return store.MapError(err)
 		}
@@ -599,14 +1107,14 @@ func (r auditRepo) Append(ctx context.Context, input domain.AuditAppend) (domain
 	return out, err
 }
 
-const auditColumns = `id, tenant_id, ts, actor_type, actor_id, action, resource_type, resource_id, outcome, ip, user_agent, request_id, task_id, before_hash, after_hash, metadata, prev_hash, event_hash`
+const auditColumns = `id, tenant_id, ts, actor_type, actor_id, action, resource_type, resource_id, outcome, ip, user_agent, request_id, task_id, before_hash, after_hash, metadata, chain_seq, prev_hash, event_hash`
 
 func scanAuditEvent(row interface{ Scan(...any) error }) (domain.AuditEvent, error) {
 	var out domain.AuditEvent
 	var tenant, actorID, resourceID, ip, requestID, taskID, beforeHash, afterHash sql.NullString
 	var actorType, outcome, action, resourceType, userAgent, metadata, prevHash, eventHash string
 	if err := row.Scan(&out.ID, &tenant, &out.TS, &actorType, &actorID, &action, &resourceType, &resourceID, &outcome, &ip,
-		&userAgent, &requestID, &taskID, &beforeHash, &afterHash, &metadata, &prevHash, &eventHash); err != nil {
+		&userAgent, &requestID, &taskID, &beforeHash, &afterHash, &metadata, &out.ChainSeq, &prevHash, &eventHash); err != nil {
 		return out, store.MapError(err)
 	}
 	out.TenantID = pgNullIDPtr(tenant)
@@ -660,27 +1168,98 @@ func (r auditRepo) List(ctx context.Context, scope *domain.TenantScope, limit in
 	return events, rows.Err()
 }
 
+func (r auditRepo) Query(ctx context.Context, scope domain.TenantScope, filter store.AuditFilter) ([]domain.AuditEvent, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 1000 {
+		limit = 1000
+	}
+	conds := []string{"tenant_id = $1"}
+	args := []any{string(scope.TenantID)}
+	add := func(cond string, value any) {
+		args = append(args, value)
+		conds = append(conds, fmt.Sprintf(cond, len(args)))
+	}
+	if filter.ActorType != nil {
+		add("actor_type = $%d", string(*filter.ActorType))
+	}
+	if filter.ActorID != nil {
+		add("actor_id = $%d", *filter.ActorID)
+	}
+	if filter.Action != nil {
+		add("action = $%d", *filter.Action)
+	}
+	if filter.ResourceType != nil {
+		add("resource_type = $%d", *filter.ResourceType)
+	}
+	if filter.ResourceID != nil {
+		add("resource_id = $%d", *filter.ResourceID)
+	}
+	if filter.Outcome != nil {
+		add("outcome = $%d", string(*filter.Outcome))
+	}
+	if filter.From != nil {
+		add("ts >= $%d", filter.From.UTC())
+	}
+	if filter.To != nil {
+		add("ts < $%d", filter.To.UTC())
+	}
+	if filter.BeforeTS != nil && filter.BeforeID != nil {
+		args = append(args, filter.BeforeTS.UTC())
+		tsIdx := len(args)
+		args = append(args, string(*filter.BeforeID))
+		idIdx := len(args)
+		conds = append(conds, fmt.Sprintf("(ts < $%d OR (ts = $%d AND id < $%d))", tsIdx, tsIdx, idIdx))
+	}
+	args = append(args, limit)
+	query := fmt.Sprintf(`SELECT %s FROM audit_events WHERE %s ORDER BY ts DESC, id DESC LIMIT $%d`, auditColumns, strings.Join(conds, " AND "), len(args))
+	rows, err := r.s.q().QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var events []domain.AuditEvent
+	for rows.Next() {
+		event, scanErr := scanAuditEvent(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		events = append(events, event)
+	}
+	return events, rows.Err()
+}
+
 func (r auditRepo) VerifyChain(ctx context.Context, scope *domain.TenantScope) error {
 	var rows *sql.Rows
 	var err error
 	if scope == nil {
-		rows, err = r.s.q().QueryContext(ctx, `SELECT `+auditColumns+` FROM audit_events WHERE tenant_id IS NULL ORDER BY ts ASC, id ASC`)
+		rows, err = r.s.q().QueryContext(ctx, `SELECT `+auditColumns+` FROM audit_events WHERE tenant_id IS NULL ORDER BY chain_seq ASC, ts ASC, id ASC`)
 	} else {
 		if err := scope.Validate(); err != nil {
 			return err
 		}
-		rows, err = r.s.q().QueryContext(ctx, `SELECT `+auditColumns+` FROM audit_events WHERE tenant_id = $1 ORDER BY ts ASC, id ASC`, string(scope.TenantID))
+		rows, err = r.s.q().QueryContext(ctx, `SELECT `+auditColumns+` FROM audit_events WHERE tenant_id = $1 ORDER BY chain_seq ASC, ts ASC, id ASC`, string(scope.TenantID))
 	}
 	if err != nil {
 		return store.MapError(err)
 	}
 	defer rows.Close()
 	expectedPrev := ""
+	var expectedSeq int64 = 1
 	for rows.Next() {
 		event, scanErr := scanAuditEvent(rows)
 		if scanErr != nil {
 			return scanErr
 		}
+		if event.ChainSeq != expectedSeq {
+			return domain.NewErrorf(domain.ProblemChecksumMismatch, "audit chain sequence mismatch at event %s (got %d want %d)", event.ID, event.ChainSeq, expectedSeq)
+		}
+		expectedSeq++
 		if event.PrevHash != expectedPrev {
 			return domain.NewErrorf(domain.ProblemChecksumMismatch, "audit chain prev_hash mismatch at event %s", event.ID)
 		}

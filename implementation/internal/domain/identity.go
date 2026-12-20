@@ -153,6 +153,8 @@ type Administrator struct {
 	LockedUntil          *time.Time          `json:"locked_until,omitempty"`
 	LastLoginAt          *time.Time          `json:"last_login_at,omitempty"`
 	Locale               string              `json:"locale"`
+	MustChangePassword   bool                `json:"must_change_password,omitempty"`
+	BootstrapExpiresAt   *time.Time          `json:"bootstrap_expires_at,omitempty"`
 	CreatedAt            time.Time           `json:"created_at"`
 	UpdatedAt            time.Time           `json:"updated_at"`
 	DeletedAt            *time.Time          `json:"deleted_at,omitempty"`
@@ -290,6 +292,40 @@ func (p Permission) Validate() error {
 	}
 	if strings.TrimSpace(p.Category) == "" {
 		return ValidationError("category", "must not be empty")
+	}
+	return nil
+}
+
+// TOTPChallenge is a short-lived, single-use pending TOTP login challenge.
+type TOTPChallenge struct {
+	ID                ID         `json:"id"`
+	TenantID          ID         `json:"tenant_id"`
+	AdministratorID   ID         `json:"administrator_id"`
+	ChallengeHash     string     `json:"-"`
+	ExpiresAt         time.Time  `json:"expires_at"`
+	AttemptsRemaining int        `json:"attempts_remaining"`
+	ConsumedAt        *time.Time `json:"consumed_at,omitempty"`
+	CreatedAt         time.Time  `json:"created_at"`
+}
+
+func (c TOTPChallenge) Validate() error {
+	if err := c.ID.Validate("id"); err != nil {
+		return err
+	}
+	if err := c.TenantID.Validate("tenant_id"); err != nil {
+		return err
+	}
+	if err := c.AdministratorID.Validate("administrator_id"); err != nil {
+		return err
+	}
+	if strings.TrimSpace(c.ChallengeHash) == "" {
+		return ValidationError("challenge_hash", "must not be empty")
+	}
+	if c.ExpiresAt.IsZero() || c.CreatedAt.IsZero() || !c.ExpiresAt.After(c.CreatedAt) {
+		return ValidationError("timestamps", "challenge timestamps are invalid")
+	}
+	if c.AttemptsRemaining < 0 {
+		return ValidationError("attempts_remaining", "must be non-negative")
 	}
 	return nil
 }

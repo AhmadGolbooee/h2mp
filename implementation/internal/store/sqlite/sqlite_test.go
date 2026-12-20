@@ -37,8 +37,8 @@ func newSQLiteEnv(t *testing.T) *storetest.Env {
 	if err != nil {
 		t.Fatalf("migrate sqlite: %v", err)
 	}
-	if version != 4 {
-		t.Fatalf("migrated version=%d, want 4", version)
+	if version != 5 {
+		t.Fatalf("migrated version=%d, want 5", version)
 	}
 	exec := func(t *testing.T, query string, args ...any) error {
 		t.Helper()
@@ -169,11 +169,11 @@ func TestSQLiteMigrationLifecycle(t *testing.T) {
 			t.Fatalf("tenants table missing after v1: %v", err)
 		}
 		v, err = st.Migrate(ctx, 0)
-		if err != nil || v != 4 {
+		if err != nil || v != 5 {
 			t.Fatalf("upgrade to latest: v=%d err=%v", v, err)
 		}
 		v, err = st.Migrate(ctx, 0)
-		if err != nil || v != 4 {
+		if err != nil || v != 5 {
 			t.Fatalf("rerun no-op: v=%d err=%v", v, err)
 		}
 		var tableCount int
@@ -399,4 +399,58 @@ func TestSQLiteFilePermissionsOnPOSIX(t *testing.T) {
 	}
 	_ = rand.Reader
 	_ = hex.EncodeToString
+}
+
+func TestSQLiteM2MigrationBackfillsExistingAuditRows(t *testing.T) {
+	ctx := context.Background()
+	st, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "upgrade-m2", "db.sqlite"), store.Options{Clock: testutil.NewFixedClock(fixedNow())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if v, err := st.Migrate(ctx, 4); err != nil || v != 4 {
+		t.Fatalf("migrate to 4: v=%d err=%v", v, err)
+	}
+	now := fixedNow()
+	insertExisting := func(id domain.ID, ts time.Time, action, prev string) string {
+		t.Helper()
+		ev := domain.AuditEvent{
+			ID: id, TS: ts, ActorType: domain.ActorAdmin, Action: action, ResourceType: "x",
+			Outcome: domain.AuditSuccess, Metadata: "{}", PrevHash: prev,
+		}
+		hash, err := domain.ComputeAuditEventHash(ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.DB().ExecContext(ctx, `INSERT INTO audit_events (id, tenant_id, ts, actor_type, action, resource_type, outcome, metadata, prev_hash, event_hash) VALUES (?, NULL, ?, 'admin', ?, 'x', 'success', '{}', ?, ?)`,
+			string(id), domain.FormatTimestamp(ts), action, prev, hash); err != nil {
+			t.Fatalf("insert pre-M2 audit row: %v", err)
+		}
+		return hash
+	}
+	id1, id2 := mustNewID(t), mustNewID(t)
+	h1 := insertExisting(id1, now.Add(time.Second), "a.event", "")
+	insertExisting(id2, now.Add(2*time.Second), "b.event", h1)
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 5 {
+		t.Fatalf("upgrade to 5: v=%d err=%v", v, err)
+	}
+	var seq1, seq2 int64
+	if err := st.DB().QueryRowContext(ctx, `SELECT chain_seq FROM audit_events WHERE id = ?`, string(id1)).Scan(&seq1); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DB().QueryRowContext(ctx, `SELECT chain_seq FROM audit_events WHERE id = ?`, string(id2)).Scan(&seq2); err != nil {
+		t.Fatal(err)
+	}
+	if seq1 != 1 || seq2 != 2 {
+		t.Fatalf("backfilled chain_seq=(%d,%d), want (1,2)", seq1, seq2)
+	}
+	if err := st.Audit().VerifyChain(ctx, nil); err != nil {
+		t.Fatalf("verify backfilled chain: %v", err)
+	}
+	if _, err := st.DB().ExecContext(ctx, `UPDATE audit_events SET action = 'tampered' WHERE id = ?`, string(id1)); err == nil {
+		t.Fatal("append-only trigger not re-created after M2 migration")
+	}
+	if _, err := st.DB().ExecContext(ctx, `DELETE FROM audit_events WHERE id = ?`, string(id1)); err == nil {
+		t.Fatal("append-only delete trigger not re-created after M2 migration")
+	}
 }

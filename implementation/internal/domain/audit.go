@@ -64,6 +64,7 @@ type AuditEvent struct {
 	BeforeHash   *string        `json:"before_hash,omitempty"`
 	AfterHash    *string        `json:"after_hash,omitempty"`
 	Metadata     string         `json:"metadata"`
+	ChainSeq     int64          `json:"chain_seq"`
 	PrevHash     string         `json:"prev_hash"`
 	EventHash    string         `json:"event_hash"`
 }
@@ -122,6 +123,9 @@ func validateAuditFields(e AuditEvent) error {
 	}
 	if len(e.PrevHash) > 0 && len(e.PrevHash) != 64 {
 		return ValidationError("prev_hash", "must be empty or 64 hex characters")
+	}
+	if e.ChainSeq < 0 {
+		return ValidationError("chain_seq", "must be non-negative")
 	}
 	return nil
 }
