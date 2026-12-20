@@ -293,3 +293,39 @@ Phase 2 progress, per-group findings, and remaining work are tracked in `researc
 - **NOT VERIFIED:** `go test -race ./...` on local host (no C compiler/gcc; must run on Linux CI with gcc); PostgreSQL production packaging/TLS/role/PITR and POSIX CI shell script execution remain later/carried limitations.
 - Git: M0 baseline `0548e7b`; M1 commits `153fffa`, `f6416f8`, `5c42522` + M1 docs/evidence commit; no history rewritten/discarded.
 - **M2 NOT STARTED. Stop and await explicit user approval.**
+
+## M2 execution log (authorized 2026-12-20)
+
+| Date (UTC) | Action | Result |
+|---|---|---|
+| 2026-12-20 | User explicitly authorized **M2 — Identity, API & Audit only** after accepting M1 | Started; M3+ not authorized |
+| 2026-12-20 | Preflight read of M2 scope, security/API/acceptance docs, gate matrix, M0/M1 code, migrations, tests; wrote `research/m2-preflight-report.md` | No blocking conflict; additive decisions recorded (tenant slug default, G-B18 proxy default, G-B19 retention defaults, 0005 migration, cookie names) |
+| 2026-12-20 | Added approved `golang.org/x/crypto` v0.62.0 (Argon2id only under `internal/crypto/`); implemented Argon2id PHC, CSPRNG tokens/API keys, keyed pepper/cursor derivation, TOTP ±1/monotonic helpers | Commit `ad9dbbf`; crypto tests PASS incl. RFC 6238 vectors |
+| 2026-12-20 | Added migration `0005_m2_identity_audit` (SQLite+PostgreSQL), domain fields, store interface extensions/adapters for recovery codes, challenges, role replacement, API-key list/mark-used, audit `chain_seq`/Query; fixed migration to drop/recreate append-only triggers around backfill; expanded shared contract suite | Commit `c568fed`; SQLite + PostgreSQL 16.2 contract/migration tests PASS |
+| 2026-12-20 | Implemented `internal/app` services: bootstrap/forced change, login/lockout, sessions/CSRF, TOTP/recovery, RBAC/last-owner/role-change revoke, API keys scope intersection/rotation/expiry, audit sanitization/query/signed cursors, idempotency, envelope secret integration/rewrap; G-B19 retention defaults in `internal/config` | Commit `c69a034`; app tests PASS; PostgreSQL TOTP envelope/rewrap test added |
+| 2026-12-20 | Implemented `/api/v1` API (strict JSON/problem+json, headers, request IDs, CSRF/Origin, trusted proxies default disabled, rate limits, idempotency, If-Match, cursors, OpenAPI 3.1 route parity) + `internal/server` + `cmd/h2mp-server` with fail-closed master key, loopback default/non-loopback TLS refusal, graceful shutdown, local bootstrap/keygen | Commit `db5ad80`; API/server tests PASS |
+| 2026-12-20 | Updated constraint allowlist (scoped net/http/ws/signal + x/crypto), build scripts for `h2mp-server`, docs (`identity-api.md`, persistence/development/provenance/threat-model/CI addenda) | Commit `7316ea9`; static/secret/provenance/layout tests PASS |
+| 2026-12-20 | Ran final `scripts/ci.ps1` (gofmt, vet, tests, fuzz, static, build `h2mp`+`h2mp-server`, M0 regressions/acceptance) | `CI: PASS`; race step `NOT VERIFIED` (no gcc on host/WSL) |
+| 2026-12-20 | Recompiled Linux test binaries; ran SQLite/crypto POSIX + PostgreSQL 16.2 integration tests in WSL (incl. M2 contracts/backfill/envelope rewrap) | All PASS, `LINUX_TEST_RC=0`, no skips (`linux-sqlite-crypto-postgres.log`) |
+| 2026-12-20 | Wrote `research/m2-completion-report.md`, `research/m2-evidence/README.md` + logs; updated `research/progress.md`; committed M2 changes in logical commits | M2 COMPLETE; **M3 NOT STARTED; await explicit approval** |
+
+## M2 deliverables
+
+| File | Purpose |
+|---|---|
+| `implementation/internal/crypto/{password,token,totp}.go` | Argon2id PHC, CSPRNG token/API key/key derivation, RFC 6238 TOTP with replay counter helpers |
+| `implementation/internal/store/migrations/{sqlite,postgres}/0005_m2_identity_audit.sql` | M2 schema forward migration (admin bootstrap fields, audit `chain_seq` + partial unique indexes, recovery codes, TOTP challenges) with trigger-safe backfill |
+| `implementation/internal/app/*` | Bootstrap, auth/sessions/CSRF, TOTP/recovery, RBAC, API keys, audit query/redaction, idempotency, cursors, secret integration/rewrap |
+| `implementation/internal/api/*` | `/api/v1` handlers, middleware pipeline, RFC 9457 problem+json, OpenAPI 3.1 skeleton + route parity |
+| `implementation/internal/server/*`, `implementation/cmd/h2mp-server/` | `h2mp-server` (`serve`, `bootstrap`, `keygen`, `version`), fail-closed master key, loopback/TLS rules, graceful shutdown |
+| `implementation/docs/identity-api.md` + doc addenda | M2 auth/RBAC/audit/API/server contract, G-B18/G-B19 decisions/retention defaults, limitations |
+| `research/m2-completion-report.md` | M2 completion report, verification table, gate statuses, limitations, git refs |
+| `research/m2-evidence/README.md` + logs | Evidence index, commands, Linux/PostgreSQL logs, CI log, race NOT VERIFIED log |
+
+## M2 outcome
+
+- **M2 COMPLETE (2026-12-20)** within authorized scope: secure admin identity/auth, sessions/CSRF/Origin, TOTP + recovery, RBAC/API keys, API middleware/problem format/limits/idempotency/pagination/If-Match, audit service/query/tamper detection, envelope secret integration, `h2mp-server` with SQLite, OpenAPI skeleton.
+- Gates: **G-B13 PASS**, **G-B18 PASS**, **G-C12 PASS**; **G-B05/G-B14/G-B19/G-C08/G-C09/G-C15/G-C16 PARTIAL** (M2 tests PASS; remaining scope explicitly recorded in completion report). M3+ gates remain NOT STARTED and were not closed.
+- **NOT VERIFIED:** `go test -race ./...` locally (no C compiler/gcc on Windows host or WSL; `go-test-race.log`); PostgreSQL packaging/TLS/non-owner role runtime test; backup/export/diagnostics canaries and retention purge jobs deferred to later milestones.
+- Git: preserved M0/M1 history; M2 logical commits `ad9dbbf`, `c568fed`, `c69a034`, `db5ad80`, `7316ea9` + evidence/report commit; no history rewritten/deleted.
+- **M3 NOT STARTED. Stop and await explicit user approval.**
