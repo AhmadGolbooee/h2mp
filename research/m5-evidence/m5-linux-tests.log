@@ -1,0 +1,87 @@
+﻿== reproducible pinned Core build ==
+CORE BUILD: PASS
+source commit: 9e099131c474a699d2c310bab676d0d717c497f0 (v2.14.1)
+artifact: D:\Project\hy\implementation\dist\hysteria-linux-amd64
+sha256: a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2
+size: 25313440
+== cross-compile Linux M5 tests ==
+== WSL Linux portable M5 tests (core + agent + agentgw) ==
+=== RUN   TestPinMetadataAndVersionParsing
+--- PASS: TestPinMetadataAndVersionParsing (0.34s)
+=== RUN   TestConfigInputValidationRenderAndRedaction
+--- PASS: TestConfigInputValidationRenderAndRedaction (0.02s)
+=== RUN   TestCertificateGenerationAndValidation
+--- PASS: TestCertificateGenerationAndValidation (0.00s)
+=== RUN   TestStatsClientLoopbackAuthNoClearAndErrors
+--- PASS: TestStatsClientLoopbackAuthNoClearAndErrors (0.22s)
+PASS
+=== RUN   TestCoreConfigApplyPreconditionAndRollbackOutcomes
+--- PASS: TestCoreConfigApplyPreconditionAndRollbackOutcomes (0.08s)
+=== RUN   TestCoreLifecycleStopStatusAndHelperProtocolMismatch
+--- PASS: TestCoreLifecycleStopStatusAndHelperProtocolMismatch (0.01s)
+=== RUN   TestRuntimeEchoEndToEndJournalAuditStatusAndNoSecretLeak
+--- PASS: TestRuntimeEchoEndToEndJournalAuditStatusAndNoSecretLeak (0.03s)
+=== RUN   TestRuntimeHelperPingDiagnosticsAndUnauthorizedOps
+--- PASS: TestRuntimeHelperPingDiagnosticsAndUnauthorizedOps (0.38s)
+=== RUN   TestRuntimeReportsHelperTimeout
+--- PASS: TestRuntimeReportsHelperTimeout (0.07s)
+=== RUN   TestRuntimeCrashRecoveryFailClosedAndCompletedReplay
+--- PASS: TestRuntimeCrashRecoveryFailClosedAndCompletedReplay (0.70s)
+=== RUN   TestRuntimeCPBackoffMalformedResponseAndRecovery
+--- PASS: TestRuntimeCPBackoffMalformedResponseAndRecovery (0.23s)
+=== RUN   TestRuntimePreconditionAndDeadlineFailures
+--- PASS: TestRuntimePreconditionAndDeadlineFailures (0.11s)
+=== RUN   TestRuntimeCorruptStateFailsClosedBeforeCP
+--- PASS: TestRuntimeCorruptStateFailsClosedBeforeCP (0.00s)
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/timeout-error
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/unavailable
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-timeout
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-permission
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-invalid
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-unknown
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-id
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-ok-error
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-ping-result
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-diag-result
+--- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/timeout-error (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/unavailable (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-timeout (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-permission (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-invalid (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-unknown (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-id (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-ok-error (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-ping-result (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-diag-result (0.00s)
+=== RUN   TestConfigStrictValidationAndLoading
+--- PASS: TestConfigStrictValidationAndLoading (0.03s)
+=== RUN   TestIdentityRoundTripAndValidation
+--- PASS: TestIdentityRoundTripAndValidation (0.01s)
+=== RUN   TestJournalRecoveryReplayFailClosedAndPersistence
+--- PASS: TestJournalRecoveryReplayFailClosedAndPersistence (0.05s)
+=== RUN   TestJournalPrunesCompletedAndBoundsCapacity
+--- PASS: TestJournalPrunesCompletedAndBoundsCapacity (0.02s)
+=== RUN   TestAuditBufferBoundedPersistenceAndValidation
+--- PASS: TestAuditBufferBoundedPersistenceAndValidation (1.62s)
+=== RUN   TestStateCacheIntegrityBoundsAndPersistence
+--- PASS: TestStateCacheIntegrityBoundsAndPersistence (0.01s)
+PASS
+=== RUN   TestHeartbeatBootstrapAuthLimitsAndReplay
+--- PASS: TestHeartbeatBootstrapAuthLimitsAndReplay (0.25s)
+=== RUN   TestPollAckResultFlowAndReplayConflict
+--- PASS: TestPollAckResultFlowAndReplayConflict (0.24s)
+=== RUN   TestDesiredStateEndpointAuthBoundsAndNoReplayPersistence
+--- PASS: TestDesiredStateEndpointAuthBoundsAndNoReplayPersistence (0.13s)
+=== RUN   TestPollConcurrencyLimit
+--- PASS: TestPollConcurrencyLimit (1.21s)
+PASS
+== WSL root M5 integration tests (real pinned Core binary + systemd + helper + agent) ==
+=== RUN   TestM5CoreHelperFileModesAndBinaryVerify
+--- PASS: TestM5CoreHelperFileModesAndBinaryVerify (1.50s)
+=== RUN   TestM5OfficialCoreEndToEnd
+--- PASS: TestM5OfficialCoreEndToEnd (37.33s)
+PASS
+M5 LINUX TESTS: PASS
+m5_linux_exit=0

@@ -17,7 +17,8 @@ Workspace: `D:\Project\hy`
 | M2 — Identity, API & Audit (implementation) | **COMPLETE (2026-12-20)** — tests/CI PASS; race NOT VERIFIED (no GCC); gates G-B13/G-B18/G-C12 PASS, others PARTIAL | M2 commits `ad9dbbf`..`7316ea9` + remediation `f74fc83`..`b88d175`; `research/m2-completion-report.md`, `research/m2-remediation-report.md` |
 | M3 — Helper & System Operations (implementation) | **COMPLETE (2026-12-20)** — Linux root/systemd/nftables/peercred tests PASS; race NOT VERIFIED; G-C03 PASS others PARTIAL | `research/m3-completion-report.md` + `research/m3-evidence/` |
 | M4 — Local Agent & Operations (implementation) | **COMPLETE (2026-12-20)** — portable/CI/Linux tests including real SO_PEERCRED + Agent↔adapter↔helper PASS; race **NOT VERIFIED** (no GCC); G-B10/G-C06 local scaffold PARTIAL, G-B11/G-B12 recorded | Commits `16980fc`, `e78aa39`, `debad45` + report/evidence; `research/m4-completion-report.md`, `research/m4-evidence/`; **M5 NOT STARTED, awaiting explicit approval** |
-| M5+ — Later milestones / full implementation | NOT STARTED | Explicit user approval required; do not begin M5 automatically |
+| M5 — Official Hysteria Core Integration (implementation) | **COMPLETE (2026-12-20)** — pinned reproducible Core build/provenance, typed config/cert/stats foundation, helper/Agent/CP/API lifecycle + real WSL root pinned-Core E2E PASS; race **NOT VERIFIED**; G-B01–B04 PASS, G-C01/C04/G-C06/C07 PARTIAL | Commits `da82223`, `6a80bea`, `7d4079c`, `0342091` + report/evidence; `research/m5-completion-report.md`, `research/m5-evidence/`; **M6 NOT STARTED, awaiting explicit approval** |
+| M6+ — Later milestones / full implementation | NOT STARTED | Explicit user approval required; do not begin M6 automatically |
 
 ## Phase 1 log
 
@@ -413,3 +414,39 @@ Phase 2 progress, per-group findings, and remaining work are tracked in `researc
 - Linux evidence: WSL2 Ubuntu 24.04 root/systemd 255/nftables 1.0.9; M4 Linux portable + root integration PASS (real helper ping/diagnostics/echo + canary + cross-UID peercred); M2/M3 regression PASS incl. M4 SQLite/PostgreSQL contract suite.
 - Git: M4 commits `16980fc`, `e78aa39`, `debad45`, `1371543` + hash-record follow-up commit; prior history preserved; untracked M2 fast-verification files preserved untouched.
 - **M5 NOT STARTED. Stop and await explicit user approval.**
+
+## M5 execution log (authorized 2026-12-20/21)
+
+| Date (UTC) | Action | Result |
+|---|---|---|
+| 2026-12-20 | Read M5 plan/gates/architecture/WP2 Core evidence and pinned source; verified exact source pin and recorded reproducible build/hash/protocol/config/lifecycle/security design in `research/m5-preflight-report.md` | Scope fixed; no ADR/schema change; source label discrepancy recorded without replacing pin |
+| 2026-12-20 | Implemented `internal/core` pin/verifier, strict typed config model/renderer/invariants, self-signed ECDSA cert slice, encrypted document helpers, loopback-only read-only `/traffic` client; added reproducible `scripts/build-core.ps1`/`build-core.sh` | Commit `da82223`; two independent builds identical SHA-256 `a6890bfd...db2`, size 25313440, `hysteria version` v2.14.1/pin metadata PASS |
+| 2026-12-20 | Extended helper with fixed-path `core.config.write`/`core.cert.write`, `core.binary.verify`, core UID/GID ownership flags, `install-core`, MainPID status, `reset-failed` recovery; updated `h2mp-instance@.service` (hysteria user, update-check disabled, no CP/Agent dependency) and install `hysteria` user | Commit `6a80bea`; helper portable + M5 root file-mode/symlink/digest/tamper tests PASS |
+| 2026-12-20 | Implemented M5 domain/store repositories (SQLite+PostgreSQL, no migration), ops M5 tasks/preconditions/terminal hook, CP instance service + encrypted revisions + desired-state provider + additive instances/meta API, Agent M5 executor with rollback/cert-hot-reload/health checks, adapter desired-state endpoint and tests | Commit `7d4079c`; portable core/ops/app/api/agent/agentgw/server/store tests PASS |
+| 2026-12-20 | Added `docs/core-integration.md`, development/provenance updates, constraint allowlist/required layout updates, `scripts/m5-linux-tests.ps1` | Commit `0342091`; static/secret/provenance/constraints PASS |
+| 2026-12-20/21 | Ran reproducible Core builds/version, gofmt/vet/full Windows suite/`scripts/ci.ps1`, M5 Linux portable + WSL root real pinned-Core E2E, M4/M3 Linux regressions (SQLite/PostgreSQL M5 contracts), systemd-analyze | All executable checks PASS; race **NOT VERIFIED** (no GCC/CGO); evidence captured in `research/m5-evidence/` |
+| 2026-12-21 | Wrote `research/m5-completion-report.md`, `research/m5-evidence/README.md`, updated progress; committed evidence/report | M5 COMPLETE; **M6 NOT STARTED; await explicit approval** |
+
+## M5 deliverables
+
+| File | Purpose |
+|---|---|
+| `implementation/internal/core/` | Pinned official Core metadata/verifier, strict typed M5 config model/renderer/invariants, self-signed ECDSA cert slice, encrypted document helpers, loopback-only read-only `/traffic` stats client, tests |
+| `implementation/scripts/{build-core.ps1,build-core.sh,m5-linux-tests.ps1}` | Reproducible pinned Core build with SHA/size verification; M5 Linux portable/root harness |
+| `implementation/internal/helper/{core_linux.go,core_other.go,...}`, `cmd/h2mp-helper/main.go`, units/install | Fixed-path core config/cert writes with hysteria ownership/modes, `core.binary.verify`, `install-core`, MainPID/reset-failed lifecycle support, hardened instance unit |
+| `implementation/internal/domain/core.go`, store repos/contracts | Core version/instance/configuration entities and SQLite+PostgreSQL repositories; no schema migration |
+| `implementation/internal/ops/` | Closed M5 task registry (`core.config.apply`, `core.instance.*`), `expected_config_sha256` preconditions, terminal hook for atomic instance/config state update |
+| `implementation/internal/app/instances.go`, `internal/api/handlers_instances.go`, `routes.go` | Encrypted config revision service, core catalog seed, desired-state provider, apply/lifecycle actions, additive API endpoints + redaction |
+| `implementation/internal/agent/{m5_core.go,client.go,runtime.go}`, `internal/agentgw/*`, `internal/agentproto/protocol.go` | Desired-state endpoint/client, typed M5 Agent execution, helper writes/health/rollback/cert hot-reload, tests |
+| `implementation/internal/helper/m5_integration_linux_test.go` | WSL root helper core-op/binary tamper tests + real pinned-Core E2E with systemd/official client/loopback stats/rollback/lifecycle/recovery/CP-stop survival/canaries |
+| `implementation/docs/core-integration.md`, `docs/development.md`, `docs/provenance-and-dependencies.md` | M5 Core pin/provenance/config/lifecycle/security/API contract, dependency/licence inventory and limitations |
+| `research/m5-preflight-report.md`, `research/m5-completion-report.md`, `research/m5-evidence/README.md` + logs | M5 scope/decisions, completion report, evidence index and logs |
+
+## M5 outcome
+
+- **M5 COMPLETE (2026-12-20)** within authorized official Core integration scope: reproducible pinned official Core binary build/verification/install, strict typed config generation/encrypted revisions, self-signed cert slice, fixed helper ownership/modes, real systemd per-instance unit, Agent/CP desired-state + config apply/rollback/lifecycle/status, loopback read-only stats foundation, additive instance API and audit.
+- Gates: **G-B01 PASS**, **G-B02 PASS** (M5 invariants/runtime/unit tests; host-wide posture scanner remains OPS-07/M11), **G-B03 PASS** (policy documented; official client CA+`insecure:false` echo PASS; WP2 wrong-CA/pin evidence retained; client profile rendering M8), **G-B04 PASS** (exact pin, reproducible identical hash/size, metadata/version, install/verify/tamper tests). **G-C01 PARTIAL** and **G-C04 PARTIAL** (M5 real Core lifecycle/file-mode evidence PASS; full distro/installer VM matrix and standalone posture scanner remain M11/release). G-C05 NOT VERIFIED/PARTIAL (M6 authd), G-C06/G-C07/C15/C16 remain PARTIAL with M5 improvements; prior M0–M4 statuses preserved; no unrelated gate closed.
+- **NOT VERIFIED:** `go test -race ./...` (no GCC/CGO); M6 authd HTTPS callback; M7 accounting/quota/session/kick/dump; remote M12 matrix; production installer/signed release/update/distro matrix; long fuzz/posture scanner.
+- Real pinned-Core WSL root E2E PASS: official client payload echo, loopback `/traffic` exact auth/401/non-loopback refusal, startup-failure rollback, first-apply failure no-orphan, restart/stop/start/status, SIGKILL recovery, Core survival with CP/Agent/helper stopped, hysteria UID/update-check disable, secret canaries, audit chain.
+- Git: M5 commits `da82223`, `6a80bea`, `7d4079c`, `0342091` + report/evidence commit; prior history preserved; untracked M2 fast-verification files preserved untouched.
+- **M6 NOT STARTED. Stop and await explicit user approval.**

@@ -1,0 +1,27 @@
+﻿?   	h2mp.local/h2mp/cmd/h2mp	[no test files]
+?   	h2mp.local/h2mp/cmd/h2mp-agent	[no test files]
+ok  	h2mp.local/h2mp/cmd/h2mp-helper	2.109s
+?   	h2mp.local/h2mp/cmd/h2mp-server	[no test files]
+ok  	h2mp.local/h2mp/internal/agent	5.093s
+ok  	h2mp.local/h2mp/internal/agentgw	2.146s
+ok  	h2mp.local/h2mp/internal/agentproto	0.836s
+ok  	h2mp.local/h2mp/internal/api	9.925s
+ok  	h2mp.local/h2mp/internal/app	9.435s
+ok  	h2mp.local/h2mp/internal/cli	0.581s
+ok  	h2mp.local/h2mp/internal/config	0.685s
+ok  	h2mp.local/h2mp/internal/core	1.285s
+ok  	h2mp.local/h2mp/internal/crypto	0.789s
+ok  	h2mp.local/h2mp/internal/domain	0.633s
+ok  	h2mp.local/h2mp/internal/helper	1.019s
+ok  	h2mp.local/h2mp/internal/logging	0.660s
+ok  	h2mp.local/h2mp/internal/ops	3.430s
+ok  	h2mp.local/h2mp/internal/release	1.003s
+ok  	h2mp.local/h2mp/internal/server	3.811s
+?   	h2mp.local/h2mp/internal/store	[no test files]
+ok  	h2mp.local/h2mp/internal/store/migrations	0.608s
+ok  	h2mp.local/h2mp/internal/store/postgres	0.442s
+ok  	h2mp.local/h2mp/internal/store/sqlite	5.950s
+?   	h2mp.local/h2mp/internal/store/storetest	[no test files]
+ok  	h2mp.local/h2mp/internal/testutil	2.303s
+ok  	h2mp.local/h2mp/internal/version	2.733s
+test_exit=0

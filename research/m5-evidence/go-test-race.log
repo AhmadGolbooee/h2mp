@@ -1,0 +1,36 @@
+﻿FAIL	h2mp.local/h2mp/cmd/h2mp [build failed]
+go : # runtime/cgo
+At line:1 char:562
++ ... log"; $env:CGO_ENABLED='1'; go test -race -count=1 ./... 2>&1 | Out-F ...
++                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (# runtime/cgo:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+cgo: C compiler "gcc" not found: exec: "gcc": executable file not found in %PATH%
+FAIL	h2mp.local/h2mp/cmd/h2mp-agent [build failed]
+FAIL	h2mp.local/h2mp/cmd/h2mp-helper [build failed]
+FAIL	h2mp.local/h2mp/cmd/h2mp-server [build failed]
+FAIL	h2mp.local/h2mp/internal/agent [build failed]
+FAIL	h2mp.local/h2mp/internal/agentgw [build failed]
+FAIL	h2mp.local/h2mp/internal/agentproto [build failed]
+FAIL	h2mp.local/h2mp/internal/api [build failed]
+FAIL	h2mp.local/h2mp/internal/app [build failed]
+FAIL	h2mp.local/h2mp/internal/cli [build failed]
+FAIL	h2mp.local/h2mp/internal/config [build failed]
+FAIL	h2mp.local/h2mp/internal/core [build failed]
+FAIL	h2mp.local/h2mp/internal/crypto [build failed]
+FAIL	h2mp.local/h2mp/internal/domain [build failed]
+FAIL	h2mp.local/h2mp/internal/helper [build failed]
+FAIL	h2mp.local/h2mp/internal/logging [build failed]
+FAIL	h2mp.local/h2mp/internal/ops [build failed]
+FAIL	h2mp.local/h2mp/internal/release [build failed]
+FAIL	h2mp.local/h2mp/internal/server [build failed]
+?   	h2mp.local/h2mp/internal/store	[no test files]
+FAIL	h2mp.local/h2mp/internal/store/migrations [build failed]
+FAIL	h2mp.local/h2mp/internal/store/postgres [build failed]
+FAIL	h2mp.local/h2mp/internal/store/sqlite [build failed]
+?   	h2mp.local/h2mp/internal/store/storetest	[no test files]
+FAIL	h2mp.local/h2mp/internal/testutil [build failed]
+FAIL	h2mp.local/h2mp/internal/version [build failed]
+FAIL
+race_exit=1

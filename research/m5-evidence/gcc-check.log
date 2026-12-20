@@ -1,0 +1,12 @@
+﻿== go version ==
+go version go1.27.3 windows/amd64
+== windows gcc ==
+where.exe : INFO: Could not find files for the given pattern(s).
+At line:1 char:537
++ ... ppend -Encoding utf8 "$ev\gcc-check.log"; (where.exe gcc 2>&1) | Out- ...
++                                                ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (INFO: Could not...ven pattern(s).:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+== wsl gcc ==
+gcc:

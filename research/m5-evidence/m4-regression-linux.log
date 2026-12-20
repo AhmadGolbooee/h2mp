@@ -1,0 +1,75 @@
+﻿== cross-compile Linux M4 tests ==
+== WSL Linux portable M4 tests (agent + agentgw) ==
+=== RUN   TestCoreConfigApplyPreconditionAndRollbackOutcomes
+--- PASS: TestCoreConfigApplyPreconditionAndRollbackOutcomes (0.18s)
+=== RUN   TestCoreLifecycleStopStatusAndHelperProtocolMismatch
+--- PASS: TestCoreLifecycleStopStatusAndHelperProtocolMismatch (0.02s)
+=== RUN   TestRuntimeEchoEndToEndJournalAuditStatusAndNoSecretLeak
+--- PASS: TestRuntimeEchoEndToEndJournalAuditStatusAndNoSecretLeak (0.09s)
+=== RUN   TestRuntimeHelperPingDiagnosticsAndUnauthorizedOps
+--- PASS: TestRuntimeHelperPingDiagnosticsAndUnauthorizedOps (0.16s)
+=== RUN   TestRuntimeReportsHelperTimeout
+--- PASS: TestRuntimeReportsHelperTimeout (0.07s)
+=== RUN   TestRuntimeCrashRecoveryFailClosedAndCompletedReplay
+--- PASS: TestRuntimeCrashRecoveryFailClosedAndCompletedReplay (0.14s)
+=== RUN   TestRuntimeCPBackoffMalformedResponseAndRecovery
+--- PASS: TestRuntimeCPBackoffMalformedResponseAndRecovery (0.12s)
+=== RUN   TestRuntimePreconditionAndDeadlineFailures
+--- PASS: TestRuntimePreconditionAndDeadlineFailures (0.08s)
+=== RUN   TestRuntimeCorruptStateFailsClosedBeforeCP
+--- PASS: TestRuntimeCorruptStateFailsClosedBeforeCP (0.00s)
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/timeout-error
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/unavailable
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-timeout
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-permission
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-invalid
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-unknown
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-id
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-ok-error
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-ping-result
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-diag-result
+--- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/timeout-error (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/unavailable (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-timeout (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-permission (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-invalid (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-unknown (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-id (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-ok-error (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-ping-result (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-diag-result (0.00s)
+=== RUN   TestConfigStrictValidationAndLoading
+--- PASS: TestConfigStrictValidationAndLoading (0.02s)
+=== RUN   TestIdentityRoundTripAndValidation
+--- PASS: TestIdentityRoundTripAndValidation (0.01s)
+=== RUN   TestJournalRecoveryReplayFailClosedAndPersistence
+--- PASS: TestJournalRecoveryReplayFailClosedAndPersistence (0.05s)
+=== RUN   TestJournalPrunesCompletedAndBoundsCapacity
+--- PASS: TestJournalPrunesCompletedAndBoundsCapacity (0.03s)
+=== RUN   TestAuditBufferBoundedPersistenceAndValidation
+--- PASS: TestAuditBufferBoundedPersistenceAndValidation (1.52s)
+=== RUN   TestStateCacheIntegrityBoundsAndPersistence
+--- PASS: TestStateCacheIntegrityBoundsAndPersistence (0.01s)
+PASS
+=== RUN   TestHeartbeatBootstrapAuthLimitsAndReplay
+--- PASS: TestHeartbeatBootstrapAuthLimitsAndReplay (0.43s)
+=== RUN   TestPollAckResultFlowAndReplayConflict
+--- PASS: TestPollAckResultFlowAndReplayConflict (0.38s)
+=== RUN   TestDesiredStateEndpointAuthBoundsAndNoReplayPersistence
+--- PASS: TestDesiredStateEndpointAuthBoundsAndNoReplayPersistence (0.19s)
+=== RUN   TestPollConcurrencyLimit
+--- PASS: TestPollConcurrencyLimit (1.25s)
+PASS
+== WSL root M4 integration tests (real SO_PEERCRED + helper + agentgw + agent) ==
+=== RUN   TestM4LocalAgentHelperEndToEnd
+--- PASS: TestM4LocalAgentHelperEndToEnd (5.58s)
+=== RUN   TestM4AgentGatewayPeerCredCrossUID
+--- PASS: TestM4AgentGatewayPeerCredCrossUID (0.18s)
+=== RUN   TestM4GWChild
+    m4_integration_linux_test.go:381: test-only M4 agentgw child subprocess
+--- SKIP: TestM4GWChild (0.00s)
+PASS
+M4 LINUX TESTS: PASS
+m4_regression_exit=0
