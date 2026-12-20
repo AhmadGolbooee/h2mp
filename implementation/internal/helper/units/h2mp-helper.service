@@ -1,0 +1,39 @@
+[Unit]
+Description=H2MP privileged helper (typed root operations)
+After=local-fs.target
+Before=h2mp-server.service
+ConditionPathIsDirectory=/etc/h2mp
+
+[Service]
+Type=simple
+ExecStart=/usr/local/lib/h2mp/h2mp-helper serve --socket /run/h2mp/helper.sock --socket-mode 0660 --socket-group h2mp-agent --allowed-user h2mp-agent --root-dir /etc/h2mp --state-dir /var/lib/h2mp/helper
+Restart=on-failure
+RestartSec=2s
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectClock=yes
+ProtectKernelLogs=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+RuntimeDirectory=h2mp
+RuntimeDirectoryMode=0750
+ReadWritePaths=/etc/h2mp /var/lib/h2mp /run/h2mp
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

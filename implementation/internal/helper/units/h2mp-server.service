@@ -1,0 +1,38 @@
+[Unit]
+Description=H2MP Control Plane (unprivileged)
+After=network-online.target
+Wants=network-online.target
+Requires=h2mp-helper.service
+
+[Service]
+Type=simple
+User=h2mp
+Group=h2mp
+ExecStart=/usr/local/lib/h2mp/h2mp-server serve --listen 127.0.0.1:8080 --db /var/lib/h2mp/h2mp.db --master-key /var/lib/h2mp/master.key
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectClock=yes
+ProtectKernelLogs=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+ReadWritePaths=/var/lib/h2mp
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
