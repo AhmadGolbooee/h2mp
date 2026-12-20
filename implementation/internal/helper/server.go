@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"h2mp.local/h2mp/internal/core"
 	"h2mp.local/h2mp/internal/logging"
 )
 
@@ -38,6 +39,9 @@ type Config struct {
 	Logger             logging.Logger
 	RequireRoot        bool
 	FileGID            *int
+	CoreBinaryPath     string
+	CoreUID            *uint32
+	CoreGID            *int
 }
 
 // DefaultConfig returns the M3 fixed defaults. The installer/systemd unit must
@@ -59,6 +63,7 @@ func DefaultConfig() Config {
 		RequestTimeout:     15 * time.Second,
 		CommandTimeout:     15 * time.Second,
 		RequireRoot:        true,
+		CoreBinaryPath:     core.FixedBinaryPath,
 	}
 }
 
@@ -107,6 +112,12 @@ func NewServer(cfg Config) (*Server, error) {
 	if !filepath.IsAbs(cfg.NFTablesPath) || !executablePath(cfg.NFTablesPath) {
 		return nil, errors.New("helper: fixed nft binary is not executable")
 	}
+	if cfg.CoreBinaryPath == "" {
+		cfg.CoreBinaryPath = core.FixedBinaryPath
+	}
+	if !filepath.IsAbs(cfg.CoreBinaryPath) || filepath.Clean(cfg.CoreBinaryPath) != cfg.CoreBinaryPath || strings.ContainsRune(cfg.CoreBinaryPath, '\x00') {
+		return nil, errors.New("helper: core binary path must be a fixed clean absolute path")
+	}
 	if cfg.SocketMode != 0o600 && cfg.SocketMode != 0o660 {
 		return nil, errors.New("helper: socket mode must be 0600 or 0660")
 	}
@@ -148,6 +159,11 @@ func NewServer(cfg Config) (*Server, error) {
 	}
 	if err := ensureSecureDirectory(cfg.RootDir, 0o750); err != nil {
 		return nil, err
+	}
+	if cfg.CoreGID != nil {
+		if err := prepareCoreRootDirs(cfg.RootDir, cfg.CoreGID); err != nil {
+			return nil, err
+		}
 	}
 	for _, sub := range []string{"instances", "certs"} {
 		path := filepath.Join(cfg.RootDir, sub)
@@ -461,6 +477,18 @@ func (s *Server) dispatch(ctx context.Context, req parsedRequest) (any, *RPCErro
 			return nil, rpcErr(CodeInvalidParams, "invalid write params")
 		}
 		return s.writeFile(ctx, req.Op, params)
+	case OpCoreConfigWrite, OpCoreCertWrite:
+		var params coreWriteParams
+		if err := decodeParams(req.Params, &params); err != nil {
+			return nil, rpcErr(CodeInvalidParams, "invalid core write params")
+		}
+		return s.writeCoreFile(ctx, req.Op, params)
+	case OpCoreBinaryVerify:
+		var params emptyParams
+		if err := decodeParams(req.Params, &params); err != nil {
+			return nil, rpcErr(CodeInvalidParams, "invalid core verify params")
+		}
+		return s.verifyCoreBinary(ctx)
 	case OpServiceStart, OpServiceStop, OpServiceRestart, OpServiceReload, OpServiceStatus:
 		var params instanceParams
 		if err := decodeParams(req.Params, &params); err != nil || validateInstance(params.Instance) != nil {

@@ -36,6 +36,11 @@ func (s *Server) service(ctx context.Context, op, instance string) (any, *RPCErr
 	}
 	runCtx, cancel := context.WithTimeout(ctx, s.cfg.CommandTimeout)
 	defer cancel()
+	if action == "start" || action == "restart" {
+		// Clear a prior failed/start-limit state so an explicit rollback or
+		// lifecycle start can recover the allowlisted instance unit.
+		_ = exec.CommandContext(runCtx, s.cfg.SystemctlPath, "reset-failed", unit).Run()
+	}
 	cmd := exec.CommandContext(runCtx, s.cfg.SystemctlPath, action, unit)
 	if _, err := cmd.CombinedOutput(); err != nil {
 		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
@@ -65,7 +70,7 @@ func (s *Server) service(ctx context.Context, op, instance string) (any, *RPCErr
 func (s *Server) systemdState(ctx context.Context, unit string) (map[string]any, *RPCError) {
 	runCtx, cancel := context.WithTimeout(ctx, s.cfg.CommandTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, s.cfg.SystemctlPath, "show", "--no-pager", "--property=ActiveState,SubState,UnitFileState", unit)
+	cmd := exec.CommandContext(runCtx, s.cfg.SystemctlPath, "show", "--no-pager", "--property=ActiveState,SubState,UnitFileState,MainPID", unit)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
@@ -80,9 +85,17 @@ func (s *Server) systemdState(ctx context.Context, unit string) (map[string]any,
 			values[key] = value
 		}
 	}
+	mainPID := 0
+	for _, ch := range values["MainPID"] {
+		if ch < '0' || ch > '9' {
+			mainPID = 0
+			break
+		}
+		mainPID = mainPID*10 + int(ch-'0')
+	}
 	return map[string]any{
 		"unit": unit, "active_state": values["ActiveState"], "sub_state": values["SubState"],
-		"unit_file_state": values["UnitFileState"],
+		"unit_file_state": values["UnitFileState"], "main_pid": mainPID,
 	}, nil
 }
 

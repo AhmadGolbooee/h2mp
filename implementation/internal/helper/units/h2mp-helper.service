@@ -6,7 +6,7 @@ ConditionPathIsDirectory=/etc/h2mp
 
 [Service]
 Type=simple
-ExecStart=/usr/local/lib/h2mp/h2mp-helper serve --socket /run/h2mp/helper.sock --socket-mode 0660 --socket-group h2mp-agent --allowed-user h2mp-agent --root-dir /etc/h2mp --state-dir /var/lib/h2mp/helper
+ExecStart=/usr/local/lib/h2mp/h2mp-helper serve --socket /run/h2mp/helper.sock --socket-mode 0660 --socket-group h2mp-agent --allowed-user h2mp-agent --root-dir /etc/h2mp --state-dir /var/lib/h2mp/helper --core-user hysteria --core-group hysteria
 Restart=on-failure
 RestartSec=2s
 NoNewPrivileges=yes

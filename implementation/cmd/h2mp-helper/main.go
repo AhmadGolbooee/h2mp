@@ -9,8 +9,10 @@ import (
 	"os/signal"
 	"os/user"
 	"strconv"
+	"strings"
 	"syscall"
 
+	"h2mp.local/h2mp/internal/core"
 	"h2mp.local/h2mp/internal/helper"
 	"h2mp.local/h2mp/internal/logging"
 )
@@ -25,7 +27,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	rest := args
 	if len(args) > 0 {
 		switch args[0] {
-		case "serve", "install", "version":
+		case "serve", "install", "install-core", "version":
 			sub = args[0]
 			rest = args[1:]
 		}
@@ -36,6 +38,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "install":
 		return runInstall(rest, stdout, stderr)
+	case "install-core":
+		return runInstallCore(rest, stdout, stderr)
 	default:
 		return runServe(rest, stdout, stderr)
 	}
@@ -82,6 +86,10 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	allowedUser := fs.String("allowed-user", "", "allowed peer user name (optional)")
 	allowedGroup := fs.String("allowed-group", "", "allowed peer group name (optional)")
 	fileGID := fs.String("file-gid", "", "fixed file group GID for writes (optional)")
+	coreUser := fs.String("core-user", "", "fixed hysteria core service user for core file ownership (optional)")
+	coreGroup := fs.String("core-group", "", "fixed hysteria core service group for core file ownership (optional)")
+	coreUID := fs.String("core-uid", "", "numeric core service UID (optional alternative to core-user)")
+	coreGID := fs.String("core-gid", "", "numeric core service GID (optional alternative to core-group)")
 	rootDir := fs.String("root-dir", cfg.RootDir, "fixed /etc/h2mp root")
 	stateDir := fs.String("state-dir", cfg.StateDir, "helper state directory")
 	systemctl := fs.String("systemctl", cfg.SystemctlPath, "fixed systemctl binary")
@@ -160,6 +168,43 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		}
 		fileGIDValue = &value
 	}
+	resolvedCoreUID := (*uint32)(nil)
+	resolvedCoreGID := (*int)(nil)
+	if *coreUser != "" {
+		uid, gid, err := resolveUser(*coreUser)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "error: lookup core user: %v\n", err)
+			return 2
+		}
+		resolvedCoreUID = &uid
+		value := int(gid)
+		resolvedCoreGID = &value
+	}
+	if *coreUID != "" {
+		value, err := strconv.ParseUint(*coreUID, 10, 32)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "error: core-uid must be a non-negative integer")
+			return 2
+		}
+		uid32 := uint32(value)
+		resolvedCoreUID = &uid32
+	}
+	if *coreGroup != "" {
+		value, err := resolveGroup(*coreGroup)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "error: lookup core group: %v\n", err)
+			return 2
+		}
+		resolvedCoreGID = &value
+	}
+	if *coreGID != "" {
+		value, err := strconv.Atoi(*coreGID)
+		if err != nil || value < 0 {
+			_, _ = fmt.Fprintln(stderr, "error: core-gid must be non-negative")
+			return 2
+		}
+		resolvedCoreGID = &value
+	}
 	logger, err := logging.New(stderr, logging.Options{Level: *logLevel, Service: "h2mp-helper", Version: helper.Version()})
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
@@ -183,6 +228,8 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	cfg.RequestTimeout = *requestTimeout
 	cfg.CommandTimeout = *commandTimeout
 	cfg.FileGID = fileGIDValue
+	cfg.CoreUID = resolvedCoreUID
+	cfg.CoreGID = resolvedCoreGID
 	cfg.Logger = logger
 	server, err := helper.NewServer(cfg)
 	if err != nil {
@@ -199,6 +246,27 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+func runInstallCore(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("install-core", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	binaryPath := fs.String("binary", "", "verified pinned official Hysteria binary to install")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() > 0 || strings.TrimSpace(*binaryPath) == "" {
+		_, _ = fmt.Fprintln(stderr, "error: --binary is required")
+		return 2
+	}
+	identity, err := helper.InstallCore(*binaryPath, core.FixedBinaryPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "core installed: %s\nversion: %s\ncommit: %s\nsha256: %s\nsize: %d\n",
+		identity.Path, identity.Version.Version, identity.Version.CommitHash, identity.SHA256, identity.Size)
+	return 0
+}
+
 func runInstall(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -207,7 +275,7 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 	runtimeDir := fs.String("runtime-dir", "/run/h2mp", "runtime/socket directory")
 	systemdDir := fs.String("systemd-dir", "/etc/systemd/system", "systemd unit directory")
 	binaryDir := fs.String("binary-dir", "/usr/local/lib/h2mp", "fixed binary directory")
-	createUsers := fs.Bool("create-users", false, "create fixed h2mp/h2mp-agent service users")
+	createUsers := fs.Bool("create-users", false, "create fixed h2mp/h2mp-agent/hysteria service users")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}

@@ -41,6 +41,7 @@ const (
 	CodeTimeout          = "timeout"
 	CodeUnavailable      = "unavailable"
 	CodeOperationFailed  = "operation_failed"
+	CodeDigestMismatch   = "digest_mismatch"
 	CodeInternalError    = "internal_error"
 )
 
@@ -50,6 +51,9 @@ const (
 	OpStatusGet        = "status.get"
 	OpConfigWrite      = "config.write"
 	OpCertWrite        = "cert.write"
+	OpCoreConfigWrite  = "core.config.write"
+	OpCoreCertWrite    = "core.cert.write"
+	OpCoreBinaryVerify = "core.binary.verify"
 	OpServiceStart     = "service.start"
 	OpServiceStop      = "service.stop"
 	OpServiceRestart   = "service.restart"
@@ -64,6 +68,7 @@ const (
 
 var knownOps = map[string]bool{
 	OpPing: true, OpStatusGet: true, OpConfigWrite: true, OpCertWrite: true,
+	OpCoreConfigWrite: true, OpCoreCertWrite: true, OpCoreBinaryVerify: true,
 	OpServiceStart: true, OpServiceStop: true, OpServiceRestart: true, OpServiceReload: true, OpServiceStatus: true,
 	OpFirewallSnapshot: true, OpFirewallPlan: true, OpFirewallApply: true, OpFirewallRollback: true,
 	OpDiagnosticsRead: true,
@@ -118,6 +123,15 @@ type writeParams struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
 	SHA256  string `json:"sha256"`
+}
+
+type emptyParams struct{}
+
+type coreWriteParams struct {
+	Instance string `json:"instance"`
+	Name     string `json:"name,omitempty"`
+	Content  string `json:"content"`
+	SHA256   string `json:"sha256"`
 }
 
 type firewallRulesParams struct {

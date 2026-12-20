@@ -1,14 +1,14 @@
 [Unit]
 Description=H2MP managed Hysteria instance %i
-After=network-online.target h2mp-helper.service
+After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
 User=hysteria
 Group=hysteria
-ExecStart=/usr/local/lib/h2mp/hysteria server --config /etc/h2mp/instances/%i.yaml
-ExecReload=/bin/kill -HUP $MAINPID
+Environment=HYSTERIA_DISABLE_UPDATE_CHECK=1
+ExecStart=/usr/local/lib/h2mp/hysteria --disable-update-check server --config /etc/h2mp/instances/%i/config.yaml
 Restart=on-failure
 RestartSec=2s
 NoNewPrivileges=yes
@@ -28,7 +28,7 @@ RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
-ReadWritePaths=/var/lib/h2mp/instances/%i
+ReadWritePaths=-/var/lib/h2mp/instances/%i
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 LockPersonality=yes
