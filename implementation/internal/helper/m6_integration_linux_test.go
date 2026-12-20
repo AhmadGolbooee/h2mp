@@ -5,11 +5,18 @@ package helper_test
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
+	"log"
+	"math/big"
 	"net"
 	"net/http"
 	"os"
@@ -953,31 +960,92 @@ func TestM6OfficialCoreAuthdEndToEnd(t *testing.T) {
 		t.Fatalf("expired snapshot callback accepted: %d %+v", code, resp)
 	}
 
-	// Wrong CA with actual Core: replace runtime CA, restart Core 1, new auth fails; restore succeeds.
+	// Actual pinned Core TLS/auth negative cases: wrong instance secret, wrong
+	// certificate SAN, expired certificate, then wrong CA; restore succeeds.
 	correctCA, err := os.ReadFile("/run/h2mp-authd/ca.pem")
 	if err != nil {
 		t.Fatal(err)
 	}
+	configPath1 := filepath.Join(instDir1, "config.yaml")
+	restartCore1 := func() {
+		t.Helper()
+		if out, err := exec.Command("/usr/bin/systemctl", "restart", "h2mp-instance@"+instanceName1+".service").CombinedOutput(); err != nil {
+			t.Fatalf("restart core 1: %v %s", err, out)
+		}
+		time.Sleep(1200 * time.Millisecond)
+		state, _ := exec.Command("/usr/bin/systemctl", "is-active", "h2mp-instance@"+instanceName1+".service").Output()
+		if strings.TrimSpace(string(state)) != "active" {
+			t.Fatalf("core 1 not active after restart: %q", state)
+		}
+	}
+	// Wrong per-instance secret configured into real Core: Core gets 401 from
+	// authd and denies the client.
+	wrongSecretURL, err := core.BuildCallbackURL(ep1.Username, strings.Repeat("w", 43), ep1.Port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath1, replaceCallbackURL(t, config1Bytes, wrongSecretURL), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	restartCore1()
+	expectOfficialClientFailure(t, base, "wrongsecret", udpPort1, "alice:"+aliceSecret, filepath.Join(instDir1, "tls", "fullchain.pem"), actualEchoPort)
+	if err := os.WriteFile(configPath1, config1Bytes, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	restartCore1()
+	// Wrong certificate SAN (IP SAN 192.0.2.99 instead of 127.0.0.1), trusted
+	// by temporarily adding the test cert to the Core runtime CA file.
+	now := time.Now()
+	wrongSANPair, wrongSANCA := generateTestTLSCert(t, "192.0.2.99", now.Add(-time.Minute), now.Add(time.Hour))
+	wrongSANPort, stopWrongSANSrv := startTestTLSServer(t, wrongSANPair)
+	wrongSANURL, _ := core.BuildCallbackURL(ep1.Username, ep1.Password, wrongSANPort)
+	if err := os.WriteFile("/run/h2mp-authd/ca.pem", append(append([]byte(nil), correctCA...), wrongSANCA...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath1, replaceCallbackURL(t, config1Bytes, wrongSANURL), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	restartCore1()
+	expectOfficialClientFailure(t, base, "wrongsan", udpPort1, "alice:"+aliceSecret, filepath.Join(instDir1, "tls", "fullchain.pem"), actualEchoPort)
+	stopWrongSANSrv()
+	if err := os.WriteFile("/run/h2mp-authd/ca.pem", correctCA, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath1, config1Bytes, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	restartCore1()
+	// Expired certificate (trusted CA, correct IP SAN, expired validity).
+	expiredPair, expiredCA := generateTestTLSCert(t, "127.0.0.1", now.Add(-2*time.Hour), now.Add(-time.Hour))
+	expiredPort, stopExpiredSrv := startTestTLSServer(t, expiredPair)
+	expiredURL, _ := core.BuildCallbackURL(ep1.Username, ep1.Password, expiredPort)
+	if err := os.WriteFile("/run/h2mp-authd/ca.pem", append(append([]byte(nil), correctCA...), expiredCA...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath1, replaceCallbackURL(t, config1Bytes, expiredURL), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	restartCore1()
+	expectOfficialClientFailure(t, base, "expiredcert", udpPort1, "alice:"+aliceSecret, filepath.Join(instDir1, "tls", "fullchain.pem"), actualEchoPort)
+	stopExpiredSrv()
+	if err := os.WriteFile("/run/h2mp-authd/ca.pem", correctCA, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath1, config1Bytes, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	restartCore1()
+	// Wrong CA with actual Core: replace runtime CA, restart Core 1, new auth fails; restore succeeds.
 	wrongCA := generateWrongCACert(t)
 	if err := os.WriteFile("/run/h2mp-authd/ca.pem", wrongCA, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_ = exec.Command("/usr/bin/systemctl", "restart", "h2mp-instance@"+instanceName1+".service").Run()
-	time.Sleep(1500 * time.Millisecond)
-	clientForward7 := freeTCPPort(t)
-	clientCfg7 := filepath.Join(base, "client7.yaml")
-	writeClientConfig(t, clientCfg7, udpPort1, "alice:"+aliceSecret, filepath.Join(instDir1, "tls", "fullchain.pem"), clientForward7, actualEchoPort)
-	client7, _, stopClient7 := startOfficialClient(t, core.FixedBinaryPath, clientCfg7, filepath.Join(base, "client7.log"))
-	_ = client7
-	defer stopClient7()
-	if err := echoOnce(fmt.Sprintf("127.0.0.1:%d", clientForward7), payload, 3*time.Second); err == nil {
-		t.Fatal("Core accepted authd callback with wrong runtime CA")
-	}
+	restartCore1()
+	expectOfficialClientFailure(t, base, "wrongca", udpPort1, "alice:"+aliceSecret, filepath.Join(instDir1, "tls", "fullchain.pem"), actualEchoPort)
 	if err := os.WriteFile("/run/h2mp-authd/ca.pem", correctCA, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_ = exec.Command("/usr/bin/systemctl", "restart", "h2mp-instance@"+instanceName1+".service").Run()
-	time.Sleep(1500 * time.Millisecond)
+	restartCore1()
 	clientForward8 := freeTCPPort(t)
 	clientCfg8 := filepath.Join(base, "client8.yaml")
 	writeClientConfig(t, clientCfg8, udpPort1, "alice:"+aliceSecret, filepath.Join(instDir1, "tls", "fullchain.pem"), clientForward8, actualEchoPort)
@@ -1062,6 +1130,99 @@ func statsSecretFromConfig(t *testing.T, yamlConfig string) string {
 		t.Fatalf("extract stats secret: %v", err)
 	}
 	return secret
+}
+
+func replaceCallbackURL(t *testing.T, config []byte, callbackURL string) []byte {
+	t.Helper()
+	lines := strings.Split(string(config), "\n")
+	replaced := false
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "url:") {
+			indent := line[:len(line)-len(strings.TrimLeft(line, " "))]
+			lines[i] = indent + "url: " + strconv.Quote(callbackURL)
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		t.Fatal("callback URL line not found in config")
+	}
+	return []byte(strings.Join(lines, "\n"))
+}
+
+func generateTestTLSCert(t *testing.T, ipSAN string, notBefore, notAfter time.Time) (tls.Certificate, []byte) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
+	tmpl := &x509.Certificate{
+		SerialNumber:          serial,
+		Subject:               pkix.Name{CommonName: "m6-test-callback"},
+		NotBefore:             notBefore,
+		NotAfter:              notAfter,
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IPAddresses:           []net.IP{net.ParseIP(ipSAN)},
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyDER, _ := x509.MarshalECPrivateKey(key)
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+	pair, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pair, certPEM
+}
+
+func startTestTLSServer(t *testing.T, pair tls.Certificate) (int, func()) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tlsLn := tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12})
+	srv := &http.Server{ErrorLog: log.New(io.Discard, "", 0), Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "unexpected", http.StatusInternalServerError)
+	})}
+	go func() { _ = srv.Serve(tlsLn) }()
+	port := ln.Addr().(*net.TCPAddr).Port
+	return port, func() {
+		_ = srv.Close()
+		_ = ln.Close()
+	}
+}
+
+func expectOfficialClientFailure(t *testing.T, base string, tag string, serverPort int, auth string, serverCertPath string, echoPort int) {
+	t.Helper()
+	forward := freeTCPPort(t)
+	cfgPath := filepath.Join(base, "client-"+tag+".yaml")
+	writeClientConfig(t, cfgPath, serverPort, auth, serverCertPath, forward, echoPort)
+	_, _, stop := startOfficialClient(t, core.FixedBinaryPath, cfgPath, filepath.Join(base, "client-"+tag+".log"))
+	defer stop()
+	if err := echoOnce(fmt.Sprintf("127.0.0.1:%d", forward), []byte("must-fail"), 3*time.Second); err == nil {
+		t.Fatalf("official client unexpectedly authenticated in case %s", tag)
+	}
+}
+
+func expectOfficialClientSuccess(t *testing.T, base string, tag string, serverPort int, auth string, serverCertPath string, echoPort int) {
+	t.Helper()
+	forward := freeTCPPort(t)
+	cfgPath := filepath.Join(base, "client-"+tag+".yaml")
+	writeClientConfig(t, cfgPath, serverPort, auth, serverCertPath, forward, echoPort)
+	_, logBuf, stop := startOfficialClient(t, core.FixedBinaryPath, cfgPath, filepath.Join(base, "client-"+tag+".log"))
+	defer stop()
+	if err := echoOnce(fmt.Sprintf("127.0.0.1:%d", forward), []byte("hello-m6-"+tag), 15*time.Second); err != nil {
+		t.Fatalf("official client auth failed in case %s: %v\n%s", tag, err, logBuf.String())
+	}
 }
 
 func generateWrongCACert(t *testing.T) []byte {
