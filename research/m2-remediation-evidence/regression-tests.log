@@ -1,0 +1,26 @@
+﻿=== F-1 API idempotency regression ===
+=== RUN   TestIdempotencyConcurrentAcrossHandlerInstancesExecutesOnce
+--- PASS: TestIdempotencyConcurrentAcrossHandlerInstancesExecutesOnce (0.17s)
+=== RUN   TestIdempotencyScopeBindingRegression
+--- PASS: TestIdempotencyScopeBindingRegression (0.36s)
+PASS
+ok  	h2mp.local/h2mp/internal/api	0.715s
+=== F-2 app delegation regression ===
+=== RUN   TestDelegationBoundariesPreventPermissionAndRoleEscalation
+--- PASS: TestDelegationBoundariesPreventPermissionAndRoleEscalation (0.29s)
+=== RUN   TestConcurrentLastOwnerRemovalKeepsAnOwner
+--- PASS: TestConcurrentLastOwnerRemovalKeepsAnOwner (0.19s)
+PASS
+ok  	h2mp.local/h2mp/internal/app	1.763s
+=== F-2 API delegation regression ===
+=== RUN   TestAPIDelegationBoundariesEnforceRoleAndAdminEscalationChecks
+--- PASS: TestAPIDelegationBoundariesEnforceRoleAndAdminEscalationChecks (0.26s)
+PASS
+ok  	h2mp.local/h2mp/internal/api	0.482s
+=== Store reservation/locking contracts (SQLite) ===
+=== RUN   TestSQLiteContractSuite
+=== RUN   TestSQLiteContractSuite/M2IdentityAndAuditContracts
+--- PASS: TestSQLiteContractSuite (0.09s)
+    --- PASS: TestSQLiteContractSuite/M2IdentityAndAuditContracts (0.09s)
+PASS
+ok  	h2mp.local/h2mp/internal/store/sqlite	1.298s

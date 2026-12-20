@@ -329,3 +329,20 @@ Phase 2 progress, per-group findings, and remaining work are tracked in `researc
 - **NOT VERIFIED:** `go test -race ./...` locally (no C compiler/gcc on Windows host or WSL; `go-test-race.log`); PostgreSQL packaging/TLS/non-owner role runtime test; backup/export/diagnostics canaries and retention purge jobs deferred to later milestones.
 - Git: preserved M0/M1 history; M2 logical commits `ad9dbbf`, `c568fed`, `c69a034`, `db5ad80`, `7316ea9` + evidence/report commit; no history rewritten/deleted.
 - **M3 NOT STARTED. Stop and await explicit user approval.**
+
+## M2 security remediation log (authorized 2026-12-20: F-1 / F-2 only)
+
+| Date (UTC) | Action | Result |
+|---|---|---|
+| 2026-12-20 | Read fast-verification report/evidence; documented root causes and minimal fix plans in `research/m2-remediation-preflight.md` | Scope limited to F-1/F-2; no ADR/schema/architecture change |
+| 2026-12-20 | Fixed F-1: structured canonical idempotency scope (tenant/principal/method/route/concrete path/query) + request fingerprint (body hash/If-Match/If-None-Match), keyed in-process serialization, pending-reservation/complete/release protocol; no schema change | Commit `f74fc83`; regression + cross-handler concurrency + failure retry tests PASS |
+| 2026-12-20 | Fixed F-2: delegation authority bounded by caller's effective permissions for role create/update/delete and admin role assignment; tenant role lock for last-owner checks (PG advisory lock, SQLite serialized writes); no schema change | Commit `be0f97c`; escalation, authorized delegation, built-in behavior, SQLite/PostgreSQL concurrent last-owner tests PASS |
+| 2026-12-20 | Re-ran original F-1 probe and equivalent F-2 probe; targeted/full tests; static/security; Linux SQLite/crypto/PostgreSQL 16.2; CI | F-1 probe now deletes both roles (second not replayed); F-2 probe returns `forbidden` for escalation and `ok` within authority; all tests PASS; race **NOT VERIFIED** (no gcc on host/WSL) |
+| 2026-12-20 | Wrote `research/m2-remediation-report.md`, `research/m2-remediation-evidence/README.md` + logs; updated docs/progress | Remediation COMPLETE within F-1/F-2 scope; gates G-B19/G-C16 remain PARTIAL for unrelated/milestone reasons; **M3 NOT STARTED** |
+
+## M2 remediation outcome
+
+- **F-1 FIXED:** same idempotency key on distinct resource IDs now executes both operations; same operation replays; changed body/If-Match conflicts; concurrent identical requests execute once (including two independent handler instances sharing the DB); failed requests release reservations for retry; one-time-secret responses remain excluded.
+- **F-2 FIXED:** `role:write` cannot grant `admin:write` or unheld permissions, cannot modify higher-authority custom roles, and admin:write delegation cannot assign Owner/Admin/Viewer roles beyond caller authority; Owner/Admin/Operator/Viewer/Auditor built-in behavior preserved; last-owner checks serialized on SQLite/PostgreSQL.
+- Verification: full Go suite/static/CI PASS; targeted regressions and both probes PASS; Linux/PostgreSQL contract + concurrency PASS; race **NOT VERIFIED** (no GCC/CGO).
+- Git: remediation commits `f74fc83`, `be0f97c`; no existing commits rewritten/deleted; **M3 NOT STARTED**.

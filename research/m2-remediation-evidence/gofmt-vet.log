@@ -1,0 +1,3 @@
+gofmt -l .:
+go vet ./...:
+gofmt/vet exit status captured separately: both PASS (0)
