@@ -3,7 +3,7 @@
 - **Base:** M5 at `9738545`.
 - **Preflight:** `research/m6-preflight-report.md` (approved decisions 1-A, 2-A, 3-A, 4-A recorded).
 - **Completion report:** `research/m6-completion-report.md`.
-- **Implementation commits:** `d7ba5d7` (auth daemon/snapshots/PKI/callback), `5ed6049` (users/credentials/profiles/policies/persistence/API/Core config), `84c9278` (CP authd socket/coordinator/units/harness/docs/constraints/build), `637bd10` (real Core wrong-secret/wrong-SAN/expired-cert E2E); evidence/report commit follows.
+- **Implementation commits:** `d7ba5d7` (auth daemon/snapshots/PKI/callback), `5ed6049` (users/credentials/profiles/policies/persistence/API/Core config), `84c9278` (CP authd socket/coordinator/units/harness/docs/constraints/build), `637bd10` (real Core wrong-secret/wrong-SAN/expired-cert E2E), `24bb76c` (preflight/completion/evidence/progress).
 - **Environment:** Windows Go `1.27.3` amd64 for portable tests/CI/build; WSL2 Ubuntu 24.04.5 root, systemd 255, nftables 1.0.9 for Linux tests; PostgreSQL 16.2 portable in WSL for dual-dialect regression. No production deployment claim.
 
 ## Core provenance logs

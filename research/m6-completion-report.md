@@ -8,7 +8,7 @@
   - `5ed6049` — M6: add client users, credentials, policies, persistence, API and Core callback config
   - `84c9278` — M6: wire CP authd socket, coordinator, units, harness, docs and constraints
   - `637bd10` — M6: verify Core wrong-secret, wrong-SAN and expired-certificate rejection
-  - `research/m6-evidence/` + completion/preflight/progress commit follows (hash recorded in hash-record follow-up commit)
+  - `24bb76c` — M6: add preflight, completion report, evidence and progress log (plus this hash-record follow-up commit)
 - **Decision:** M6 complete within authorized scope. No ADR change, no database schema migration, no new H2MP Go module dependency; API additions are additive and documented in `docs/authd.md`.
 
 ## 1. Four approved decisions and how they were implemented
@@ -199,7 +199,7 @@ E2E (`TestM6OfficialCoreAuthdEndToEnd`) coverage details: real pinned Core binar
 - `5ed6049` users/credentials/profiles/policies persistence/services/API/Core callback config
 - `84c9278` CP authd socket/coordinator, units, harness, docs, constraints, build scripts
 - `637bd10` real-Core E2E wrong secret/SAN/expired cert coverage
-- `research/m6-preflight-report.md`, completion report, evidence, progress commit follows; hash-record follow-up commit updates this line. Prior M0–M5 commits not rewritten; untracked M2 files preserved.
+- `24bb76c` preflight/completion report/evidence/progress (plus this hash-record follow-up commit). Prior M0–M5 commits not rewritten; untracked M2 files preserved.
 
 ## 21. Explicit confirmation no M7+ functionality
 
