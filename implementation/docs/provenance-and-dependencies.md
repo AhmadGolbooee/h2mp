@@ -51,6 +51,17 @@
 | H2MP Go module | none added in M5 | `go.mod` unchanged | n/a | M5 uses Go standard library (`crypto/ecdsa`, `crypto/x509`, `crypto/tls`, `net/http` for loopback stats client) and existing modules only; no new third-party module. |
 | Core service runtime | systemd + dedicated `hysteria` OS user | Host distro (tested WSL2 Ubuntu 24.04/systemd 255) | distro packages | Unprivileged instance unit with `CAP_NET_BIND_SERVICE`, no shell/arbitrary commands; helper fixed systemctl only. |
 
+## M6 dependency/usage update
+
+| Component | Dependency | Version/source | License | Justification / scope |
+|---|---|---|---|---|
+| Auth daemon crypto/TLS/signing | Go standard library (`crypto/ed25519`, `crypto/ecdsa`, `crypto/x509`, `crypto/tls`, `net/http`, `crypto/hmac`, `crypto/sha256`) | Go 1.26+ (validated 1.27.3) | BSD-3-Clause (Go) | Signed snapshots, local CA/per-instance certificates, loopback HTTPS callback listener/client and keyed verifiers; no new module dependency. Argon2id human-password verification reuses existing `golang.org/x/crypto/argon2` under `internal/crypto/` via internal package calls (authd itself imports `internal/crypto`). |
+| Peer credentials | `golang.org/x/sys/unix` | v0.51.0 (already pinned) | BSD-3-Clause | Linux `SO_PEERCRED` on authd control socket and CP authd internal socket; import scope extended to `internal/authd/` and `internal/server/`. No new module/version. |
+| Official Hysteria Core | unchanged pinned official binary | `v2.14.1` / commit `9e099131c474a699d2c310bab676d0d717c497f0`, SHA-256 `a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2` | upstream MIT + recorded notices | No source edits/upgrades/forks; M6 only configures `auth.http.url` with URL userinfo and process-scoped `SSL_CERT_FILE`. |
+| Auth daemon runtime | systemd + unprivileged `h2mp-authd` user, local CA/per-instance certs | Host distro (tested WSL2 Ubuntu 24.04/systemd 255) | distro packages | Separate unit; no OS trust-store changes, no root/CAP_NET_BIND_SERVICE, no helper/Agent embedding. |
+
+No new Go module was added in M6 (`go.mod`/`go.sum` unchanged from M5). `internal/testutil/repo_constraints_test.go` allowlists were extended for the new authd/server Unix-socket packages and `cmd/h2mp-authd`.
+
 M0 was stdlib-only; M1 added only the two persistence drivers and their transitive requirements. `internal/testutil/repo_constraints_test.go` enforces the module allowlist and restricts third-party imports to the corresponding adapter packages.
 
 ## Personal-use scope note

@@ -83,6 +83,13 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	agentTenantSlug := fs.String("agent-tenant-slug", "default", "local Mode A tenant slug")
 	agentServerName := fs.String("agent-server-name", "local", "local Mode A server name")
 	agentMaxPolls := fs.Int("agent-max-polls", 2, "maximum concurrent long-polls per local Agent")
+	authdSocket := fs.String("authd-socket", "", "Mode A authd internal Unix socket path (disabled when empty)")
+	authdSocketMode := fs.String("authd-socket-mode", "0660", "authd internal socket mode (0600 or 0660)")
+	authdAllowedUser := fs.String("authd-allowed-user", "", "OS user allowed to connect to the authd internal socket")
+	authdAllowedUID := fs.String("authd-allowed-uid", "", "numeric OS UID allowed to connect to the authd internal socket")
+	authdAllowedGID := fs.String("authd-allowed-gid", "", "optional numeric OS GID allowed for the authd internal socket")
+	authdControlSocket := fs.String("authd-control-socket", "", "authd control Unix socket path for state push (disabled when empty)")
+	authdSyncInterval := fs.Duration("authd-sync-interval", time.Second, "authd state synchronization interval")
 	logLevel := fs.String("log-level", "info", "log level: debug, info, warn, error")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -140,6 +147,50 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 			allowedGID = &gid32
 		}
 	}
+	var authdUID *uint32
+	var authdGID *uint32
+	var authdMode os.FileMode
+	if strings.TrimSpace(*authdSocket) != "" {
+		mode, err := strconv.ParseUint(strings.TrimSpace(*authdSocketMode), 8, 32)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "error: authd-socket-mode must be an octal mode")
+			return 2
+		}
+		authdMode = os.FileMode(mode)
+		uidValue := strings.TrimSpace(*authdAllowedUID)
+		if userValue := strings.TrimSpace(*authdAllowedUser); userValue != "" {
+			if uidValue != "" {
+				_, _ = fmt.Fprintln(stderr, "error: specify either authd-allowed-user or authd-allowed-uid, not both")
+				return 2
+			}
+			account, err := user.Lookup(userValue)
+			if err != nil {
+				_, _ = fmt.Fprintf(stderr, "error: lookup authd allowed user: %v\n", err)
+				return 2
+			}
+			uidValue = account.Uid
+		}
+		if uidValue == "" {
+			_, _ = fmt.Fprintln(stderr, "error: authd socket requires --authd-allowed-user or --authd-allowed-uid")
+			return 2
+		}
+		parsedUID, err := strconv.ParseUint(uidValue, 10, 32)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "error: authd-allowed-uid must be a non-negative integer")
+			return 2
+		}
+		uid32 := uint32(parsedUID)
+		authdUID = &uid32
+		if rawGID := strings.TrimSpace(*authdAllowedGID); rawGID != "" {
+			parsedGID, err := strconv.ParseUint(rawGID, 10, 32)
+			if err != nil {
+				_, _ = fmt.Fprintln(stderr, "error: authd-allowed-gid must be a non-negative integer")
+				return 2
+			}
+			gid32 := uint32(parsedGID)
+			authdGID = &gid32
+		}
+	}
 	logger, err := logging.New(stderr, logging.Options{Level: *logLevel, Service: "h2mp-server", Version: Version})
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
@@ -159,6 +210,12 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	cfg.AgentTenantSlug = *agentTenantSlug
 	cfg.AgentServerName = *agentServerName
 	cfg.AgentMaxPolls = *agentMaxPolls
+	cfg.AuthdSocketPath = strings.TrimSpace(*authdSocket)
+	cfg.AuthdSocketMode = authdMode
+	cfg.AuthdAllowedUID = authdUID
+	cfg.AuthdAllowedGID = authdGID
+	cfg.AuthdControlSocket = strings.TrimSpace(*authdControlSocket)
+	cfg.AuthdSyncInterval = *authdSyncInterval
 	cfg.Logger = logger
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

@@ -323,7 +323,7 @@ func TestRootInstallFixedModes(t *testing.T) {
 	expectMode(filepath.Join(opts.StateDir, "helper", "firewall"), 0o700)
 	expectMode(filepath.Join(opts.StateDir, "agent"), 0o700)
 	expectMode(opts.RuntimeDir, 0o750)
-	for _, unit := range []string{"h2mp-helper.service", "h2mp-server.service", "h2mp-agent.service", "h2mp-instance@.service"} {
+	for _, unit := range []string{"h2mp-helper.service", "h2mp-server.service", "h2mp-agent.service", "h2mp-authd.service", "h2mp-instance@.service"} {
 		expectMode(filepath.Join(opts.SystemdDir, unit), 0o644)
 	}
 }
@@ -335,7 +335,7 @@ func TestRootUnitsSecurityAnalysis(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(base)
-	units := []string{"h2mp-helper.service", "h2mp-server.service", "h2mp-agent.service", "h2mp-instance@.service"}
+	units := []string{"h2mp-helper.service", "h2mp-server.service", "h2mp-agent.service", "h2mp-authd.service", "h2mp-instance@.service"}
 	for _, name := range units {
 		data, err := unitFiles.ReadFile("units/" + name)
 		if err != nil {

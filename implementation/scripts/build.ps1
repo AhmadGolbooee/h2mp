@@ -36,6 +36,8 @@ try {
     $linuxHelper = Join-Path $dist 'h2mp-helper'
     $winAgent = Join-Path $dist 'h2mp-agent.exe'
     $linuxAgent = Join-Path $dist 'h2mp-agent'
+    $winAuthd = Join-Path $dist 'h2mp-authd.exe'
+    $linuxAuthd = Join-Path $dist 'h2mp-authd'
 
     Write-Host "== build windows/amd64 =="
     $env:GOOS = 'windows'
@@ -49,6 +51,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "windows helper build failed (exit $LASTEXITCODE)" }
     & go build -trimpath -ldflags $ldflags -o $winAgent ./cmd/h2mp-agent
     if ($LASTEXITCODE -ne 0) { throw "windows agent build failed (exit $LASTEXITCODE)" }
+    & go build -trimpath -ldflags $ldflags -o $winAuthd ./cmd/h2mp-authd
+    if ($LASTEXITCODE -ne 0) { throw "windows authd build failed (exit $LASTEXITCODE)" }
 
     Write-Host "== build linux/amd64 =="
     $env:GOOS = 'linux'
@@ -62,6 +66,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "linux helper build failed (exit $LASTEXITCODE)" }
     & go build -trimpath -ldflags $ldflags -o $linuxAgent ./cmd/h2mp-agent
     if ($LASTEXITCODE -ne 0) { throw "linux agent build failed (exit $LASTEXITCODE)" }
+    & go build -trimpath -ldflags $ldflags -o $linuxAuthd ./cmd/h2mp-authd
+    if ($LASTEXITCODE -ne 0) { throw "linux authd build failed (exit $LASTEXITCODE)" }
 
     Restore-EnvVar 'GOOS' $oldGOOS
     Restore-EnvVar 'GOARCH' $oldGOARCH
@@ -80,7 +86,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "generated manifest verification failed (exit $LASTEXITCODE)" }
 
     Write-Host "BUILD: PASS"
-    Write-Host "artifacts: $winBin , $linuxBin , $winServer , $linuxServer , $winHelper , $linuxHelper , $winAgent , $linuxAgent , $dist/manifest.json , $dist/manifest.sig , $dist/public.key"
+    Write-Host "artifacts: $winBin , $linuxBin , $winServer , $linuxServer , $winHelper , $linuxHelper , $winAgent , $linuxAgent , $winAuthd , $linuxAuthd , $dist/manifest.json , $dist/manifest.sig , $dist/public.key"
 }
 finally {
     Restore-EnvVar 'GOOS' $oldGOOS

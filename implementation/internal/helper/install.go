@@ -107,6 +107,7 @@ func ensureServiceUsers() error {
 	}{
 		{"h2mp", []string{"-r", "-U", "-M", "-d", "/nonexistent", "-s", "/usr/sbin/nologin", "h2mp"}},
 		{"h2mp-agent", []string{"-r", "-U", "-M", "-d", "/nonexistent", "-s", "/usr/sbin/nologin", "h2mp-agent"}},
+		{"h2mp-authd", []string{"-r", "-U", "-M", "-d", "/nonexistent", "-s", "/usr/sbin/nologin", "h2mp-authd"}},
 		{"hysteria", []string{"-r", "-U", "-M", "-d", "/nonexistent", "-s", "/usr/sbin/nologin", "hysteria"}},
 	} {
 		if _, err := user.Lookup(spec.name); err == nil {

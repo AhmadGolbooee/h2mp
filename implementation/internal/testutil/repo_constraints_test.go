@@ -89,7 +89,7 @@ func TestM0RequiredLayout(t *testing.T) {
 			name := entry.Name()
 			switch dir {
 			case "cmd":
-				if name != "h2mp" && name != "h2mp-server" && name != "h2mp-helper" && name != "h2mp-agent" {
+				if name != "h2mp" && name != "h2mp-server" && name != "h2mp-helper" && name != "h2mp-agent" && name != "h2mp-authd" {
 					t.Fatalf("unexpected cmd entry: %s", name)
 				}
 			case "migrations":
@@ -158,6 +158,18 @@ func TestM1RequiredLayout(t *testing.T) {
 		"internal/domain/core.go", "internal/store/storetest/contract_m5.go",
 		"scripts/build-core.ps1", "scripts/build-core.sh", "scripts/m5-linux-tests.ps1",
 		"docs/core-integration.md", "internal/helper/m5_integration_linux_test.go",
+		"cmd/h2mp-authd/main.go", "internal/authd/types.go", "internal/authd/keys.go",
+		"internal/authd/snapshot.go", "internal/authd/ratelimit.go", "internal/authd/config.go",
+		"internal/authd/pki.go", "internal/authd/daemon.go", "internal/authd/cpclient.go",
+		"internal/authd/auditqueue.go", "internal/authd/peercred_linux.go",
+		"internal/authd/peercred_other.go", "internal/authd/strictjson.go",
+		"internal/domain/authd.go", "internal/app/authd.go", "internal/app/instances_m6.go",
+		"internal/api/handlers_users.go", "internal/server/authd_internal.go",
+		"internal/server/peercred_linux.go", "internal/server/peercred_other.go",
+		"internal/store/sqlite/authd.go", "internal/store/postgres/authd.go",
+		"internal/store/storetest/contract_m6.go",
+		"internal/helper/units/h2mp-authd.service", "internal/helper/m6_integration_linux_test.go",
+		"scripts/m6-linux-tests.ps1", "docs/authd.md",
 	}
 	for _, rel := range required {
 		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
@@ -197,7 +209,7 @@ var allowedThirdPartyImports = map[string][]string{
 	"modernc.org/sqlite":             {"internal/store/sqlite/"},
 	"github.com/jackc/pgx/v5/stdlib": {"internal/store/postgres/"},
 	"golang.org/x/crypto/argon2":     {"internal/crypto/"},
-	"golang.org/x/sys/unix":          {"internal/helper/", "internal/agentgw/"},
+	"golang.org/x/sys/unix":          {"internal/helper/", "internal/agentgw/", "internal/authd/", "internal/server/"},
 }
 
 // m2RestrictedImports limits network/signal/syscall packages to the M2 HTTP
@@ -205,14 +217,14 @@ var allowedThirdPartyImports = map[string][]string{
 var m2RestrictedImports = map[string][]string{
 	"os/exec":   {"internal/helper/"},
 	"C":         nil,
-	"net":       {"internal/api/", "internal/server/", "internal/helper/", "internal/agentgw/", "internal/agent/", "internal/core/"},
-	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agent/", "internal/core/"},
+	"net":       {"internal/api/", "internal/server/", "internal/helper/", "internal/agentgw/", "internal/agent/", "internal/core/", "internal/authd/"},
+	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agent/", "internal/core/", "internal/authd/", "internal/helper/"},
 	"net/netip": {"internal/api/", "internal/server/", "internal/helper/"},
-	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/", "internal/core/"},
+	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/", "internal/core/", "internal/authd/"},
 	"net/rpc":   nil,
 	"net/smtp":  nil,
-	"os/signal": {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "cmd/h2mp-agent/"},
-	"syscall":   {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "cmd/h2mp-agent/", "internal/helper/"},
+	"os/signal": {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "cmd/h2mp-agent/", "cmd/h2mp-authd/"},
+	"syscall":   {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "cmd/h2mp-agent/", "cmd/h2mp-authd/", "internal/helper/"},
 }
 
 func importAllowedInM2(importPath, rel string) bool {

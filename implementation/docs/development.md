@@ -185,6 +185,29 @@ It cross-compiles Linux `agent.test`, `agentgw.test` and `helper.test`, runs Age
 
 `build-core.ps1` verifies the pinned commit/worktree, exports via `git archive`, builds with Go 1.27.3 reproducible flags and checks the pinned SHA-256/size. `m5-linux-tests.ps1` cross-compiles Linux core/agent/agentgw/helper tests, runs portable tests, then WSL root helper/E2E tests against the actual pinned Core binary (systemd unit, official client echo, loopback stats auth, startup rollback, first-apply failure cleanup, lifecycle/crash recovery, Core survival with CP/Agent/helper stopped, permissions/UD/update-check and secret canaries).
 
+## M6 additions (auth daemon, users and official Core authentication)
+
+- New packages/layout:
+  - `cmd/h2mp-authd/` — independent unprivileged auth daemon CLI (`serve`, `version`).
+  - `internal/authd/` — strict config, Ed25519 signed snapshot builder/verifier/cache, offline decision engine, per-instance rate limiter, local CA/per-instance TLS PKI, per-instance HTTPS callback listeners, control socket, CP decision/audit clients, bounded audit queue and tests.
+  - `internal/domain/authd.go` — client user, credential, access profile and authentication policy entities.
+  - `internal/store/sqlite/authd.go`, `internal/store/postgres/authd.go`, `internal/store/storetest/contract_m6.go` — existing-table repositories for users/credentials/profiles/policies/port allocations and dual-dialect contract coverage; no migration.
+  - `internal/app/authd.go`, `internal/app/instances_m6.go` — user/credential/profile/policy services, live CP decision, signed authd state builder, audit ingest, callback URL generation and port allocation integration.
+  - `internal/api/handlers_users.go` — additive `/api/v1/users*`, `/api/v1/access-profiles*`, `/api/v1/auth-policies*` endpoints.
+  - `internal/server/authd_internal.go` — protected CP internal Unix socket for authd live decisions/audit ingest and coordinator pushing signed state/readiness.
+  - `internal/helper/units/h2mp-authd.service`, updated `h2mp-instance@.service` (`SSL_CERT_FILE=/run/h2mp-authd/ca.pem`), `h2mp-server.service` (authd socket flags).
+  - `internal/helper/m6_integration_linux_test.go`, `scripts/m6-linux-tests.ps1`, `docs/authd.md`.
+- M6 constraints: `net`/`net/http`/`net/url` additionally allowed under `internal/authd/`; `golang.org/x/sys/unix` additionally under `internal/authd/` and `internal/server/`; `os/signal`/`syscall` additionally in `cmd/h2mp-authd/`. No new Go module dependency.
+- M6 Core callback integration: HTTP auth config derives per-instance URL userinfo (`https://<instance-id>:<secret>@127.0.0.1:<port>/auth`), reserved adapter port, `insecure:false`; Core trusts authd local CA only via process-scoped `SSL_CERT_FILE` in the instance unit. Existing M5 config redaction strips userinfo and reports `http_credentials_configured`.
+- Linux M6 harness:
+
+```powershell
+# Requires WSL2 Ubuntu root with systemd and the pinned Core binary build.
+./scripts/m6-linux-tests.ps1
+```
+
+The harness cross-compiles Linux authd/helper/server/agent binaries/tests, runs portable M6 unit tests and contract suites, then WSL root E2E against the actual pinned Core binary with real authd and Agent processes: Basic Authorization via URL userinfo, TLS CA/SAN verification and wrong CA rejection, direct callback security matrix, multi-instance listener isolation, offline snapshot TTL/expiry, Agent/CP/authd independence, existing-session continuity, audit/canary scans and UID/mode checks.
+
 ## CI gates
 
 `scripts/ci.ps1` / `scripts/ci.sh` run: `gofmt -l`, `go vet`, `go test -count=1`, `go test -race` (or explicit NOT VERIFIED when no C compiler), short fuzz seed run, static constraint/secret/provenance tests, build (Linux + native Windows where applicable), placeholder manifest generation/verification, M0 acceptance including negative checks (tampered manifest and deliberate failing test must fail). See `ci/README.md`.

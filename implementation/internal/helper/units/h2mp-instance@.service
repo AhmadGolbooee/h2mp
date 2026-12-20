@@ -1,6 +1,6 @@
 [Unit]
 Description=H2MP managed Hysteria instance %i
-After=network-online.target
+After=network-online.target h2mp-authd.service
 Wants=network-online.target
 
 [Service]
@@ -8,6 +8,7 @@ Type=simple
 User=hysteria
 Group=hysteria
 Environment=HYSTERIA_DISABLE_UPDATE_CHECK=1
+Environment=SSL_CERT_FILE=/run/h2mp-authd/ca.pem
 ExecStart=/usr/local/lib/h2mp/hysteria --disable-update-check server --config /etc/h2mp/instances/%i/config.yaml
 Restart=on-failure
 RestartSec=2s

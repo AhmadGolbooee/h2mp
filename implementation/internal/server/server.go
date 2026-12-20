@@ -49,6 +49,15 @@ type Config struct {
 	AgentTenantSlug string
 	AgentServerName string
 	AgentMaxPolls   int
+
+	// M6 authd local integration (optional; disabled when paths are empty).
+	AuthdSocketPath    string
+	AuthdSocketMode    os.FileMode
+	AuthdAllowedUID    *uint32
+	AuthdAllowedGID    *uint32
+	AuthdPeerCred      func(net.Conn) (uint32, uint32, error)
+	AuthdControlSocket string
+	AuthdSyncInterval  time.Duration
 }
 
 // DefaultConfig returns secure M2 defaults: loopback HTTP, local SQLite DB and
@@ -70,12 +79,15 @@ func DefaultConfig() Config {
 
 // Server owns the SQLite store, application service and HTTP server.
 type Server struct {
-	cfg        Config
-	store      *sqlite.Store
-	svc        *app.Service
-	handler    http.Handler
-	httpServer *http.Server
-	agent      *agentgw.Server
+	cfg           Config
+	store         *sqlite.Store
+	svc           *app.Service
+	handler       http.Handler
+	httpServer    *http.Server
+	agent         *agentgw.Server
+	authdInternal *authdInternalServer
+	authdCoord    *authdCoordinator
+	authdSyncStop chan struct{}
 }
 
 // IsLoopbackListen reports whether addr binds only to a loopback interface.
@@ -193,6 +205,22 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 			return nil, err
 		}
 	}
+	var authdInternal *authdInternalServer
+	if cfg.AuthdSocketPath != "" {
+		authdInternal, err = newAuthdInternalServer(cfg, svc, logger)
+		if err != nil {
+			if agentServer != nil {
+				_ = agentServer.Close()
+			}
+			_ = st.Close()
+			return nil, err
+		}
+	}
+	var authdCoord *authdCoordinator
+	if cfg.AuthdControlSocket != "" {
+		authdCoord = newAuthdCoordinator(cfg.AuthdControlSocket, svc, logger, 2*time.Second)
+		svc.SetAuthdCoordinator(authdCoord)
+	}
 	httpSrv := &http.Server{
 		Addr:              cfg.ListenAddr,
 		Handler:           handler,
@@ -202,7 +230,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
-	return &Server{cfg: cfg, store: st, svc: svc, handler: handler, httpServer: httpSrv, agent: agentServer}, nil
+	return &Server{cfg: cfg, store: st, svc: svc, handler: handler, httpServer: httpSrv, agent: agentServer, authdInternal: authdInternal, authdCoord: authdCoord}, nil
 }
 
 // Handler returns the API HTTP handler.
@@ -219,6 +247,13 @@ func (s *Server) AgentServer() *agentgw.Server { return s.agent }
 
 // Close closes the local Agent adapter (if any) and underlying database.
 func (s *Server) Close() error {
+	if s.authdSyncStop != nil {
+		close(s.authdSyncStop)
+		s.authdSyncStop = nil
+	}
+	if s.authdInternal != nil {
+		_ = s.authdInternal.Close()
+	}
 	if s.agent != nil {
 		_ = s.agent.Close()
 	}
@@ -237,6 +272,19 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	if s.agent != nil {
 		agentErrCh = make(chan error, 1)
 		go func() { agentErrCh <- s.agent.Serve(serveCtx) }()
+	}
+	if s.authdInternal != nil {
+		if err := s.authdInternal.Start(serveCtx); err != nil {
+			return err
+		}
+	}
+	if s.authdCoord != nil {
+		s.authdSyncStop = make(chan struct{})
+		interval := s.cfg.AuthdSyncInterval
+		if interval <= 0 {
+			interval = time.Second
+		}
+		go s.authdCoord.run(serveCtx, interval)
 	}
 	errCh := make(chan error, 1)
 	go func() {
