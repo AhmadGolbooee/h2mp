@@ -37,8 +37,8 @@ func newSQLiteEnv(t *testing.T) *storetest.Env {
 	if err != nil {
 		t.Fatalf("migrate sqlite: %v", err)
 	}
-	if version != 6 {
-		t.Fatalf("migrated version=%d, want 6", version)
+	if version != 7 {
+		t.Fatalf("migrated version=%d, want 7", version)
 	}
 	exec := func(t *testing.T, query string, args ...any) error {
 		t.Helper()
@@ -169,11 +169,11 @@ func TestSQLiteMigrationLifecycle(t *testing.T) {
 			t.Fatalf("tenants table missing after v1: %v", err)
 		}
 		v, err = st.Migrate(ctx, 0)
-		if err != nil || v != 6 {
+		if err != nil || v != 7 {
 			t.Fatalf("upgrade to latest: v=%d err=%v", v, err)
 		}
 		v, err = st.Migrate(ctx, 0)
-		if err != nil || v != 6 {
+		if err != nil || v != 7 {
 			t.Fatalf("rerun no-op: v=%d err=%v", v, err)
 		}
 		var tableCount int
@@ -431,7 +431,7 @@ func TestSQLiteM2MigrationBackfillsExistingAuditRows(t *testing.T) {
 	id1, id2 := mustNewID(t), mustNewID(t)
 	h1 := insertExisting(id1, now.Add(time.Second), "a.event", "")
 	insertExisting(id2, now.Add(2*time.Second), "b.event", h1)
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 6 {
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 7 {
 		t.Fatalf("upgrade to latest: v=%d err=%v", v, err)
 	}
 	var seq1, seq2 int64
@@ -482,7 +482,7 @@ func TestSQLiteM7MigrationUpgradeAndBackupRestore(t *testing.T) {
 	exec(`INSERT INTO traffic_quotas (id, tenant_id, subject_type, subject_id, period, limit_bytes, reset_anchor, action, enabled, created_at, updated_at, version) VALUES (?, ?, 'user', ?, 'monthly', 123456, '2026-01-01T00:00:00Z', 'block_auth', 1, ?, ?, 1)`, string(quotaID), string(tenantID), string(userID), ts, ts)
 	// Upgrade forward-only to M7 schema v6.
 	v, err := st.Migrate(ctx, 0)
-	if err != nil || v != 6 {
+	if err != nil || v != 7 {
 		t.Fatalf("upgrade M6->M7: v=%d err=%v", v, err)
 	}
 	// Existing quota data preserved; zero limit now accepted.
@@ -502,7 +502,7 @@ func TestSQLiteM7MigrationUpgradeAndBackupRestore(t *testing.T) {
 		}
 	}
 	// Rerun is a no-op and checksum guarded.
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 6 {
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 7 {
 		t.Fatalf("rerun migration: v=%d err=%v", v, err)
 	}
 	// Online backup of upgraded DB restores with M7 tables, quota and integrity.
@@ -518,7 +518,7 @@ func TestSQLiteM7MigrationUpgradeAndBackupRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer restored.Close()
-	if v, err := restored.SchemaVersion(ctx); err != nil || v != 6 {
+	if v, err := restored.SchemaVersion(ctx); err != nil || v != 7 {
 		t.Fatalf("backup schema version=%d err=%v", v, err)
 	}
 	var count int
@@ -536,6 +536,87 @@ func TestSQLiteM7MigrationUpgradeAndBackupRestore(t *testing.T) {
 	// M7 contract still runs on restored DB.
 	if _, err := restored.Accounting().ListGaps(ctx, mustScope(t, tenantID), nil, 10); err != nil {
 		t.Fatalf("restored M7 repository query: %v", err)
+	}
+}
+
+func TestSQLiteM8MigrationUpgradeAndBackupRestore(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "upgrade-m8.db")
+	st, err := sqlite.Open(ctx, dbPath, store.Options{Clock: testutil.NewFixedClock(fixedNow())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if v, err := st.Migrate(ctx, 6); err != nil || v != 6 {
+		t.Fatalf("migrate to M7 schema v6: v=%d err=%v", v, err)
+	}
+	now := fixedNow()
+	tenantID, profileID, userID, subID := mustNewID(t), mustNewID(t), mustNewID(t), mustNewID(t)
+	ts := domain.FormatTimestamp(now)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := st.DB().ExecContext(ctx, query, args...); err != nil {
+			t.Fatalf("seed M7 row: %v\n%s", err, query)
+		}
+	}
+	exec(`INSERT INTO tenants (id, slug, name, status, settings, created_at, updated_at) VALUES (?, 'm8-upgrade', 'M8 Upgrade', 'active', '{}', ?, ?)`, string(tenantID), ts, ts)
+	exec(`INSERT INTO access_profiles (id, tenant_id, name, created_at, updated_at, version) VALUES (?, ?, 'Default', ?, ?, 1)`, string(profileID), string(tenantID), ts, ts)
+	exec(`INSERT INTO users (id, tenant_id, username, status, access_profile_id, created_at, updated_at, version) VALUES (?, ?, 'legacy', 'active', ?, ?, ?, 1)`, string(userID), string(tenantID), string(profileID), ts, ts)
+	hash := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	exec(`INSERT INTO subscriptions (id, tenant_id, user_id, access_profile_id, token_prefix, token_hash, status, formats, fetch_count, created_at) VALUES (?, ?, ?, ?, 'a1b2c3d4', ?, 'active', '["uri","clash"]', 7, ?)`,
+		string(subID), string(tenantID), string(userID), string(profileID), hash, ts)
+	// Upgrade forward-only to M8 schema v7.
+	v, err := st.Migrate(ctx, 0)
+	if err != nil || v != 7 {
+		t.Fatalf("upgrade M7->M8: v=%d err=%v", v, err)
+	}
+	scope := mustScope(t, tenantID)
+	sub, err := st.Subscriptions().Get(ctx, scope, subID)
+	if err != nil {
+		t.Fatalf("get migrated subscription: %v", err)
+	}
+	if sub.Version != 1 || !sub.UpdatedAt.Equal(now) || !sub.CreatedAt.Equal(now) {
+		t.Fatalf("migrated subscription version=%d updated_at=%v created_at=%v", sub.Version, sub.UpdatedAt, sub.CreatedAt)
+	}
+	if sub.TokenPrefix != "a1b2c3d4" || sub.FetchCount != 7 {
+		t.Fatalf("migrated subscription fields prefix=%q fetch=%d", sub.TokenPrefix, sub.FetchCount)
+	}
+	// Optimistic concurrency works on upgraded rows.
+	sub.Formats = `["uri"]`
+	sub.UpdatedAt = now.Add(time.Minute)
+	if err := st.Subscriptions().Update(ctx, scope, sub); err != nil {
+		t.Fatalf("update migrated subscription: %v", err)
+	}
+	updated, err := st.Subscriptions().Get(ctx, scope, subID)
+	if err != nil || updated.Version != 2 {
+		t.Fatalf("updated version=%d err=%v", updated.Version, err)
+	}
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 7 {
+		t.Fatalf("rerun migration: v=%d err=%v", v, err)
+	}
+	backupPath := filepath.Join(dir, "backup-m8.db")
+	if err := st.BackupTo(ctx, backupPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := sqlite.Open(ctx, backupPath, store.Options{Clock: testutil.NewFixedClock(fixedNow())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	if v, err := restored.SchemaVersion(ctx); err != nil || v != 7 {
+		t.Fatalf("restored schema version=%d err=%v", v, err)
+	}
+	restoredSub, err := restored.Subscriptions().Get(ctx, scope, subID)
+	if err != nil || restoredSub.Version != 2 || restoredSub.Formats != `["uri"]` {
+		t.Fatalf("restored subscription=%+v err=%v", restoredSub, err)
+	}
+	var integrity string
+	if err := restored.DB().QueryRowContext(ctx, `PRAGMA integrity_check`).Scan(&integrity); err != nil || integrity != "ok" {
+		t.Fatalf("restored integrity=%q err=%v", integrity, err)
 	}
 }
 

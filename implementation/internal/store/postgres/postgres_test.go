@@ -94,8 +94,8 @@ func newPostgresEnv(t *testing.T) *storetest.Env {
 	if err != nil {
 		t.Fatalf("migrate postgres: %v", err)
 	}
-	if version != 6 {
-		t.Fatalf("migrated version=%d, want 6", version)
+	if version != 7 {
+		t.Fatalf("migrated version=%d, want 7", version)
 	}
 	exec := func(t *testing.T, query string, args ...any) error {
 		t.Helper()
@@ -184,11 +184,11 @@ func TestPostgresMigrationLifecycle(t *testing.T) {
 			t.Fatalf("tenants table missing after v1: %v", err)
 		}
 		v, err = st.Migrate(ctx, 0)
-		if err != nil || v != 6 {
+		if err != nil || v != 7 {
 			t.Fatalf("upgrade latest: v=%d err=%v", v, err)
 		}
 		v, err = st.Migrate(ctx, 0)
-		if err != nil || v != 6 {
+		if err != nil || v != 7 {
 			t.Fatalf("rerun: v=%d err=%v", v, err)
 		}
 		var tableCount int
@@ -370,7 +370,7 @@ func TestPostgresM2MigrationBackfillsExistingAuditRows(t *testing.T) {
 	id1, id2 := mustNewID(t), mustNewID(t)
 	h1 := insertExisting(id1, now.Add(time.Second), "a.event", "")
 	insertExisting(id2, now.Add(2*time.Second), "b.event", h1)
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 6 {
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 7 {
 		t.Fatalf("upgrade to latest: v=%d err=%v", v, err)
 	}
 	var seq1, seq2 int64
@@ -391,6 +391,58 @@ func TestPostgresM2MigrationBackfillsExistingAuditRows(t *testing.T) {
 	}
 	if _, err := st.DB().ExecContext(ctx, `DELETE FROM audit_events WHERE id = $1`, string(id1)); err == nil {
 		t.Fatal("append-only delete trigger not re-created after M2 migration")
+	}
+}
+
+func TestPostgresM8MigrationUpgradeFromM7(t *testing.T) {
+	ctx := context.Background()
+	_, dsn := createSchema(t)
+	clock := testutil.NewFixedClock(fixedNow())
+	st, err := postgres.Open(ctx, dsn, store.Options{Clock: clock, IDs: domain.NewIDGenerator(clock)})
+	if err != nil {
+		t.Fatalf("open postgres: %v", err)
+	}
+	defer st.Close()
+	if v, err := st.Migrate(ctx, 6); err != nil || v != 6 {
+		t.Fatalf("migrate to M7 v6: v=%d err=%v", v, err)
+	}
+	now := fixedNow()
+	tenantID, profileID, userID, subID := mustNewID(t), mustNewID(t), mustNewID(t), mustNewID(t)
+	mustExec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := st.DB().ExecContext(ctx, query, args...); err != nil {
+			t.Fatalf("seed M7 postgres row: %v\n%s", err, query)
+		}
+	}
+	mustExec(`INSERT INTO tenants (id, slug, name, status, settings, created_at, updated_at) VALUES ($1,'m8-upgrade','M8 Upgrade','active','{}',$2,$2)`, string(tenantID), now)
+	mustExec(`INSERT INTO access_profiles (id, tenant_id, name, created_at, updated_at, version) VALUES ($1,$2,'Default',$3,$3,1)`, string(profileID), string(tenantID), now)
+	mustExec(`INSERT INTO users (id, tenant_id, username, status, access_profile_id, created_at, updated_at, version) VALUES ($1,$2,'legacy','active',$3,$4,$4,1)`, string(userID), string(tenantID), string(profileID), now)
+	hash := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	mustExec(`INSERT INTO subscriptions (id, tenant_id, user_id, access_profile_id, token_prefix, token_hash, status, formats, fetch_count, created_at) VALUES ($1,$2,$3,$4,'a1b2c3d4',$5,'active','["uri","clash"]'::jsonb,7,$6)`,
+		string(subID), string(tenantID), string(userID), string(profileID), hash, now)
+	v, err := st.Migrate(ctx, 0)
+	if err != nil || v != 7 {
+		t.Fatalf("upgrade M7->M8 postgres: v=%d err=%v", v, err)
+	}
+	scope, _ := domain.NewTenantScope(tenantID)
+	sub, err := st.Subscriptions().Get(ctx, scope, subID)
+	if err != nil {
+		t.Fatalf("postgres migrated subscription: %v", err)
+	}
+	if sub.Version != 1 || !sub.UpdatedAt.Equal(now) || sub.FetchCount != 7 {
+		t.Fatalf("postgres migrated subscription version=%d updated_at=%v fetch=%d", sub.Version, sub.UpdatedAt, sub.FetchCount)
+	}
+	sub.Formats = `["uri"]`
+	sub.UpdatedAt = now.Add(time.Minute)
+	if err := st.Subscriptions().Update(ctx, scope, sub); err != nil {
+		t.Fatalf("postgres update migrated subscription: %v", err)
+	}
+	updated, err := st.Subscriptions().Get(ctx, scope, subID)
+	if err != nil || updated.Version != 2 {
+		t.Fatalf("postgres updated version=%d err=%v", updated.Version, err)
+	}
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 7 {
+		t.Fatalf("postgres rerun migration: v=%d err=%v", v, err)
 	}
 }
 
@@ -419,7 +471,7 @@ func TestPostgresM7MigrationUpgradeFromM6(t *testing.T) {
 	mustExec(`INSERT INTO users (id, tenant_id, username, status, access_profile_id, created_at, updated_at, version) VALUES ($1,$2,'legacy','active',$3,$4,$4,1)`, string(userID), string(tenantID), string(profileID), now)
 	mustExec(`INSERT INTO traffic_quotas (id, tenant_id, subject_type, subject_id, period, limit_bytes, reset_anchor, action, enabled, created_at, updated_at, version) VALUES ($1,$2,'user',$3,'monthly',123456,'2026-01-01T00:00:00Z','block_auth',TRUE,$4,$4,1)`, string(quotaID), string(tenantID), string(userID), now)
 	v, err := st.Migrate(ctx, 0)
-	if err != nil || v != 6 {
+	if err != nil || v != 7 {
 		t.Fatalf("upgrade M6->M7 postgres: v=%d err=%v", v, err)
 	}
 	var limit int64
@@ -434,7 +486,7 @@ func TestPostgresM7MigrationUpgradeFromM6(t *testing.T) {
 			t.Fatalf("missing postgres M7 table %s: %v", table, err)
 		}
 	}
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 6 {
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 7 {
 		t.Fatalf("postgres rerun migration: v=%d err=%v", v, err)
 	}
 	scope, _ := domain.NewTenantScope(tenantID)

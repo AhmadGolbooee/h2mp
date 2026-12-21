@@ -52,6 +52,8 @@ type Store interface {
 	Users() ClientUserRepository
 	Credentials() UserCredentialRepository
 	AccessProfiles() AccessProfileRepository
+	ProfileInstances() ProfileInstanceRepository
+	Subscriptions() SubscriptionRepository
 	AuthPolicies() AuthenticationPolicyRepository
 	PortAllocations() PortAllocationRepository
 }
@@ -184,6 +186,7 @@ type OperationTaskRepository interface {
 	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.OperationTask, error)
 	GetByIdempotencyKey(ctx context.Context, scope domain.TenantScope, key string) (domain.OperationTask, error)
 	List(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.OperationTask, error)
+	Query(ctx context.Context, scope domain.TenantScope, filter OperationTaskFilter) ([]domain.OperationTask, error)
 	// Claim leases up to limit queued tasks (or tasks whose lease expired).
 	Claim(ctx context.Context, worker string, limit int, leaseDuration time.Duration) ([]domain.OperationTask, error)
 	// SetStatus transitions a task to a new status using the domain state machine.
@@ -222,6 +225,7 @@ type InstanceRepository interface {
 	Create(ctx context.Context, scope domain.TenantScope, instance domain.HysteriaInstance) error
 	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.HysteriaInstance, error)
 	List(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.HysteriaInstance, error)
+	Query(ctx context.Context, scope domain.TenantScope, filter InstanceFilter) ([]domain.HysteriaInstance, error)
 	// ListAll returns instances across tenants for the node-level authd state
 	// builder. It is never exposed through tenant-facing API handlers.
 	ListAll(ctx context.Context, limit int) ([]domain.HysteriaInstance, error)
@@ -269,6 +273,7 @@ type ClientUserRepository interface {
 	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.ClientUser, error)
 	GetByUsername(ctx context.Context, scope domain.TenantScope, username string) (domain.ClientUser, error)
 	List(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.ClientUser, error)
+	Query(ctx context.Context, scope domain.TenantScope, filter UserFilter) ([]domain.ClientUser, error)
 	Update(ctx context.Context, scope domain.TenantScope, user domain.ClientUser) error
 }
 

@@ -1,0 +1,178 @@
+package domain
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+)
+
+// SubscriptionStatus is the closed subscription lifecycle state.
+type SubscriptionStatus string
+
+const (
+	SubscriptionActive  SubscriptionStatus = "active"
+	SubscriptionRevoked SubscriptionStatus = "revoked"
+)
+
+func (s SubscriptionStatus) Valid() bool {
+	return s == SubscriptionActive || s == SubscriptionRevoked
+}
+
+// Subscription format identifiers accepted by the renderer/public endpoint.
+const (
+	SubscriptionFormatURI     = "uri"
+	SubscriptionFormatClash   = "clash"
+	SubscriptionFormatSingBox = "singbox"
+	SubscriptionFormatJSON    = "json"
+)
+
+// SupportedSubscriptionFormats is the closed M8 format allowlist.
+func SupportedSubscriptionFormats() []string {
+	return []string{SubscriptionFormatURI, SubscriptionFormatClash, SubscriptionFormatSingBox, SubscriptionFormatJSON}
+}
+
+// ValidSubscriptionFormat reports whether f is in the closed M8 allowlist.
+func ValidSubscriptionFormat(f string) bool {
+	switch f {
+	case SubscriptionFormatURI, SubscriptionFormatClash, SubscriptionFormatSingBox, SubscriptionFormatJSON:
+		return true
+	default:
+		return false
+	}
+}
+
+// Subscription is a client subscription token record. TokenHash is a keyed
+// HMAC verifier and is never serialized; the plaintext token is shown once.
+type Subscription struct {
+	ID              ID                 `json:"id"`
+	TenantID        ID                 `json:"tenant_id"`
+	UserID          ID                 `json:"user_id"`
+	AccessProfileID ID                 `json:"access_profile_id"`
+	TokenPrefix     string             `json:"token_prefix"`
+	TokenHash       string             `json:"-"`
+	Status          SubscriptionStatus `json:"status"`
+	Formats         string             `json:"formats"`
+	ExpiresAt       *time.Time         `json:"expires_at,omitempty"`
+	LastFetchedAt   *time.Time         `json:"last_fetched_at,omitempty"`
+	FetchCount      int64              `json:"fetch_count"`
+	RotatedAt       *time.Time         `json:"rotated_at,omitempty"`
+	CreatedAt       time.Time          `json:"created_at"`
+	UpdatedAt       time.Time          `json:"updated_at"`
+	Version         Version            `json:"version"`
+}
+
+// ParseSubscriptionFormats parses and validates the stored JSON formats array.
+func ParseSubscriptionFormats(raw string, requireNonEmpty bool) ([]string, error) {
+	if err := validateJSONStringArray("formats", raw, 16, 32); err != nil {
+		return nil, err
+	}
+	var formats []string
+	if err := json.Unmarshal([]byte(raw), &formats); err != nil {
+		return nil, ValidationError("formats", "invalid JSON array")
+	}
+	if requireNonEmpty && len(formats) == 0 {
+		return nil, ValidationError("formats", "at least one format is required")
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(formats))
+	for _, f := range formats {
+		f = strings.ToLower(strings.TrimSpace(f))
+		if !ValidSubscriptionFormat(f) {
+			return nil, ValidationError("formats", "unsupported subscription format %q", f)
+		}
+		if seen[f] {
+			return nil, ValidationError("formats", "duplicate subscription format")
+		}
+		seen[f] = true
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// SubscriptionFormatsJSON normalizes an allowlisted format list to JSON.
+func SubscriptionFormatsJSON(formats []string, requireNonEmpty bool) (string, error) {
+	if len(formats) > 16 {
+		return "", ValidationError("formats", "too many formats")
+	}
+	seen := map[string]bool{}
+	clean := make([]string, 0, len(formats))
+	for _, f := range formats {
+		f = strings.ToLower(strings.TrimSpace(f))
+		if !ValidSubscriptionFormat(f) {
+			return "", ValidationError("formats", "unsupported subscription format %q", f)
+		}
+		if seen[f] {
+			return "", ValidationError("formats", "duplicate subscription format")
+		}
+		seen[f] = true
+		clean = append(clean, f)
+	}
+	if requireNonEmpty && len(clean) == 0 {
+		return "", ValidationError("formats", "at least one format is required")
+	}
+	raw, err := json.Marshal(clean)
+	if err != nil {
+		return "", ValidationError("formats", "invalid format list")
+	}
+	return string(raw), nil
+}
+
+func (s Subscription) Validate() error {
+	if err := s.ID.Validate("id"); err != nil {
+		return err
+	}
+	if err := s.TenantID.Validate("tenant_id"); err != nil {
+		return err
+	}
+	if err := s.UserID.Validate("user_id"); err != nil {
+		return err
+	}
+	if err := s.AccessProfileID.Validate("access_profile_id"); err != nil {
+		return err
+	}
+	if len(s.TokenPrefix) < 1 || len(s.TokenPrefix) > 32 || strings.ContainsAny(s.TokenPrefix, "\x00\r\n") {
+		return ValidationError("token_prefix", "invalid token prefix")
+	}
+	if len(s.TokenHash) < 32 || len(s.TokenHash) > 128 || strings.ContainsAny(s.TokenHash, "\x00\r\n") {
+		return ValidationError("token_hash", "invalid token verifier")
+	}
+	if !s.Status.Valid() {
+		return ValidationError("status", "must be active or revoked")
+	}
+	if _, err := ParseSubscriptionFormats(s.Formats, true); err != nil {
+		return err
+	}
+	if s.FetchCount < 0 {
+		return ValidationError("fetch_count", "must be non-negative")
+	}
+	if s.CreatedAt.IsZero() || s.UpdatedAt.IsZero() {
+		return ValidationError("timestamps", "created_at and updated_at must be set")
+	}
+	if s.UpdatedAt.Before(s.CreatedAt) {
+		return ValidationError("updated_at", "must not be before created_at")
+	}
+	if s.Version == 0 {
+		return ValidationError("version", "must be >= 1")
+	}
+	return nil
+}
+
+// ProfileInstance links an access profile to an instance with display priority.
+type ProfileInstance struct {
+	ProfileID  ID  `json:"profile_id"`
+	InstanceID ID  `json:"instance_id"`
+	Priority   int `json:"priority"`
+}
+
+func (p ProfileInstance) Validate() error {
+	if err := p.ProfileID.Validate("profile_id"); err != nil {
+		return err
+	}
+	if err := p.InstanceID.Validate("instance_id"); err != nil {
+		return err
+	}
+	if p.Priority < -1000 || p.Priority > 1000 {
+		return ValidationError("priority", "must be between -1000 and 1000")
+	}
+	return nil
+}
