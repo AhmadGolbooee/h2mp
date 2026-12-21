@@ -1,0 +1,6 @@
+== reproducible pinned Core build ==
+CORE BUILD: PASS
+source commit: 9e099131c474a699d2c310bab676d0d717c497f0 (v2.14.1)
+artifact: D:\Project\hy\implementation\dist\hysteria-linux-amd64
+sha256: a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2
+size: 25313440
