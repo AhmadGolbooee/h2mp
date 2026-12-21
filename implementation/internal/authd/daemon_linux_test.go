@@ -47,6 +47,26 @@ func testDaemonConfig(t *testing.T, root string) Config {
 	return cfg
 }
 
+// daemonUsersAt shifts the fixture users' expiry windows relative to the real
+// wall clock so daemon tests remain deterministic regardless of when they run.
+func daemonUsersAt(t *testing.T, tenant, pepperHex string, now time.Time) []SnapshotUser {
+	t.Helper()
+	users := testUsers(t, tenant, pepperHex)
+	base := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	delta := now.Sub(base)
+	for i := range users {
+		if users[i].ExpiresAt != nil {
+			shifted := users[i].ExpiresAt.Add(delta)
+			users[i].ExpiresAt = &shifted
+		}
+		if users[i].Credential != nil && users[i].Credential.ExpiresAt != nil {
+			shifted := users[i].Credential.ExpiresAt.Add(delta)
+			users[i].Credential.ExpiresAt = &shifted
+		}
+	}
+	return users
+}
+
 func daemonTestSnapshot(t *testing.T, priv ed25519.PrivateKey, tenant, instance string, version int64, now time.Time, ttl int, users []SnapshotUser, pepper []byte) SignedSnapshot {
 	t.Helper()
 	env, err := SignSnapshot(priv, testPayload(t, tenant, instance, version, now, ttl, users, pepper))
@@ -108,7 +128,7 @@ func TestDaemonListenerIsolationPortCollisionAndInvalidSnapshot(t *testing.T) {
 	_, priv, _ := ed25519.GenerateKey(nil)
 	pepper := []byte(strings.Repeat("d", 32))
 	now := time.Now().UTC()
-	users := testUsers(t, "tenant-1", CredentialPepperHex(pepper))
+	users := daemonUsersAt(t, "tenant-1", CredentialPepperHex(pepper), time.Now().UTC())
 	portA, portB := freeLoopbackPort(t), freeLoopbackPort(t)
 	for portB == portA {
 		portB = freeLoopbackPort(t)
@@ -270,7 +290,7 @@ func TestDaemonRateLimitConcurrencyAndCPUnavailable(t *testing.T) {
 	_, priv, _ := ed25519.GenerateKey(nil)
 	pepper := []byte(strings.Repeat("e", 32))
 	now := time.Now().UTC()
-	users := testUsers(t, "tenant-1", CredentialPepperHex(pepper))
+	users := daemonUsersAt(t, "tenant-1", CredentialPepperHex(pepper), time.Now().UTC())
 	port := freeLoopbackPort(t)
 	secret, _ := GenerateCallbackSecret()
 	state := AuthdState{

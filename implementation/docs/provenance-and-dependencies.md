@@ -62,6 +62,17 @@
 
 No new Go module was added in M6 (`go.mod`/`go.sum` unchanged from M5). `internal/testutil/repo_constraints_test.go` allowlists were extended for the new authd/server Unix-socket packages and `cmd/h2mp-authd`.
 
+## M8 dependency/usage update
+
+| Component | Dependency | Version/source | License | Justification / scope |
+|---|---|---|---|---|
+| Local QR generation | `rsc.io/qr` | `v0.2.0`, pinned in `go.mod`/`go.sum`; resolved from the local Go module cache (`GOPROXY=off`) | BSD-3-Clause (see module LICENSE; original Go QR encoder by The Go Authors) | Pure-Go QR matrix encoder + compact PNG writer used by `internal/clientconfig` for local subscription QR PNG/SVG generation; no external QR service/network call. Import restricted to `internal/clientconfig/`; license notice retained here and in module cache; no code copied into H2MP. |
+| CLI config file parsing | `gopkg.in/yaml.v3` | `v3.0.1`, pinned in `go.mod`/`go.sum`; resolved from the local Go module cache | MIT/Apache-2.0 (dual-licensed upstream) | Used only by `internal/cli` (config YAML/JSON input) and `internal/clientconfig` tests (Clash/Mihomo fixture parsing); no YAML marshaling of untrusted values without quoting. Import restricted to `internal/cli/` and `internal/clientconfig/`. |
+| CLI/HTTP/TLS | Go standard library (`net/http`, `crypto/tls`, `crypto/x509`, `encoding/json`, `flag`, `os`, `net/url`) | Go 1.27.3 | BSD-3-Clause (Go) | Thin HTTP client; TLS verification enabled with optional CA bundle; non-loopback HTTP rejected; no `--insecure`/skip-verify flag; no shell/exec. Imports restricted by constraints to `internal/cli/` (plus `net`/`net/url` in `internal/app/` and `internal/clientconfig/` for host/URI validation). |
+| Official Hysteria Core | unchanged pinned official binary | `v2.14.1` / commit `9e099131c474a699d2c310bab676d0d717c497f0`, SHA-256 `a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2` | upstream MIT + recorded notices | No source edits/upgrades/forks; M8 URI semantics were checked against the pinned Core `clientConfig.URI()`/`parseURI()` source (`sni`, `pinSHA256`, no `insecure` emitted). |
+
+`internal/testutil/repo_constraints_test.go` allowlists were extended for the two new modules (`rsc.io/qr`, `gopkg.in/yaml.v3`), for `internal/cli/` HTTP/URL imports, for `internal/clientconfig/` network/URL imports, and for `internal/app/` host validation. No other third-party module was added in M8.
+
 M0 was stdlib-only; M1 added only the two persistence drivers and their transitive requirements. `internal/testutil/repo_constraints_test.go` enforces the module allowlist and restricts third-party imports to the corresponding adapter packages.
 
 ## Personal-use scope note

@@ -520,3 +520,36 @@ Phase 2 progress, per-group findings, and remaining work are tracked in `researc
 - Linux evidence: `research/m7-evidence/m7-linux-tests.log` PASS — reproducible Core build, authd portable 12/12, real pinned-Core M7 root E2E 17.14 s, PostgreSQL 16.2 contract suite incl. M7 + M6→M7 migration; M3/M4/M5/M6 regressions PASS; Windows full suite + CI PASS.
 - Git: M7 commits `0593c81`, `88e0515`, `1cb612a`, `af2c666`, `2729f3c` + hash-record follow-up commit; prior M0–M6 history/ADRs preserved; untracked M2 fast-verification files preserved untouched.
 - **M8–M13 NOT STARTED. Stop and await explicit user approval.**
+
+## M8 execution log (authorized 2026-12-21)
+
+| Date (UTC) | Action | Result |
+|---|---|---|
+| 2026-12-21 | Completed mandatory M8 preflight (`research/m8-preflight-report.md`) against M8 plan/gates/architecture/M0-M7 code/pinned Core client URI source; recorded nine implementation defaults; stopped before code | Preflight **PROCEED**; no ADR change/conflict; implementation defaults recorded |
+| 2026-12-21 | Added forward-only migration 0007 (SQLite/PostgreSQL), subscription/format/profile-instance domain, subscription/profile-instance/pagination repositories and shared `M8SubscriptionAndPaginationContracts`; added M7->M8 upgrade + SQLite backup/restore and PostgreSQL upgrade tests | Commit `d30a3d4`; SQLite/PostgreSQL contracts + migration/backup tests PASS |
+| 2026-12-21 | Added pinned `rsc.io/qr v0.2.0` + `gopkg.in/yaml.v3 v3.0.1`, shared `internal/clientconfig` renderer (URI/Clash/sing-box/JSON), local QR PNG/SVG, template allowlist/no-insecure policy, fixtures and parser/QR tests | Commit `75cc8ec`; renderer/fixture/QR tests PASS on Windows and Linux |
+| 2026-12-21 | Implemented subscription services/public delivery/eligibility, profile instance links, config diff/revisions/rollback, safe decommission, local servers/health, pagination/filter/sort, OpenAPI 3.1 schemas/params/security and M8 API tests | Commit `3c815d4`; API/app tests PASS incl. RBAC/CSRF/tenant/rate-limit/ETag/QR/redaction/eligibility |
+| 2026-12-21 | Replaced M0 CLI placeholder with thin HTTP client: contexts/session/API key auth, `0600` files, secret env/fd/stdin/secret-fd, table/JSON, `--yes`/`--wait`, command tree, deferred placeholders; CLI integration/security tests | Commit `451cd4a`; CLI tests PASS on Windows and Linux (POSIX `0600`) |
+| 2026-12-21 | Wrote API/CLI/subscription/operations docs, persistence/provenance addenda, `scripts/m8-linux-tests.ps1`, evidence logs/README, completion report; ran gofmt/vet/full Windows suite/`ci.ps1`, M8 Linux harness, M7 Linux regression, race attempt | All executable checks PASS; race **NOT VERIFIED** (no GCC/CGO); evidence under `research/m8-evidence/` |
+| 2026-12-21 | Committed docs/evidence/report/progress and stopped before M9 | M8 COMPLETE within authorized scope; **M9-M13 NOT STARTED, await explicit approval** |
+
+## M8 deliverables
+
+| File | Purpose |
+|---|---|
+| `implementation/internal/store/migrations/{sqlite,postgres}/0007_subscription_version.sql`, `internal/domain/subscription.go`, `internal/store/{subscription,pagination}.go`, `internal/store/{sqlite,postgres}/{subscription,pagination}.go`, `storetest/contract_m8.go` | Forward-only migration 0007, subscription/profile-instance/keyset-query repositories, shared dual-dialect contracts |
+| `implementation/internal/clientconfig/{render.go,render_test.go,fixtures_test.go,testdata/m8/*}` | Shared URI/Clash/sing-box/JSON renderer, allowlisted template policy, local QR PNG/SVG, pinned fixtures and tests |
+| `implementation/internal/app/{subscriptions,instances_m8,servers_m8,pagination_m8}.go`, `internal/api/{handlers_subscriptions,handlers_servers,handlers_pagination}.go`, `internal/api/{routes.go,handler.go,problem.go,handlers_users.go,handlers_instances.go,handlers_operations.go}` | Subscription lifecycle/public delivery/eligibility, profile links, config diff/rollback/revisions, safe delete, servers/system health, pagination/filter/sort, OpenAPI 3.1 |
+| `implementation/internal/cli/{cli,client,context,output,commands_core,commands_resources}.go` | `h2mp` thin CLI client, contexts/session/auth, secret handling, command tree, confirmations, `--wait`, deferred placeholders |
+| `implementation/scripts/m8-linux-tests.ps1`, `internal/api/{subscriptions_test.go,m8_completion_test.go}`, `internal/cli/{cli_test.go,m8_cli_test.go}`, `internal/store/{sqlite,postgres}/*_test.go` | M8 Linux harness and API/CLI/store/migration/backup regression tests |
+| `implementation/docs/{api-m8,cli,subscriptions-and-client-config,operations-m8}.md`, `docs/{persistence,provenance-and-dependencies}.md` | M8 API/CLI/subscription/ops docs, migration 0007 and dependency/license addenda |
+| `research/m8-preflight-report.md`, `research/m8-completion-report.md`, `research/m8-evidence/README.md` + logs | Preflight/decisions, 16-section completion report, evidence index and logs |
+
+## M8 outcome
+
+- **M8 COMPLETE (2026-12-21)** within authorized scope: complete standalone API additions, `h2mp` CLI thin client, subscription lifecycle/public delivery with token CSPRNG/HMAC/one-time display/rotation/revocation/expiry/eligibility, shared URI/Clash/Mihomo/sing-box/JSON renderer with trusted-CA `insecure:false` policy and local QR, profile-instance links, config diff/rollback/revisions, safe decommission, local servers/system health, signed cursor pagination/filter/sort, OpenAPI 3.1, migration 0007.
+- Gates: **G-B03 PASS** (client TLS policy/default trusted CA/no `insecure:1`/template allowlist/renderer tests), **G-B23 PASS** (OQ-12 format scope, checked-in fixtures/parser tests, support matrix/limitations documented), **G-C17 PARTIAL** (API/CLI/shared renderer parity, OpenAPI, headers/rate limits/token lifecycle/fixtures complete; UI parity deferred M9), **G-C15 PARTIAL** (M8 token/log/audit/context redaction evidence; full backup/diagnostics/retention later), **G-C16 PARTIAL** (M8 API RBAC/CSRF/tenant/rate-limit/idempotency/If-Match + CLI session/CSRF tests; UI/step-up later). Prior M0-M7 gates preserved; no M9-M13 gate closed.
+- **NOT VERIFIED:** `go test -race ./...` (no GCC/CGO); QR camera/independent decoder decode (structural reference-matrix check used); real Clash/Mihomo/sing-box/mobile client binaries and live Core client tunnel with M8 fixture (fixture parser tests + pinned Core source semantic check used); web UI/Playwright parity (M9); OpenAPI-generated client generation; distributed rate-limit store (M12); full subprocess argv/process-list scan; Windows PostgreSQL (covered by WSL PostgreSQL 16.2).
+- Linux evidence: `research/m8-evidence/m8-linux-tests.log` PASS � Linux `h2mp` smoke, CLI tests with POSIX `0600` checks, clientconfig/QR/fixtures, API M8+OpenAPI, SQLite contracts + M7/M8 migration/backup, PostgreSQL 16.2 contracts + M8 upgrade; `research/m8-evidence/m7-regression-linux.log` PASS � pinned Core build, M7 authd 12/12, real pinned-Core E2E 18.05 s, PostgreSQL contracts incl. M8 + M7 upgrade. Windows full suite + `ci.ps1` PASS; race NOT VERIFIED.
+- Git: M8 commits `d30a3d4`, `75cc8ec`, `3c815d4`, `451cd4a`, final docs/evidence/report commit + hash-record follow-up; prior M0-M7 history/ADRs preserved; untracked M2 fast-verification files preserved untouched.
+- **M9-M13 NOT STARTED. Stop and await explicit user approval.**
