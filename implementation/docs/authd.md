@@ -238,3 +238,10 @@ parent directory traversable by that user). Production unit passes
 - Authd uses the same CS/m2 master-key-derived keys; master-key rotation
   requires CP state refresh/new snapshots (public key change resets cache).
 - Race detector remains NOT VERIFIED in this environment (no GCC/CGO).
+
+## 9. M7 offline quota addendum
+
+- Signed snapshot format 1 adds optional per-user fields `gap_blocked`, `reserved_bytes`, and `quotas[]` (`id`, `subject_type`, `period`, `limit_bytes`, `reset_anchor`, `action`, `baseline_used_bytes`, window timestamps). Existing M6 snapshots remain valid; quota fields are validated strictly (bounds, enums, UTC second precision, window consistency).
+- Live CP decisions now check open accounting gaps (fail closed `accounting_gap`), evaluate all active user/profile quotas atomically (`tx+rx` bytes, zero limit allowed) and create idempotent TTL reservations (`decision_id`; default 64 MiB / 10 min). Denial/disable status changes and kick task enqueue are transactional; `block_auth`/`notify_only` never kick.
+- Offline decisions use signed baseline + durable Agent-local deltas fetched via secure Agent IPC (`agent_accounting_socket`; peercred-protected Unix socket) + local offline reservations. Missing/overflow local state fails closed for quota-limited users. Local maximum wins stale CP baselines; conflicts/overruns are recorded and reconciled after reconnect via `/internal/authd/v1/reconcile`. Expired uncertain reservations become Held and continue counting until evidence-based reconciliation. M6 TTL 900 s, future skew 60 s, monotonic rollback guard and fail-closed new-auth behavior are unchanged; existing sessions continue.
+- Authd state adds `offline-accounting.json` (`0600`) and optional config `agent_accounting_socket`, `reservation_bytes`, `reservation_ttl_seconds`, `reservation_renew_seconds`. Audit decision events add optional `reservation_id` and `quota_action` (no secrets).
