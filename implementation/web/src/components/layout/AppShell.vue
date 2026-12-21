@@ -35,6 +35,10 @@ const navSections: NavSection[] = [
     label: 'Infrastructure',
     items: [
       { label: 'Instances', to: '/instances', icon: 'instances', permission: 'instance:read' },
+      { label: 'Certificates', to: '/certificates', icon: 'shield', permission: 'certificate:read' },
+      { label: 'Firewall', to: '/firewall', icon: 'shield', permission: 'firewall:read' },
+      { label: 'Ports', to: '/ports', icon: 'instances', permission: 'firewall:read' },
+      { label: 'Port hopping', to: '/hopping', icon: 'operations', permission: 'firewall:read' },
       { label: 'Monitoring', to: '/monitoring', icon: 'monitor', permission: 'monitoring:read' },
       { label: 'Traffic analytics', to: '/analytics', icon: 'analytics', permission: 'usage:read' },
       { label: 'Reconciliation', to: '/reconciliation', icon: 'accounting', permission: 'usage:read' },

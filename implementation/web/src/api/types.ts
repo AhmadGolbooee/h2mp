@@ -199,3 +199,62 @@ export interface SecurityDashboard {
   recent_failed_logins: AuditEvent[]; recent_sensitive_actions: AuditEvent[]
   open_security_alerts: number; audit_chain_valid: boolean; audit_chain_error?: string; system_settings: SystemSettings
 }
+
+export interface CertificateView {
+  id: string; tenant_id: string; name: string; kind: string; origin: string
+  domain_id?: string | null; server_id?: string | null; instance_id?: string | null
+  subject: string; sans: string[]; fingerprint_sha256: string; serial: string; issuer: string
+  not_before: string; not_after: string; cert_pem: string; status: string; challenge: string
+  acme_account_ref?: string | null; auto_renew: boolean; deployed_generation?: number | null
+  last_renew_error?: string; last_verified_at?: string | null; renewal_status: string
+  renewal_attempts: number; renewal_next_at?: string | null; key_algorithm?: string
+  created_at: string; updated_at: string
+  verification_status: string; remaining_days: number; valid: boolean; key_match: boolean
+  assigned_instance_name?: string; verification_error?: string
+}
+export interface ACMEAccountView {
+  id: string; name: string; directory_url: string; contact_email: string; status: string
+  last_used_at?: string | null; created_at: string; updated_at: string
+}
+export interface CertificateAssignmentPreview {
+  certificate_id: string; instance_id: string; instance_name: string; current_generation: number
+  current_fingerprint?: string; new_fingerprint: string; changes_certificate: boolean
+  compatible: boolean; requires_restart: boolean; impact: string; errors: string[]
+}
+export interface ACMEIssueResult { certificate: CertificateView; operation?: OperationAccepted }
+export interface FirewallRule {
+  id: string; tenant_id: string; server_id: string; instance_id?: string | null
+  rule_set_generation: number; rule_group: string; description: string; priority: number
+  family: string; protocol: string; port_start: number; port_end: number; action: string
+  source_cidrs: string[]; redirect_to_port?: number | null; owner_tag: string; enabled: boolean
+  applied_hash?: string; created_at: string; updated_at: string
+}
+export interface FirewallState {
+  server_id: string; tenant_id: string; table_present: boolean; actual_sha256: string
+  desired_sha256?: string; observed_at?: string | null; source: string; last_error?: string
+}
+export interface FirewallPlanView {
+  server_id: string; desired_sha256: string; desired_chains: number; desired_rules: number
+  compiled_script?: string; drift: boolean; actual_known: boolean; applied_sha256?: string
+  observed: FirewallState; warnings: string[]; rules: FirewallRule[]; operation_hint: string
+}
+export interface PortAllocation {
+  id: string; tenant_id: string; server_id: string; instance_id?: string | null
+  protocol: string; port_start: number; port_end: number; purpose: string; status: string
+  created_at: string; released_at?: string | null; last_checked_at?: string | null; check_status: string
+  instance_name?: string; config_status?: string; firewall_status?: string; conflict_status?: string; config_source?: string
+}
+export interface HoppingProfile {
+  id: string; tenant_id: string; server_id: string; instance_id: string; name: string
+  protocol: string; port_start: number; port_end: number; interval_mode: string
+  interval_seconds?: number | null; min_interval_seconds?: number | null; max_interval_seconds?: number | null
+  enabled: boolean; status: string; version: number; last_error?: string; applied_at?: string | null
+  last_snapshot_id?: string; created_at: string; updated_at: string; deleted_at?: string | null
+}
+export interface HoppingPreview {
+  profile_id: string; instance_id: string; instance_name: string; base_port: number
+  port_range: string; interval: string; allocation: string; firewall_action: string
+  compatible: boolean; warnings: string[]; client_behavior: string; uri_interval_note: string
+}
+
+export interface OperationAccepted { operation_id: string; status: string; links?: Record<string, string> }
