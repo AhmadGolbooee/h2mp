@@ -5,6 +5,7 @@ package helper
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -72,6 +73,15 @@ table ip6 m10_nat {
 	snapshot, _ := apply["snapshot_id"].(string)
 	if snapshot == "" || apply["applied"] != true || apply["after_sha256"] == "" {
 		t.Fatalf("apply result: %+v", apply)
+	}
+	// Snapshot custody: root-only 0700 dir and 0600 file, no extra files.
+	fwDir := filepath.Join(cfg.StateDir, "firewall")
+	if info, err := os.Stat(fwDir); err != nil || info.Mode().Perm() != 0o700 || !info.IsDir() {
+		t.Fatalf("firewall snapshot dir mode: %v %v", info, err)
+	}
+	snapPath := filepath.Join(fwDir, "snap-"+snapshot+".json")
+	if info, err := os.Stat(snapPath); err != nil || info.Mode().Perm() != 0o600 || info.IsDir() {
+		t.Fatalf("firewall snapshot file mode: %v %v", info, err)
 	}
 	obs := callOK(t, client, OpFirewallObserve, map[string]any{}).(map[string]any)
 	if obs["present"] != true || obs["sha256"] != apply["after_sha256"] {
