@@ -198,7 +198,8 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 			AllowedUID: *cfg.AgentAllowedUID, AllowedGID: cfg.AgentAllowedGID,
 			Store: st, Engine: svc.Ops(), Clock: cfg.Clock, IDs: svc.IDs(),
 			TenantSlug: cfg.AgentTenantSlug, ServerName: cfg.AgentServerName,
-			MaxPollsPerAgent: cfg.AgentMaxPolls, DesiredState: svc, Logger: logger,
+			MaxPollsPerAgent: cfg.AgentMaxPolls, DesiredState: svc,
+			AccountingTargets: svc, Usage: svc, Logger: logger,
 		})
 		if err != nil {
 			_ = st.Close()
@@ -286,6 +287,27 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		}
 		go s.authdCoord.run(serveCtx, interval)
 	}
+	// M7 background accounting sweep (expiry/quota/reservation reconciliation).
+	go func() {
+		interval := s.cfg.AppConfig.AccountingSweepInterval
+		if interval <= 0 {
+			interval = 30 * time.Second
+		}
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-serveCtx.Done():
+				return
+			case <-ticker.C:
+				callCtx, cancel := context.WithTimeout(serveCtx, 30*time.Second)
+				if _, err := s.svc.SweepAccounting(callCtx); err != nil && serveCtx.Err() == nil && s.cfg.Logger != nil {
+					s.cfg.Logger.Error("accounting_sweep_failed")
+				}
+				cancel()
+			}
+		}
+	}()
 	errCh := make(chan error, 1)
 	go func() {
 		var err error

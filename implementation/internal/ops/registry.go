@@ -23,6 +23,8 @@ const (
 	TaskCoreInstanceStop    = "core.instance.stop"
 	TaskCoreInstanceRestart = "core.instance.restart"
 	TaskCoreInstanceStatus  = "core.instance.status"
+	TaskCoreSessionsList    = "core.sessions.list"
+	TaskCoreSessionsKick    = "core.sessions.kick"
 )
 
 // Closed M5 task type registry (M4 test tasks + M5 core instance lifecycle).
@@ -35,6 +37,17 @@ var allowedTaskTypes = map[string]bool{
 	TaskCoreInstanceStop:    true,
 	TaskCoreInstanceRestart: true,
 	TaskCoreInstanceStatus:  true,
+	TaskCoreSessionsList:    true,
+	TaskCoreSessionsKick:    true,
+}
+
+// CoreSessionsKickParams is the closed parameter schema for internal
+// Agent-mediated Core /kick. AuthIDs are Core auth IDs (client user UUIDs);
+// all active connections for each auth ID are one-shot kicked.
+type CoreSessionsKickParams struct {
+	InstanceID   string   `json:"instance_id"`
+	InstanceName string   `json:"instance_name"`
+	AuthIDs      []string `json:"auth_ids"`
 }
 
 // CoreConfigApplyParams is the closed parameter schema for core.config.apply.
@@ -52,6 +65,19 @@ type CoreConfigApplyParams struct {
 type CoreInstanceParams struct {
 	InstanceID   string `json:"instance_id"`
 	InstanceName string `json:"instance_name"`
+}
+
+// ParseCoreSessionsKickParams strictly parses validated session kick params.
+func ParseCoreSessionsKickParams(raw string) (CoreSessionsKickParams, error) {
+	var params CoreSessionsKickParams
+	canonical, err := ValidateTaskParameters(TaskCoreSessionsKick, raw)
+	if err != nil {
+		return params, err
+	}
+	if err := agentproto.DecodeStrict([]byte(canonical), &params, 4); err != nil {
+		return params, domain.ValidationError("parameters", "invalid session kick parameters")
+	}
+	return params, nil
 }
 
 // ParseCoreConfigApplyParams strictly parses validated config.apply params.
@@ -133,6 +159,7 @@ func TaskTypes() []string {
 		TaskDiagnosticsCollect, TaskTestEcho, TaskTestHelperPing,
 		TaskCoreConfigApply, TaskCoreInstanceStart, TaskCoreInstanceStop,
 		TaskCoreInstanceRestart, TaskCoreInstanceStatus,
+		TaskCoreSessionsList, TaskCoreSessionsKick,
 	}
 }
 
@@ -195,13 +222,37 @@ func ValidateTaskParameters(taskType, raw string) (string, error) {
 		}
 		data, _ := json.Marshal(params)
 		return string(data), nil
-	case TaskCoreInstanceStart, TaskCoreInstanceStop, TaskCoreInstanceRestart, TaskCoreInstanceStatus:
+	case TaskCoreInstanceStart, TaskCoreInstanceStop, TaskCoreInstanceRestart, TaskCoreInstanceStatus, TaskCoreSessionsList:
 		var params CoreInstanceParams
 		if err := agentproto.DecodeStrict([]byte(raw), &params, 4); err != nil {
 			return "", domain.ValidationError("parameters", "invalid instance task parameters")
 		}
 		if err := validateCoreInstanceParams(params); err != nil {
 			return "", err
+		}
+		data, _ := json.Marshal(params)
+		return string(data), nil
+	case TaskCoreSessionsKick:
+		var params CoreSessionsKickParams
+		if err := agentproto.DecodeStrict([]byte(raw), &params, 4); err != nil {
+			return "", domain.ValidationError("parameters", "invalid session kick parameters")
+		}
+		if err := validateCoreInstanceParams(CoreInstanceParams{InstanceID: params.InstanceID, InstanceName: params.InstanceName}); err != nil {
+			return "", err
+		}
+		if len(params.AuthIDs) < 1 || len(params.AuthIDs) > 64 {
+			return "", domain.ValidationError("parameters", "auth_ids must contain 1-64 ids")
+		}
+		seen := map[string]bool{}
+		for i, id := range params.AuthIDs {
+			if _, err := domain.ParseID(id); err != nil {
+				return "", domain.ValidationError("parameters", "invalid auth id")
+			}
+			if seen[id] {
+				return "", domain.ValidationError("parameters", "duplicate auth id")
+			}
+			seen[id] = true
+			params.AuthIDs[i] = id
 		}
 		data, _ := json.Marshal(params)
 		return string(data), nil
@@ -283,7 +334,7 @@ func ParsePreconditions(raw string) (int64, bool, error) {
 // ValidateTarget validates target type/id for M4 local tasks.
 func ValidateTarget(targetType, targetID string) error {
 	switch targetType {
-	case "server", "instance", "test":
+	case "server", "instance", "test", "session":
 	default:
 		return domain.ValidationError("target_type", "target_type not allowed")
 	}

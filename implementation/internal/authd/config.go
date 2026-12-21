@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 const (
@@ -26,23 +27,28 @@ const (
 
 // Config is the strict JSON authd configuration file. It contains no secrets.
 type Config struct {
-	ControlSocket          string `json:"control_socket"`
-	StateDir               string `json:"state_dir"`
-	RuntimeDir             string `json:"runtime_dir"`
-	CPSocket               string `json:"cp_socket"`
-	MaxConcurrency         int    `json:"max_concurrency"`
-	RequestTimeoutSeconds  int    `json:"request_timeout_seconds"`
-	RateLimitAttempts      int    `json:"rate_limit_attempts"`
-	RateLimitWindowSeconds int    `json:"rate_limit_window_seconds"`
-	MaxStateBytes          int    `json:"max_state_bytes"`
-	LogLevel               string `json:"log_level"`
+	ControlSocket           string `json:"control_socket"`
+	StateDir                string `json:"state_dir"`
+	RuntimeDir              string `json:"runtime_dir"`
+	CPSocket                string `json:"cp_socket"`
+	AgentAccountingSocket   string `json:"agent_accounting_socket,omitempty"`
+	ReservationBytes        int64  `json:"reservation_bytes,omitempty"`
+	ReservationTTLSeconds   int    `json:"reservation_ttl_seconds,omitempty"`
+	ReservationRenewSeconds int    `json:"reservation_renew_seconds,omitempty"`
+	MaxConcurrency          int    `json:"max_concurrency"`
+	RequestTimeoutSeconds   int    `json:"request_timeout_seconds"`
+	RateLimitAttempts       int    `json:"rate_limit_attempts"`
+	RateLimitWindowSeconds  int    `json:"rate_limit_window_seconds"`
+	MaxStateBytes           int    `json:"max_state_bytes"`
+	LogLevel                string `json:"log_level"`
 }
 
 // DefaultConfig returns secure unprivileged defaults.
 func DefaultConfig() Config {
 	return Config{
 		ControlSocket: DefaultControlSocket, StateDir: DefaultStateDir, RuntimeDir: DefaultRuntimeDir,
-		CPSocket: DefaultCPSocket, MaxConcurrency: DefaultMaxConcurrency,
+		CPSocket: DefaultCPSocket, ReservationBytes: 64 << 20, ReservationTTLSeconds: 600, ReservationRenewSeconds: 300,
+		MaxConcurrency:        DefaultMaxConcurrency,
 		RequestTimeoutSeconds: DefaultRequestTimeout, RateLimitAttempts: DefaultRateLimit,
 		RateLimitWindowSeconds: DefaultRateWindow, MaxStateBytes: DefaultMaxStateBytes, LogLevel: "info",
 	}
@@ -69,6 +75,30 @@ func validateAbsClean(field, value string, maxLen int) error {
 }
 
 // Validate checks config bounds and closed enums.
+func (c Config) reservationPolicy() ReservationPolicy {
+	p := ReservationPolicy{
+		AmountBytes: c.ReservationBytes, TTL: time.Duration(c.ReservationTTLSeconds) * time.Second,
+		Renew:      time.Duration(c.ReservationRenewSeconds) * time.Second,
+		TTLSeconds: c.ReservationTTLSeconds, RenewSeconds: c.ReservationRenewSeconds,
+	}
+	if p.AmountBytes == 0 {
+		p.AmountBytes = 64 << 20
+	}
+	if p.TTL <= 0 {
+		p.TTL = 10 * time.Minute
+		p.TTLSeconds = 600
+	}
+	if p.Renew <= 0 {
+		p.Renew = 5 * time.Minute
+		p.RenewSeconds = 300
+	}
+	if p.Renew > p.TTL {
+		p.Renew = p.TTL
+		p.RenewSeconds = int(p.TTL / time.Second)
+	}
+	return p
+}
+
 func (c Config) Validate() error {
 	if err := validateAbsClean("control_socket", c.ControlSocket, 256); err != nil {
 		return err
@@ -84,6 +114,23 @@ func (c Config) Validate() error {
 	}
 	if c.ControlSocket == c.CPSocket {
 		return errors.New("control_socket and cp_socket must differ")
+	}
+	if c.AgentAccountingSocket != "" {
+		if err := validateAbsClean("agent_accounting_socket", c.AgentAccountingSocket, 256); err != nil {
+			return err
+		}
+		if c.AgentAccountingSocket == c.ControlSocket || c.AgentAccountingSocket == c.CPSocket {
+			return errors.New("agent_accounting_socket must differ from control/cp sockets")
+		}
+	}
+	if c.ReservationBytes < 0 || c.ReservationBytes > 1<<40 {
+		return errors.New("reservation_bytes: out of range")
+	}
+	if c.ReservationTTLSeconds < 0 || c.ReservationTTLSeconds > 86400 {
+		return errors.New("reservation_ttl_seconds: out of range")
+	}
+	if c.ReservationRenewSeconds < 0 || c.ReservationRenewSeconds > 86400 {
+		return errors.New("reservation_renew_seconds: out of range")
 	}
 	if c.StateDir == c.RuntimeDir {
 		return errors.New("state_dir and runtime_dir must differ")

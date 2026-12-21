@@ -158,6 +158,32 @@ func (h *Handler) registerRoutes() {
 	h.register(route{Method: http.MethodDelete, Path: "/api/v1/auth-policies/{id}", Handler: h.handleDeleteAuthPolicy, Auth: authAny, Permission: "policy:write",
 		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "deleteAuthPolicy", Summary: "Delete authentication policy", Tags: []string{"auth-policies"}, SuccessStatus: http.StatusNoContent})
 
+	// M7 accounting, quota, usage, gaps and sessions/kick.
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/users/{id}/quota", Handler: h.handleGetUserQuota, Auth: authAny, Permission: "quota:write",
+		Documented: true, OperationID: "getUserQuota", Summary: "Get client user quota definitions", Tags: []string{"accounting"}})
+	h.register(route{Method: http.MethodPut, Path: "/api/v1/users/{id}/quota", Handler: h.handlePutUserQuota, Auth: authAny, Permission: "quota:write",
+		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "putUserQuota", Summary: "Atomically replace client user quotas", Tags: []string{"accounting"}, RequestBody: "PutUserQuotaRequest"})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/users/{id}/usage", Handler: h.handleGetUserUsage, Auth: authAny, Permission: "user:read",
+		Documented: true, OperationID: "getUserUsage", Summary: "Get client user accepted usage and effective quotas", Tags: []string{"accounting"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/users/{id}/reset-usage", Handler: h.handleResetUserUsage, Auth: authAny, Permission: "quota:write",
+		Documented: true, OperationID: "resetUserUsage", Summary: "Audited reset marker for current-period quota usage", Tags: []string{"accounting"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/users/{id}/kick", Handler: h.handleKickUser, Auth: authAny, Permission: "session:kick",
+		Documented: true, OperationID: "kickUser", Summary: "Disconnect all connections of a user via Agent /kick", Tags: []string{"sessions"}, SuccessStatus: http.StatusAccepted})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/instances/{id}/sessions", Handler: h.handleListInstanceSessions, Auth: authAny, Permission: "session:read",
+		Documented: true, OperationID: "listInstanceSessions", Summary: "List Agent-derived online sessions for an instance", Tags: []string{"sessions"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/instances/{id}/sessions/{session_id}/kick", Handler: h.handleKickInstanceSession, Auth: authAny, Permission: "session:kick",
+		Documented: true, OperationID: "kickInstanceSession", Summary: "Kick a user auth ID on an instance via Agent /kick", Tags: []string{"sessions"}, SuccessStatus: http.StatusAccepted})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/usage", Handler: h.handleQueryUsage, Auth: authAny, Permission: "usage:read",
+		Documented: true, OperationID: "queryUsage", Summary: "Query aggregated integer-byte traffic usage", Tags: []string{"accounting"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/usage/export", Handler: h.handleExportUsage, Auth: authAny, Permission: "usage:read",
+		Documented: true, OperationID: "exportUsage", Summary: "Export aggregated usage as JSON or CSV", Tags: []string{"accounting"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/accounting/gaps", Handler: h.handleListAccountingGaps, Auth: authAny, Permission: "usage:read",
+		Documented: true, OperationID: "listAccountingGaps", Summary: "List durable accounting gaps", Tags: []string{"accounting"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/accounting/gaps/{id}/resolve", Handler: h.handleResolveAccountingGap, Auth: authAny, Permission: "quota:write",
+		JSONBody: true, Documented: true, OperationID: "resolveAccountingGap", Summary: "Evidence-based audited gap reconciliation", Tags: []string{"accounting"}, RequestBody: "ResolveAccountingGapRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/accounting/sweep", Handler: h.handleAccountingSweep, Auth: authAny, Permission: "quota:write",
+		Documented: true, OperationID: "runAccountingSweep", Summary: "Run expiry, quota and reservation reconciliation sweeps", Tags: []string{"accounting"}})
+
 	// Operations (M4 typed operations history and safe cancel/retry).
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/operations", Handler: h.handleListOperations, Auth: authAny, Permission: "operations:read",
 		Documented: true, OperationID: "listOperations", Summary: "List recent operations", Tags: []string{"operations"}})

@@ -209,7 +209,7 @@ var allowedThirdPartyImports = map[string][]string{
 	"modernc.org/sqlite":             {"internal/store/sqlite/"},
 	"github.com/jackc/pgx/v5/stdlib": {"internal/store/postgres/"},
 	"golang.org/x/crypto/argon2":     {"internal/crypto/"},
-	"golang.org/x/sys/unix":          {"internal/helper/", "internal/agentgw/", "internal/authd/", "internal/server/"},
+	"golang.org/x/sys/unix":          {"internal/helper/", "internal/agentgw/", "internal/authd/", "internal/server/", "internal/agent/"},
 }
 
 // m2RestrictedImports limits network/signal/syscall packages to the M2 HTTP
@@ -220,7 +220,7 @@ var m2RestrictedImports = map[string][]string{
 	"net":       {"internal/api/", "internal/server/", "internal/helper/", "internal/agentgw/", "internal/agent/", "internal/core/", "internal/authd/"},
 	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agent/", "internal/core/", "internal/authd/", "internal/helper/"},
 	"net/netip": {"internal/api/", "internal/server/", "internal/helper/"},
-	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/", "internal/core/", "internal/authd/"},
+	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/", "internal/core/", "internal/authd/", "internal/agent/"},
 	"net/rpc":   nil,
 	"net/smtp":  nil,
 	"os/signal": {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "cmd/h2mp-agent/", "cmd/h2mp-authd/"},

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -219,7 +220,7 @@ func (s *authdInternalServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 			authdWriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 			return
 		}
-		resp, err := s.svc.DecideClientAuth(r.Context(), req.InstanceID, req.Addr, req.Auth, req.Tx)
+		resp, err := s.svc.DecideClientAuthWithDecision(r.Context(), req.InstanceID, req.Addr, req.Auth, req.Tx, req.DecisionID)
 		if err != nil {
 			if domain.IsCode(err, domain.ProblemNotFound) || domain.IsCode(err, domain.ProblemValidationFailed) {
 				authdWriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
@@ -245,6 +246,22 @@ func (s *authdInternalServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		authdWriteJSON(w, http.StatusOK, authd.AuditIngestResponse{Accepted: accepted})
+	case "/internal/authd/v1/reconcile":
+		var req authd.OfflineAccountingReport
+		if err := agentproto.DecodeStrict(body, &req, 8); err != nil {
+			authdWriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+			return
+		}
+		ack, err := s.svc.ReconcileOfflineAccounting(r.Context(), req)
+		if err != nil {
+			if domain.IsCode(err, domain.ProblemValidationFailed) || domain.IsCode(err, domain.ProblemNotFound) {
+				authdWriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+				return
+			}
+			authdWriteJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "reconcile unavailable"})
+			return
+		}
+		authdWriteJSON(w, http.StatusOK, ack)
 	default:
 		authdWriteJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 	}
@@ -259,6 +276,9 @@ func validateDecisionRequest(req authd.CPDecisionRequest) error {
 	}
 	if req.Auth == "" || len(req.Auth) > authd.MaxCallbackAuthBytes {
 		return errors.New("invalid auth")
+	}
+	if len(req.DecisionID) > 128 || strings.ContainsAny(req.DecisionID, "\x00\r\n") {
+		return errors.New("invalid decision id")
 	}
 	return nil
 }

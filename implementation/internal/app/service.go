@@ -159,23 +159,60 @@ type Config struct {
 	RecoveryCodeCount      int
 	TOTPCodeSkew           int
 	CursorTTL              time.Duration
+	// M7 accounting/quota settings.
+	AccountingPollInterval  time.Duration
+	QuotaReservationBytes   int64
+	QuotaReservationTTL     time.Duration
+	QuotaReservationRenew   time.Duration
+	AccountingSweepInterval time.Duration
+	AccountingOnlineFresh   time.Duration
 }
 
 // DefaultConfig returns secure M2 defaults.
 func DefaultConfig() Config {
 	return Config{
-		PasswordParams:         crypto.DefaultPasswordParams,
-		SessionIdleTimeout:     DefaultSessionIdleTimeout,
-		SessionAbsoluteTimeout: DefaultSessionAbsoluteTimeout,
-		BootstrapTTL:           DefaultBootstrapTTL,
-		TOTPChallengeTTL:       DefaultTOTPChallengeTTL,
-		TOTPChallengeAttempts:  DefaultTOTPChallengeAttempts,
-		MaxFailedLogins:        DefaultMaxFailedLogins,
-		LockoutDuration:        DefaultLockoutDuration,
-		RecoveryCodeCount:      DefaultRecoveryCodeCount,
-		TOTPCodeSkew:           DefaultTOTPCodeSkew,
-		CursorTTL:              DefaultCursorTTL,
+		PasswordParams:          crypto.DefaultPasswordParams,
+		SessionIdleTimeout:      DefaultSessionIdleTimeout,
+		SessionAbsoluteTimeout:  DefaultSessionAbsoluteTimeout,
+		BootstrapTTL:            DefaultBootstrapTTL,
+		TOTPChallengeTTL:        DefaultTOTPChallengeTTL,
+		TOTPChallengeAttempts:   DefaultTOTPChallengeAttempts,
+		MaxFailedLogins:         DefaultMaxFailedLogins,
+		LockoutDuration:         DefaultLockoutDuration,
+		RecoveryCodeCount:       DefaultRecoveryCodeCount,
+		TOTPCodeSkew:            DefaultTOTPCodeSkew,
+		CursorTTL:               DefaultCursorTTL,
+		AccountingPollInterval:  5 * time.Second,
+		QuotaReservationBytes:   64 << 20,
+		QuotaReservationTTL:     10 * time.Minute,
+		QuotaReservationRenew:   5 * time.Minute,
+		AccountingSweepInterval: 30 * time.Second,
+		AccountingOnlineFresh:   30 * time.Second,
 	}
+}
+
+// withAccountingDefaults fills zero M7 accounting fields for callers that
+// construct Config without DefaultConfig (backward-compatible M0-M6 tests).
+func withAccountingDefaults(c Config) Config {
+	if c.AccountingPollInterval == 0 {
+		c.AccountingPollInterval = 5 * time.Second
+	}
+	if c.QuotaReservationBytes == 0 {
+		c.QuotaReservationBytes = 64 << 20
+	}
+	if c.QuotaReservationTTL == 0 {
+		c.QuotaReservationTTL = 10 * time.Minute
+	}
+	if c.QuotaReservationRenew == 0 {
+		c.QuotaReservationRenew = 5 * time.Minute
+	}
+	if c.AccountingSweepInterval == 0 {
+		c.AccountingSweepInterval = 30 * time.Second
+	}
+	if c.AccountingOnlineFresh == 0 {
+		c.AccountingOnlineFresh = 30 * time.Second
+	}
+	return c
 }
 
 func (c Config) validate() error {
@@ -193,6 +230,24 @@ func (c Config) validate() error {
 	}
 	if c.TOTPCodeSkew < 0 || c.TOTPCodeSkew > 2 {
 		return errors.New("invalid TOTP skew configuration")
+	}
+	if c.AccountingPollInterval < time.Second || c.AccountingPollInterval > 5*time.Minute {
+		return errors.New("invalid accounting poll interval")
+	}
+	if c.QuotaReservationBytes < 1 || c.QuotaReservationBytes > 1<<40 {
+		return errors.New("invalid quota reservation bytes")
+	}
+	if c.QuotaReservationTTL < time.Second || c.QuotaReservationTTL > 24*time.Hour {
+		return errors.New("invalid quota reservation TTL")
+	}
+	if c.QuotaReservationRenew <= 0 || c.QuotaReservationRenew > c.QuotaReservationTTL {
+		return errors.New("invalid quota reservation renew interval")
+	}
+	if c.AccountingSweepInterval < time.Second || c.AccountingSweepInterval > time.Hour {
+		return errors.New("invalid accounting sweep interval")
+	}
+	if c.AccountingOnlineFresh < time.Second || c.AccountingOnlineFresh > time.Hour {
+		return errors.New("invalid online evidence freshness")
 	}
 	return nil
 }
@@ -241,6 +296,7 @@ func New(opts Options) (*Service, error) {
 	if opts.Config.PasswordParams == (crypto.PasswordParams{}) {
 		opts.Config = DefaultConfig()
 	}
+	opts.Config = withAccountingDefaults(opts.Config)
 	if err := opts.Config.validate(); err != nil {
 		return nil, fmt.Errorf("app: invalid config: %w", err)
 	}

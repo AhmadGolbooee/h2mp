@@ -160,8 +160,30 @@ func (c *SnapshotCache) Status() (fresh bool, reason string, version int64, expi
 	return true, ReasonOK, version, expiresAt
 }
 
+// IssuedAt returns the currently installed snapshot issue time (zero if none).
+func (c *SnapshotCache) IssuedAt() time.Time {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if !c.has {
+		return time.Time{}
+	}
+	return c.payload.IssuedAt.UTC()
+}
+
 // Decide evaluates a callback auth string against the cached snapshot.
 func (c *SnapshotCache) Decide(auth string) Decision {
+	return c.decide(auth, OfflineLocalState{}, ReservationPolicy{}, nil, "")
+}
+
+// DecideWithLocal evaluates a callback using signed quotas plus local durable
+// Agent accounting deltas and offline reservations. It preserves all M6
+// credential/TTL/skew checks; quota-limited offline auth fails closed when
+// local accounting state is unavailable or uncertain.
+func (c *SnapshotCache) DecideWithLocal(auth string, local OfflineLocalState, policy ReservationPolicy, ledger *OfflineAccounting, decisionID string) Decision {
+	return c.decide(auth, local, policy, ledger, decisionID)
+}
+
+func (c *SnapshotCache) decide(auth string, local OfflineLocalState, policy ReservationPolicy, ledger *OfflineAccounting, decisionID string) Decision {
 	now := c.nowFn().UTC()
 	mono := c.monoFn()
 	c.mu.RLock()
@@ -187,7 +209,7 @@ func (c *SnapshotCache) Decide(auth string) Decision {
 	if hasColon {
 		if len(lowerUser) > 0 && len(lowerUser) <= 64 {
 			if user, ok := users[lowerUser]; ok {
-				return c.decideUserpass(payload, pepper, user, password, now)
+				return c.decideUserpass(payload, pepper, user, password, now, local, policy, ledger, decisionID)
 			}
 		}
 		// Unknown/invalid userpass: give comparable work if Argon2id users exist.
@@ -211,7 +233,7 @@ func (c *SnapshotCache) Decide(auth string) Decision {
 		}
 	}
 	if matched != nil {
-		return c.decideUser(payload, *matched, now)
+		return c.decideUser(payload, *matched, now, local, policy, ledger, decisionID)
 	}
 	if hasColon {
 		if _, exists := users[lowerUser]; exists {
@@ -222,7 +244,7 @@ func (c *SnapshotCache) Decide(auth string) Decision {
 	return Decision{Reason: ReasonUnknownUser}
 }
 
-func (c *SnapshotCache) decideUserpass(payload SnapshotPayload, pepper []byte, user SnapshotUser, password string, now time.Time) Decision {
+func (c *SnapshotCache) decideUserpass(payload SnapshotPayload, pepper []byte, user SnapshotUser, password string, now time.Time, local OfflineLocalState, policy ReservationPolicy, ledger *OfflineAccounting, decisionID string) Decision {
 	cred := user.Credential
 	if cred == nil || cred.Kind != "userpass" {
 		if c.hasArgon {
@@ -243,10 +265,10 @@ func (c *SnapshotCache) decideUserpass(payload SnapshotPayload, pepper []byte, u
 	if !ok {
 		return Decision{Reason: ReasonBadCredential}
 	}
-	return c.decideUser(payload, user, now)
+	return c.decideUser(payload, user, now, local, policy, ledger, decisionID)
 }
 
-func (c *SnapshotCache) decideUser(payload SnapshotPayload, user SnapshotUser, now time.Time) Decision {
+func (c *SnapshotCache) decideUser(payload SnapshotPayload, user SnapshotUser, now time.Time, local OfflineLocalState, policy ReservationPolicy, ledger *OfflineAccounting, decisionID string) Decision {
 	cred := user.Credential
 	if cred == nil || cred.Status != "active" || cred.Version < 1 {
 		return Decision{Reason: ReasonCredentialRevoked}
@@ -270,10 +292,32 @@ func (c *SnapshotCache) decideUser(payload SnapshotPayload, user SnapshotUser, n
 	if user.ExpiresAt != nil && !now.Before(*user.ExpiresAt) {
 		return Decision{Reason: ReasonUserExpired}
 	}
-	return Decision{
+	allow := Decision{
 		Allow: true, UserID: user.ID, Username: user.Username,
 		CredentialKind: cred.Kind, CredentialVersion: cred.Version, Reason: ReasonOK,
 	}
+	if len(user.Quotas) == 0 {
+		return allow
+	}
+	if user.GapBlocked {
+		return Decision{UserID: user.ID, Username: user.Username, Reason: ReasonAccountingGap}
+	}
+	if ledger == nil {
+		return Decision{UserID: user.ID, Username: user.Username, Reason: ReasonInternalError}
+	}
+	decision, ready := ledger.DecideOffline(payload, user, local, policy, decisionID, now)
+	if !ready {
+		decision.UserID = user.ID
+		decision.Username = user.Username
+		return decision
+	}
+	decision.Allow = true
+	decision.UserID = user.ID
+	decision.Username = user.Username
+	decision.CredentialKind = cred.Kind
+	decision.CredentialVersion = cred.Version
+	decision.Reason = ReasonOK
+	return decision
 }
 
 func constantTimeEqual(a, b string) bool {

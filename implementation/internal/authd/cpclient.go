@@ -102,3 +102,9 @@ func (c *cpClient) ingestAudit(ctx context.Context, events []DecisionEvent) (int
 	}
 	return out.Accepted, nil
 }
+
+func (c *cpClient) reconcileOffline(ctx context.Context, report OfflineAccountingReport) (OfflineAccountingAck, error) {
+	var out OfflineAccountingAck
+	err := c.post(ctx, "/internal/authd/v1/reconcile", report, &out, 32*1024)
+	return out, err
+}

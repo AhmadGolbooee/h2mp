@@ -51,6 +51,8 @@ type Daemon struct {
 	pki               *PKI
 	audit             *auditQueue
 	cp                *cpClient
+	offline           *OfflineAccounting
+	agentAccounting   *agentAccountingClient
 
 	mu              sync.RWMutex
 	instances       map[string]*instanceRuntime
@@ -130,6 +132,14 @@ func New(cfg Config, opts Options) (*Daemon, error) {
 	if err != nil {
 		return nil, err
 	}
+	offline, err := OpenOfflineAccounting(cfg.StateDir, cfg.reservationPolicy())
+	if err != nil {
+		return nil, err
+	}
+	var agentAccounting *agentAccountingClient
+	if strings.TrimSpace(cfg.AgentAccountingSocket) != "" {
+		agentAccounting = newAgentAccountingClient(cfg.AgentAccountingSocket, time.Second)
+	}
 	cpTimeout := time.Second
 	if cfg.RequestTimeoutSeconds <= 1 {
 		cpTimeout = 500 * time.Millisecond
@@ -141,6 +151,7 @@ func New(cfg Config, opts Options) (*Daemon, error) {
 	return &Daemon{
 		cfg: cfg, logger: logger, nowFn: opts.ClockNow, monoFn: opts.Monotonic,
 		controlAllowedUID: allowedUID, peerCred: peerCred, pki: pki, audit: audit, cp: cp,
+		offline: offline, agentAccounting: agentAccounting,
 		instances: make(map[string]*instanceRuntime),
 		stopAudit: make(chan struct{}), auditDone: make(chan struct{}),
 	}, nil
@@ -228,6 +239,9 @@ func (d *Daemon) Close() error {
 	if d.cp != nil {
 		d.cp.Close()
 	}
+	if d.agentAccounting != nil {
+		d.agentAccounting.Close()
+	}
 	d.wg.Wait()
 	d.logger.Info("authd_stopped")
 	return nil
@@ -247,6 +261,7 @@ func (d *Daemon) auditLoop() {
 	defer close(d.auditDone)
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
+	tick := 0
 	for {
 		select {
 		case <-d.stopAudit:
@@ -254,18 +269,73 @@ func (d *Daemon) auditLoop() {
 		case <-d.ctx.Done():
 			return
 		case <-ticker.C:
+			tick++
 			if err := d.pki.EnsureRuntimeCA(); err != nil {
 				d.logger.Error("authd_runtime_ca_failed")
 			}
-			if d.cp == nil || d.audit.pending() == 0 {
-				continue
+			if d.cp != nil && d.audit.pending() > 0 {
+				callCtx, cancel := context.WithTimeout(d.ctx, time.Second)
+				err := d.audit.flushOnce(callCtx, d.cp)
+				cancel()
+				if err != nil && !errors.Is(err, errCPUnavailable) {
+					d.logger.Error("authd_audit_flush_failed")
+				}
 			}
-			callCtx, cancel := context.WithTimeout(d.ctx, time.Second)
-			err := d.audit.flushOnce(callCtx, d.cp)
-			cancel()
-			if err != nil && !errors.Is(err, errCPUnavailable) {
-				d.logger.Error("authd_audit_flush_failed")
+			if tick%4 == 0 {
+				d.renewOfflineAccounting()
+				if d.cp != nil && d.offline != nil && d.offline.HasPending() {
+					d.reconcileOfflineAccounting()
+				}
 			}
+		}
+	}
+}
+
+func (d *Daemon) renewOfflineAccounting() {
+	if d.offline == nil || d.agentAccounting == nil {
+		return
+	}
+	now := d.nowFn().UTC()
+	d.mu.RLock()
+	ids := make([]string, 0, len(d.instances))
+	for id := range d.instances {
+		ids = append(ids, id)
+	}
+	d.mu.RUnlock()
+	for _, instanceID := range ids {
+		ctx, cancel := context.WithTimeout(d.ctx, time.Second)
+		local, err := d.agentAccounting.fetch(ctx, instanceID, now.Add(-d.cfg.reservationPolicy().TTL))
+		cancel()
+		if err != nil {
+			continue
+		}
+		if err := d.offline.RenewLocalReservations(local, now); err != nil {
+			d.logger.Error("authd_offline_reservation_persist_failed")
+		}
+	}
+}
+
+func (d *Daemon) reconcileOfflineAccounting() {
+	if d.cp == nil || d.offline == nil {
+		return
+	}
+	reports := d.offline.PendingReports()
+	for instanceID, report := range reports {
+		if report.TenantID == "" {
+			d.mu.RLock()
+			if rt := d.instances[instanceID]; rt != nil {
+				report.TenantID = rt.tenantID
+			}
+			d.mu.RUnlock()
+		}
+		ctx, cancel := context.WithTimeout(d.ctx, time.Second)
+		ack, err := d.cp.reconcileOffline(ctx, report)
+		cancel()
+		if err != nil {
+			continue
+		}
+		if err := d.offline.ApplyAck(instanceID, ack); err != nil {
+			d.logger.Error("authd_offline_reconcile_persist_failed")
 		}
 	}
 }
@@ -827,33 +897,29 @@ func (rt *instanceRuntime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	decision := Decision{Reason: ReasonInternalError}
-	liveUsed := false
+	decisionID := newEventID()
 	if d.cp != nil {
-		resp, cpErr := d.cp.decide(ctx, CPDecisionRequest{InstanceID: instanceID, Addr: addr, Auth: auth, Tx: *wire.Tx})
+		resp, cpErr := d.cp.decide(ctx, CPDecisionRequest{InstanceID: instanceID, Addr: addr, Auth: auth, Tx: *wire.Tx, DecisionID: decisionID})
 		switch {
 		case cpErr == nil:
-			liveUsed = true
 			decision = Decision{
 				Allow: resp.Allow, UserID: resp.ID, Username: resp.Username,
 				CredentialKind: resp.CredentialKind, CredentialVersion: resp.CredentialVersion, Reason: resp.Reason,
+				ReservationID: resp.ReservationID, QuotaAction: resp.QuotaAction,
 			}
 			if decision.Allow && decision.UserID == "" {
 				decision = Decision{Reason: ReasonInternalError}
 			}
 		case errors.Is(cpErr, errCPUnavailable):
-			// Approved offline fallback: verify signed snapshot until TTL.
-			rt.mu.RLock()
-			cache := rt.cache
-			rt.mu.RUnlock()
-			decision = cache.Decide(auth)
+			// Approved offline fallback: verify signed snapshot until TTL,
+			// then enforce signed quotas with Agent-local deltas and durable
+			// offline reservations via secure IPC.
+			decision = rt.decideOffline(ctx, auth, decisionID)
 		default:
 			decision = Decision{Reason: ReasonInternalError}
 		}
 	} else {
-		rt.mu.RLock()
-		cache := rt.cache
-		rt.mu.RUnlock()
-		decision = cache.Decide(auth)
+		decision = rt.decideOffline(ctx, auth, decisionID)
 	}
 	if decision.Reason == "" {
 		decision.Reason = ReasonInternalError
@@ -864,10 +930,25 @@ func (rt *instanceRuntime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	} else {
 		rt.failureCount.Add(1)
 	}
-	_ = liveUsed
 	_ = tenantID
 	rt.recordAudit(decision, auth, host)
 	writeCallbackDecision(w, decision)
+}
+
+func (rt *instanceRuntime) decideOffline(ctx context.Context, auth, decisionID string) Decision {
+	d := rt.d
+	rt.mu.RLock()
+	cache := rt.cache
+	rt.mu.RUnlock()
+	issuedAt := cache.IssuedAt()
+	local := OfflineLocalState{}
+	if d.agentAccounting != nil {
+		state, err := d.agentAccounting.fetch(ctx, rt.instanceID, issuedAt)
+		if err == nil {
+			local = state
+		}
+	}
+	return cache.DecideWithLocal(auth, local, d.cfg.reservationPolicy(), d.offline, decisionID)
 }
 
 func (rt *instanceRuntime) recordAudit(decision Decision, auth, host string) {
@@ -888,14 +969,17 @@ func (rt *instanceRuntime) recordAudit(decision Decision, auth, host string) {
 	} else if decision.Reason == ReasonRateLimited || decision.Reason == ReasonMalformedRequest ||
 		decision.Reason == ReasonUnauthorizedInstance || decision.Reason == ReasonUnsupportedMethod ||
 		decision.Reason == ReasonWrongRoute || decision.Reason == ReasonUnsupportedMediaType ||
-		decision.Reason == ReasonPayloadTooLarge {
+		decision.Reason == ReasonPayloadTooLarge || decision.Reason == ReasonQuotaExceeded ||
+		decision.Reason == ReasonAccountingGap || decision.Reason == ReasonAgentAccountingUnavailable ||
+		decision.Reason == ReasonUserQuotaExceededStatus {
 		outcome = "denied"
 	}
 	ev := DecisionEvent{
 		EventID: newEventID(), InstanceID: rt.instanceID, TenantID: rt.tenantID,
 		UserID: decision.UserID, Username: username, Outcome: outcome, Reason: decision.Reason,
 		ClientAddr: host, CredentialKind: decision.CredentialKind,
-		CredentialVersion: decision.CredentialVersion, Timestamp: rt.d.nowFn().UTC(),
+		CredentialVersion: decision.CredentialVersion, ReservationID: decision.ReservationID,
+		QuotaAction: decision.QuotaAction, Timestamp: rt.d.nowFn().UTC(),
 	}
 	rt.d.audit.enqueue(ev)
 }

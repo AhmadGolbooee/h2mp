@@ -29,6 +29,7 @@ type authdServiceState struct {
 	lastFingerprint map[string]string
 	lastSnapshot    map[string]authd.SignedSnapshot
 	lastVersion     map[string]int64
+	lastIssued      map[string]time.Time
 }
 
 func newAuthdServiceState() *authdServiceState {
@@ -36,6 +37,7 @@ func newAuthdServiceState() *authdServiceState {
 		lastFingerprint: make(map[string]string),
 		lastSnapshot:    make(map[string]authd.SignedSnapshot),
 		lastVersion:     make(map[string]int64),
+		lastIssued:      make(map[string]time.Time),
 	}
 }
 
@@ -474,12 +476,16 @@ func (s *Service) UpdateUser(ctx context.Context, principal *Principal, id domai
 		if input.DisplayName != nil {
 			user.DisplayName = strings.TrimSpace(*input.DisplayName)
 		}
+		statusChanged := false
 		if input.Status != nil {
 			if !input.Status.Valid() {
 				return domain.ValidationError("status", "invalid user status")
 			}
 			if *input.Status == domain.UserDeleted {
 				return domain.ValidationError("status", "use delete endpoint for deletion")
+			}
+			if user.Status != *input.Status {
+				statusChanged = true
 			}
 			user.Status = *input.Status
 		}
@@ -532,6 +538,22 @@ func (s *Service) UpdateUser(ctx context.Context, principal *Principal, id domai
 		if err != nil {
 			return err
 		}
+		if statusChanged {
+			reason := ""
+			switch user.Status {
+			case domain.UserDisabled:
+				reason = "disabled"
+			case domain.UserExpired:
+				reason = "expired"
+			case domain.UserQuotaExceeded:
+				reason = "quota"
+			}
+			if reason != "" {
+				if _, err := s.enqueueKickTasksTx(ctx, tx, scope, nil, user.ID, reason); err != nil {
+					return err
+				}
+			}
+		}
 		view = UserView{User: user}
 		return nil
 	})
@@ -577,7 +599,15 @@ func (s *Service) SetUserEnabled(ctx context.Context, principal *Principal, id d
 			Action: action, ResourceType: "client_user", ResourceID: stringPtr(string(id)),
 			Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{"username": user.Username}),
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		if !enabled {
+			if _, err := s.enqueueKickTasksTx(ctx, tx, scope, nil, user.ID, "disabled"); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return view, err
@@ -626,7 +656,13 @@ func (s *Service) DeleteUser(ctx context.Context, principal *Principal, id domai
 			Action: "user.deleted", ResourceType: "client_user", ResourceID: stringPtr(string(id)),
 			Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{"username": user.Username}),
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		if _, err := s.enqueueKickTasksTx(ctx, tx, scope, nil, user.ID, "deleted"); err != nil {
+			return err
+		}
+		return nil
 	})
 	if err == nil {
 		s.triggerAuthdSync()
@@ -1195,9 +1231,16 @@ func (s *Service) verifyDBProxy(ctx context.Context, scope domain.TenantScope, c
 	return user, cred, true
 }
 
-// DecideClientAuth is the CP live decision used by authd over the protected
-// local Unix socket. It checks credential/status/expiry only; no quota usage.
+// DecideClientAuth is the M6-compatible live CP decision wrapper.
 func (s *Service) DecideClientAuth(ctx context.Context, instanceID, addr, auth string, tx uint64) (authd.CPDecisionResponse, error) {
+	return s.DecideClientAuthWithDecision(ctx, instanceID, addr, auth, tx, "")
+}
+
+// DecideClientAuthWithDecision is the CP live decision used by authd over the
+// protected local Unix socket. It checks credential/status/expiry, open
+// accounting gaps, atomic multi-quota limits and creates an idempotent TTL
+// reservation (fixed configurable amount) for allowed quota-limited users.
+func (s *Service) DecideClientAuthWithDecision(ctx context.Context, instanceID, addr, auth string, tx uint64, decisionID string) (authd.CPDecisionResponse, error) {
 	var resp authd.CPDecisionResponse
 	_ = addr
 	_ = tx
@@ -1223,6 +1266,8 @@ func (s *Service) DecideClientAuth(ctx context.Context, instanceID, addr, auth s
 	}
 	now := s.now()
 	username, password, hasColon := strings.Cut(auth, ":")
+	var matchedUser *domain.ClientUser
+	var matchedCred domain.UserCredential
 	if hasColon {
 		lower := domain.NormalizeClientUsername(username)
 		if len(lower) > 0 && len(lower) <= 64 {
@@ -1237,33 +1282,205 @@ func (s *Service) DecideClientAuth(ctx context.Context, instanceID, addr, auth s
 					resp.Reason = reason
 					return resp, nil
 				}
-				return authd.CPDecisionResponse{
-					Allow: true, ID: string(user.ID), Reason: authd.ReasonOK, Username: user.Username,
-					CredentialKind: string(cred.Kind), CredentialVersion: cred.Version,
-				}, nil
+				u := user
+				matchedUser = &u
+				matchedCred = cred
 			}
 		}
-		if s.dummyVerifyForUnknown(password) {
-			// dummy work only
+		if matchedUser == nil {
+			if s.dummyVerifyForUnknown(password) {
+				// dummy work only
+			}
 		}
 	}
-	if user, cred, ok := s.verifyDBProxy(ctx, scope, auth); ok {
-		eligible, reason := userEligibilityDecision(user, cred, now)
+	if matchedUser == nil {
+		if user, cred, ok := s.verifyDBProxy(ctx, scope, auth); ok {
+			eligible, reason := userEligibilityDecision(user, cred, now)
+			if !eligible {
+				resp.Reason = reason
+				return resp, nil
+			}
+			u := user
+			matchedUser = &u
+			matchedCred = cred
+		}
+	}
+	if matchedUser == nil {
+		resp.Reason = authd.ReasonUnknownUser
+		return resp, nil
+	}
+	resp = authd.CPDecisionResponse{
+		Allow: true, ID: string(matchedUser.ID), Reason: authd.ReasonOK, Username: matchedUser.Username,
+		CredentialKind: string(matchedCred.Kind), CredentialVersion: matchedCred.Version,
+	}
+	triggerSync := false
+	err = s.store.WithTx(ctx, func(tx store.Store) error {
+		user, err := tx.Users().Get(ctx, scope, matchedUser.ID)
+		if err != nil {
+			return err
+		}
+		if err := tx.Accounting().LockUser(ctx, scope, user.ID); err != nil {
+			return err
+		}
+		user, err = tx.Users().Get(ctx, scope, matchedUser.ID)
+		if err != nil {
+			return err
+		}
+		eligible, reason := userEligibilityDecision(user, matchedCred, now)
 		if !eligible {
+			resp.Allow = false
 			resp.Reason = reason
-			return resp, nil
+			return nil
 		}
-		return authd.CPDecisionResponse{
-			Allow: true, ID: string(user.ID), Reason: authd.ReasonOK, Username: user.Username,
-			CredentialKind: string(cred.Kind), CredentialVersion: cred.Version,
-		}, nil
+		gaps, err := tx.Accounting().OpenGapsAffecting(ctx, scope, user.ID, inst.ID)
+		if err != nil {
+			return err
+		}
+		if len(gaps) > 0 {
+			resp.Allow = false
+			resp.Reason = authd.ReasonAccountingGap
+			resp.ID = ""
+			_, _ = s.auditTx(ctx, tx, domain.AuditAppend{
+				TenantID: &scope.TenantID, ActorType: domain.ActorSystem, ActorID: stringPtr("accounting"),
+				Action: "auth.client.quota_fail_closed", ResourceType: "client_user", ResourceID: stringPtr(string(user.ID)),
+				Outcome: domain.AuditDenied, Metadata: profileAuditMetadata(map[string]any{
+					"reason": "accounting_gap", "instance_id": string(inst.ID), "gap_count": len(gaps),
+				}),
+			})
+			triggerSync = false
+			return nil
+		}
+		requested := s.cfg.QuotaReservationBytes
+		quotas, err := tx.Accounting().ListEnabledQuotasForUser(ctx, scope, user.ID, user.AccessProfileID)
+		if err != nil {
+			return err
+		}
+		if len(quotas) > 0 {
+			idempotencyKey := ""
+			if strings.TrimSpace(decisionID) != "" {
+				decisionID = strings.TrimSpace(decisionID)
+				if len(decisionID) > 128 || strings.ContainsAny(decisionID, "\x00\r\n") {
+					return domain.ValidationError("decision_id", "invalid decision id")
+				}
+				idempotencyKey = "decision:" + decisionID
+				if existing, gErr := tx.Accounting().GetReservationByIdempotency(ctx, scope, idempotencyKey); gErr == nil {
+					resp.ReservationID = string(existing.ID)
+					return nil
+				} else if !domain.IsCode(gErr, domain.ProblemNotFound) {
+					return gErr
+				}
+			}
+			eval, err := s.evaluateUserQuotasTx(ctx, tx, scope, user, requested, now)
+			if err != nil {
+				return err
+			}
+			// EvaluateQuotaSet returns notify-only exhaustion as allowed.
+			if !eval.Decision.Allowed {
+				resp.Allow = false
+				resp.Reason = authd.ReasonQuotaExceeded
+				resp.ID = ""
+				resp.QuotaAction = string(eval.Decision.Action)
+				if eval.Decision.Action == domain.QuotaActionDisable && user.Status == domain.UserActive {
+					user.Status = domain.UserQuotaExceeded
+					user.UpdatedAt = now
+					if err := tx.Users().Update(ctx, scope, user); err != nil {
+						return err
+					}
+					var limiting domain.QuotaUsageState
+					for _, state := range eval.Decision.States {
+						if state.Quota.ID == eval.Decision.LimitingQuotaID {
+							limiting = state
+							break
+						}
+					}
+					if _, err := s.auditTx(ctx, tx, domain.AuditAppend{
+						TenantID: &scope.TenantID, ActorType: domain.ActorSystem, ActorID: stringPtr("accounting"),
+						Action: "quota.exhausted", ResourceType: "client_user", ResourceID: stringPtr(string(user.ID)),
+						Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{
+							"quota_id": string(eval.Decision.LimitingQuotaID), "period": string(limiting.Quota.Period),
+							"action": string(domain.QuotaActionDisable), "used_bytes": limiting.UsedBytes,
+							"reserved_bytes": limiting.ReservedBytes, "limit_bytes": limiting.Quota.LimitBytes,
+							"manual_reenable_required": true, "kick": true, "source": "auth_decision",
+						}),
+					}); err != nil {
+						return err
+					}
+					if _, err := s.enqueueKickTasksTx(ctx, tx, scope, nil, user.ID, "quota"); err != nil {
+						return err
+					}
+					triggerSync = true
+				} else if eval.Decision.Action == domain.QuotaActionBlockAuth || eval.Decision.Action == domain.QuotaActionNotifyOnly {
+					_, err := s.auditTx(ctx, tx, domain.AuditAppend{
+						TenantID: &scope.TenantID, ActorType: domain.ActorSystem, ActorID: stringPtr("accounting"),
+						Action: "quota.auth_denied", ResourceType: "client_user", ResourceID: stringPtr(string(user.ID)),
+						Outcome: domain.AuditDenied, Metadata: profileAuditMetadata(map[string]any{
+							"action": string(eval.Decision.Action), "limiting_quota_id": string(eval.Decision.LimitingQuotaID),
+							"instance_id": string(inst.ID), "source": "auth_decision",
+						}),
+					})
+					if err != nil {
+						return err
+					}
+				}
+				return nil
+			}
+			if eval.Decision.NotifyOnly {
+				_, err := s.auditTx(ctx, tx, domain.AuditAppend{
+					TenantID: &scope.TenantID, ActorType: domain.ActorSystem, ActorID: stringPtr("accounting"),
+					Action: "quota.notify_only", ResourceType: "client_user", ResourceID: stringPtr(string(user.ID)),
+					Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{
+						"instance_id": string(inst.ID), "source": "auth_decision",
+					}),
+				})
+				if err != nil {
+					return err
+				}
+			}
+			if idempotencyKey == "" {
+				idemID, idErr := s.nextID()
+				if idErr != nil {
+					return idErr
+				}
+				idempotencyKey = "decision:" + string(idemID)
+			}
+			resID, idErr := s.nextID()
+			if idErr != nil {
+				return idErr
+			}
+			res := domain.QuotaReservation{
+				ID: resID, TenantID: scope.TenantID, UserID: user.ID, InstanceID: &inst.ID,
+				IdempotencyKey: idempotencyKey, Source: domain.ReservationSourceLive, Status: domain.ReservationActive,
+				AmountBytes: requested, CreatedAt: now, ExpiresAt: now.Add(s.cfg.QuotaReservationTTL),
+				RenewedAt: &now, LastActivityAt: &now, Version: 1,
+			}
+			if err := tx.Accounting().CreateReservation(ctx, scope, res); err != nil {
+				if store.IsUniqueViolation(err) {
+					existing, gErr := tx.Accounting().GetReservationByIdempotency(ctx, scope, idempotencyKey)
+					if gErr == nil {
+						resp.ReservationID = string(existing.ID)
+						return nil
+					}
+				}
+				return err
+			}
+			resp.ReservationID = string(res.ID)
+			_, err = s.auditTx(ctx, tx, domain.AuditAppend{
+				TenantID: &scope.TenantID, ActorType: domain.ActorSystem, ActorID: stringPtr("accounting"),
+				Action: "quota.reservation.created", ResourceType: "quota_reservation", ResourceID: stringPtr(string(res.ID)),
+				Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{
+					"user_id": string(user.ID), "instance_id": string(inst.ID), "amount_bytes": requested,
+					"expires_at": res.ExpiresAt.UTC().Format(time.RFC3339Nano), "source": "live",
+				}),
+			})
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return authd.CPDecisionResponse{}, err
 	}
-	if hasColon {
-		// A matching username with a wrong password already returned above; a
-		// colon-containing auth string that reached here is an unknown user.
-		resp.Reason = authd.ReasonUnknownUser
-	} else {
-		resp.Reason = authd.ReasonUnknownUser
+	if triggerSync {
+		s.triggerAuthdSync()
 	}
 	return resp, nil
 }
@@ -1369,6 +1586,76 @@ type snapshotContent struct {
 	InstanceID string               `json:"instance_id"`
 	TTLSeconds int                  `json:"ttl_seconds"`
 	Users      []authd.SnapshotUser `json:"users"`
+}
+
+func (s *Service) buildSnapshotUsersForInstance(ctx context.Context, scope domain.TenantScope, inst domain.HysteriaInstance, users []domain.ClientUser, creds map[domain.ID][]domain.UserCredential, now time.Time) ([]authd.SnapshotUser, error) {
+	out := make([]authd.SnapshotUser, 0, len(users))
+	for _, u := range users {
+		su := authd.SnapshotUser{
+			ID: string(u.ID), Username: u.Username, Status: string(u.Status), ExpiresAt: u.ExpiresAt,
+		}
+		var chosen *domain.UserCredential
+		for i := range creds[u.ID] {
+			c := creds[u.ID][i]
+			if c.Status != domain.UserCredentialActive {
+				continue
+			}
+			if chosen == nil || (c.Kind == domain.CredentialUserPass && chosen.Kind != domain.CredentialUserPass) {
+				cp := c
+				chosen = &cp
+			}
+		}
+		if chosen != nil {
+			verifierType := "hmac-sha256"
+			if strings.HasPrefix(chosen.LookupHash, "$argon2id$") {
+				verifierType = "argon2id"
+			}
+			su.Credential = &authd.SnapshotCredential{
+				Kind: string(chosen.Kind), Version: chosen.Version, Status: string(chosen.Status),
+				ExpiresAt: chosen.ExpiresAt, VerifierType: verifierType, Verifier: chosen.LookupHash,
+			}
+		}
+		quotas, err := s.store.Accounting().ListEnabledQuotasForUser(ctx, scope, u.ID, u.AccessProfileID)
+		if err != nil {
+			return nil, err
+		}
+		for _, q := range quotas {
+			used, ws, we, err := s.quotaUsedBytesTx(ctx, s.store, scope, u.ID, q, now)
+			if err != nil {
+				return nil, err
+			}
+			sq := authd.SnapshotQuota{
+				ID: string(q.ID), SubjectType: string(q.SubjectType), Period: string(q.Period),
+				LimitBytes: q.LimitBytes, ResetAnchor: q.ResetAnchor.UTC(), Action: string(q.Action),
+				BaselineUsedBytes: used,
+			}
+			if ws != nil {
+				sq.WindowStart = ws.UTC()
+			}
+			if we != nil {
+				sq.WindowEnd = we.UTC()
+			}
+			su.Quotas = append(su.Quotas, sq)
+		}
+		reserved, err := s.store.Accounting().SumReservations(ctx, scope, u.ID)
+		if err != nil {
+			return nil, err
+		}
+		su.ReservedBytes = reserved
+		gaps, err := s.store.Accounting().OpenGapsAffecting(ctx, scope, u.ID, inst.ID)
+		if err != nil {
+			return nil, err
+		}
+		su.GapBlocked = len(gaps) > 0
+		out = append(out, su)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Username != out[j].Username {
+			return out[i].Username < out[j].Username
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out, nil
 }
 
 func buildSnapshotUsers(users []domain.ClientUser, creds map[domain.ID][]domain.UserCredential) []authd.SnapshotUser {
@@ -1502,7 +1789,10 @@ func (s *Service) BuildAuthdState(ctx context.Context) (authd.AuthdState, error)
 				ttl = policy.OfflineSnapshotTTLSeconds
 			}
 		}
-		users := buildSnapshotUsers(td.users, td.creds)
+		users, err := s.buildSnapshotUsersForInstance(ctx, scope, inst, td.users, td.creds, now)
+		if err != nil {
+			return state, err
+		}
 		content := snapshotContent{TenantID: string(inst.TenantID), InstanceID: string(inst.ID), TTLSeconds: ttl, Users: users}
 		contentJSON, _ := json.Marshal(content)
 		sum := sha256.Sum256(contentJSON)
@@ -1511,11 +1801,13 @@ func (s *Service) BuildAuthdState(ctx context.Context) (authd.AuthdState, error)
 		s.authdState.mu.Lock()
 		lastFP := s.authdState.lastFingerprint[string(inst.ID)]
 		lastSnap := s.authdState.lastSnapshot[string(inst.ID)]
+		lastIssued := s.authdState.lastIssued[string(inst.ID)]
 		version := now.UnixNano()
 		if version <= s.authdState.lastVersion[string(inst.ID)] {
 			version = s.authdState.lastVersion[string(inst.ID)] + 1
 		}
-		if lastFP == fingerprint && len(lastSnap.Payload) > 0 {
+		refreshDue := ttl > 0 && now.Sub(lastIssued) >= time.Duration(ttl)*time.Second/2
+		if lastFP == fingerprint && len(lastSnap.Payload) > 0 && !refreshDue {
 			s.authdState.mu.Unlock()
 			outInstances = append(outInstances, authd.AuthdInstanceState{
 				InstanceID: string(inst.ID), InstanceName: inst.Name, TenantID: string(inst.TenantID),
@@ -1537,6 +1829,7 @@ func (s *Service) BuildAuthdState(ctx context.Context) (authd.AuthdState, error)
 		s.authdState.lastFingerprint[string(inst.ID)] = fingerprint
 		s.authdState.lastSnapshot[string(inst.ID)] = signed
 		s.authdState.lastVersion[string(inst.ID)] = version
+		s.authdState.lastIssued[string(inst.ID)] = now
 		s.authdState.mu.Unlock()
 		outInstances = append(outInstances, authd.AuthdInstanceState{
 			InstanceID: string(inst.ID), InstanceName: inst.Name, TenantID: string(inst.TenantID),

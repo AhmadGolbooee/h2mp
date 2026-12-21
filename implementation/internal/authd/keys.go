@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"h2mp.local/h2mp/internal/crypto"
+	"h2mp.local/h2mp/internal/domain"
 )
 
 const (
@@ -158,6 +159,41 @@ func ValidateSnapshotPayload(p SnapshotPayload) error {
 		case "active", "disabled", "expired", "quota_exceeded", "deleted":
 		default:
 			return errors.New("authd: invalid snapshot user status")
+		}
+		if u.ReservedBytes < 0 {
+			return errors.New("authd: invalid snapshot reserved bytes")
+		}
+		if len(u.Quotas) > 32 {
+			return errors.New("authd: too many snapshot quotas")
+		}
+		seenQuota := map[string]bool{}
+		for _, q := range u.Quotas {
+			if strings.TrimSpace(q.ID) == "" || len(q.ID) > 64 || seenQuota[q.ID] {
+				return errors.New("authd: invalid snapshot quota id")
+			}
+			seenQuota[q.ID] = true
+			if !domain.QuotaPeriod(q.Period).Valid() || !domain.QuotaAction(q.Action).Valid() {
+				return errors.New("authd: invalid snapshot quota enum")
+			}
+			if q.SubjectType != "user" && q.SubjectType != "access_profile" {
+				return errors.New("authd: invalid snapshot quota subject")
+			}
+			if q.LimitBytes < 0 || q.BaselineUsedBytes < 0 {
+				return errors.New("authd: invalid snapshot quota bytes")
+			}
+			if q.ResetAnchor.IsZero() || q.ResetAnchor.Nanosecond() != 0 {
+				return errors.New("authd: invalid snapshot reset anchor")
+			}
+			if q.Period == "total" {
+				if !q.WindowStart.IsZero() || !q.WindowEnd.IsZero() {
+					return errors.New("authd: total quota must not carry a window")
+				}
+			} else if q.WindowStart.IsZero() || q.WindowEnd.IsZero() || !q.WindowEnd.After(q.WindowStart) {
+				return errors.New("authd: invalid snapshot quota window")
+			}
+			if q.WindowStart.Nanosecond() != 0 || q.WindowEnd.Nanosecond() != 0 {
+				return errors.New("authd: snapshot quota window must be second precision")
+			}
 		}
 		if u.Credential != nil {
 			c := u.Credential

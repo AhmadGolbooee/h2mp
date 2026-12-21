@@ -31,27 +31,30 @@ const (
 // Closed decision reasons. They are safe to log/audit but are never returned
 // to the Core callback (which only receives ok/id).
 const (
-	ReasonOK                      = "ok"
-	ReasonNoSnapshot              = "no_snapshot"
-	ReasonSnapshotExpiredWall     = "snapshot_wall_expired"
-	ReasonSnapshotExpiredMono     = "snapshot_ttl_elapsed_monotonic"
-	ReasonUnknownUser             = "unknown_user"
-	ReasonBadCredential           = "bad_credential"
-	ReasonUserDisabled            = "user_disabled"
-	ReasonUserExpired             = "user_expired"
-	ReasonUserDeleted             = "user_deleted"
-	ReasonUserQuotaExceededStatus = "user_quota_exceeded"
-	ReasonCredentialExpired       = "credential_expired"
-	ReasonCredentialRevoked       = "credential_revoked"
-	ReasonRateLimited             = "rate_limited"
-	ReasonMalformedRequest        = "malformed_request"
-	ReasonUnauthorizedInstance    = "unauthorized_instance"
-	ReasonUnsupportedMethod       = "unsupported_method"
-	ReasonWrongRoute              = "wrong_route"
-	ReasonUnsupportedMediaType    = "unsupported_media_type"
-	ReasonPayloadTooLarge         = "payload_too_large"
-	ReasonDependencyUnavailable   = "dependency_unavailable"
-	ReasonInternalError           = "internal_error"
+	ReasonOK                         = "ok"
+	ReasonNoSnapshot                 = "no_snapshot"
+	ReasonSnapshotExpiredWall        = "snapshot_wall_expired"
+	ReasonSnapshotExpiredMono        = "snapshot_ttl_elapsed_monotonic"
+	ReasonUnknownUser                = "unknown_user"
+	ReasonBadCredential              = "bad_credential"
+	ReasonUserDisabled               = "user_disabled"
+	ReasonUserExpired                = "user_expired"
+	ReasonUserDeleted                = "user_deleted"
+	ReasonUserQuotaExceededStatus    = "user_quota_exceeded"
+	ReasonQuotaExceeded              = "quota_exceeded"
+	ReasonAccountingGap              = "accounting_gap"
+	ReasonAgentAccountingUnavailable = "agent_accounting_unavailable"
+	ReasonCredentialExpired          = "credential_expired"
+	ReasonCredentialRevoked          = "credential_revoked"
+	ReasonRateLimited                = "rate_limited"
+	ReasonMalformedRequest           = "malformed_request"
+	ReasonUnauthorizedInstance       = "unauthorized_instance"
+	ReasonUnsupportedMethod          = "unsupported_method"
+	ReasonWrongRoute                 = "wrong_route"
+	ReasonUnsupportedMediaType       = "unsupported_media_type"
+	ReasonPayloadTooLarge            = "payload_too_large"
+	ReasonDependencyUnavailable      = "dependency_unavailable"
+	ReasonInternalError              = "internal_error"
 )
 
 // SnapshotPolicy carries the effective authentication policy for an instance.
@@ -73,13 +76,31 @@ type SnapshotCredential struct {
 	Verifier     string     `json:"verifier"`
 }
 
+// SnapshotQuota is one effective quota baseline captured at snapshot build
+// time. BaselineUsedBytes belongs to the captured window (WindowStart/End);
+// for period=total both window timestamps are zero and baseline is all-time.
+type SnapshotQuota struct {
+	ID                string    `json:"id"`
+	SubjectType       string    `json:"subject_type"`
+	Period            string    `json:"period"`
+	LimitBytes        int64     `json:"limit_bytes"`
+	ResetAnchor       time.Time `json:"reset_anchor"`
+	Action            string    `json:"action"`
+	BaselineUsedBytes int64     `json:"baseline_used_bytes"`
+	WindowStart       time.Time `json:"window_start,omitempty"`
+	WindowEnd         time.Time `json:"window_end,omitempty"`
+}
+
 // SnapshotUser is one client user in a signed offline snapshot.
 type SnapshotUser struct {
-	ID         string              `json:"id"`
-	Username   string              `json:"username"`
-	Status     string              `json:"status"`
-	ExpiresAt  *time.Time          `json:"expires_at,omitempty"`
-	Credential *SnapshotCredential `json:"credential,omitempty"`
+	ID            string              `json:"id"`
+	Username      string              `json:"username"`
+	Status        string              `json:"status"`
+	ExpiresAt     *time.Time          `json:"expires_at,omitempty"`
+	Credential    *SnapshotCredential `json:"credential,omitempty"`
+	GapBlocked    bool                `json:"gap_blocked,omitempty"`
+	ReservedBytes int64               `json:"reserved_bytes,omitempty"`
+	Quotas        []SnapshotQuota     `json:"quotas,omitempty"`
 }
 
 // SnapshotPayload is the signed content of one instance snapshot.
@@ -178,6 +199,8 @@ type Decision struct {
 	CredentialKind    string
 	CredentialVersion int64
 	Reason            string
+	ReservationID     string
+	QuotaAction       string
 }
 
 // CP internal decision channel DTOs.
@@ -186,6 +209,7 @@ type CPDecisionRequest struct {
 	Addr       string `json:"addr"`
 	Auth       string `json:"auth"`
 	Tx         uint64 `json:"tx"`
+	DecisionID string `json:"decision_id,omitempty"`
 }
 
 type CPDecisionResponse struct {
@@ -195,6 +219,8 @@ type CPDecisionResponse struct {
 	Username          string `json:"username,omitempty"`
 	CredentialKind    string `json:"credential_kind,omitempty"`
 	CredentialVersion int64  `json:"credential_version,omitempty"`
+	ReservationID     string `json:"reservation_id,omitempty"`
+	QuotaAction       string `json:"quota_action,omitempty"`
 }
 
 // DecisionEvent is one auditable authentication decision. It never contains
@@ -210,7 +236,57 @@ type DecisionEvent struct {
 	ClientAddr        string    `json:"client_addr,omitempty"`
 	CredentialKind    string    `json:"credential_kind,omitempty"`
 	CredentialVersion int64     `json:"credential_version,omitempty"`
+	ReservationID     string    `json:"reservation_id,omitempty"`
+	QuotaAction       string    `json:"quota_action,omitempty"`
 	Timestamp         time.Time `json:"timestamp"`
+}
+
+// Offline accounting reconciliation DTOs (authd -> CP on reconnect).
+type OfflineReservation struct {
+	ID             string     `json:"id"`
+	UserID         string     `json:"user_id"`
+	InstanceID     string     `json:"instance_id,omitempty"`
+	IdempotencyKey string     `json:"idempotency_key"`
+	Status         string     `json:"status"`
+	AmountBytes    int64      `json:"amount_bytes"`
+	CreatedAt      time.Time  `json:"created_at"`
+	ExpiresAt      time.Time  `json:"expires_at"`
+	RenewedAt      *time.Time `json:"renewed_at,omitempty"`
+	HoldReason     string     `json:"hold_reason,omitempty"`
+}
+
+type OfflineOverrunReport struct {
+	ID         string    `json:"id"`
+	UserID     string    `json:"user_id"`
+	InstanceID string    `json:"instance_id,omitempty"`
+	QuotaID    string    `json:"quota_id,omitempty"`
+	Bytes      int64     `json:"bytes"`
+	RecordedAt time.Time `json:"recorded_at"`
+}
+
+type OfflineConflictReport struct {
+	ID            string    `json:"id"`
+	UserID        string    `json:"user_id"`
+	InstanceID    string    `json:"instance_id,omitempty"`
+	QuotaID       string    `json:"quota_id,omitempty"`
+	SnapshotBytes int64     `json:"snapshot_bytes"`
+	LocalBytes    int64     `json:"local_bytes"`
+	RecordedAt    time.Time `json:"recorded_at"`
+}
+
+type OfflineAccountingReport struct {
+	InstanceID   string                  `json:"instance_id"`
+	TenantID     string                  `json:"tenant_id"`
+	Reservations []OfflineReservation    `json:"reservations,omitempty"`
+	Overruns     []OfflineOverrunReport  `json:"overruns,omitempty"`
+	Conflicts    []OfflineConflictReport `json:"conflicts,omitempty"`
+	GeneratedAt  time.Time               `json:"generated_at"`
+}
+
+type OfflineAccountingAck struct {
+	AcceptedReservationIDs []string `json:"accepted_reservation_ids,omitempty"`
+	AcceptedOverrunIDs     []string `json:"accepted_overrun_ids,omitempty"`
+	AcceptedConflictIDs    []string `json:"accepted_conflict_ids,omitempty"`
 }
 
 // AuditIngestRequest is sent by authd to the CP local audit socket.
