@@ -56,6 +56,15 @@ type Store interface {
 	Subscriptions() SubscriptionRepository
 	AuthPolicies() AuthenticationPolicyRepository
 	PortAllocations() PortAllocationRepository
+	Preferences() PreferencesRepository
+	UserAdmin() UserAdminRepository
+	Plans() PlansRepository
+	Alerts() AlertsRepository
+	Templates() TemplatesRepository
+	Monitoring() MonitoringRepository
+	Backups() BackupsRepository
+	Jobs() JobsRepository
+	Search() SearchRepository
 }
 
 // InstallationRepository manages the singleton installation record.

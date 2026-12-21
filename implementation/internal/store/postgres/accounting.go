@@ -1006,3 +1006,92 @@ func (r accountingRepo) ListOfflineOverruns(ctx context.Context, scope domain.Te
 	}
 	return out, rows.Err()
 }
+
+func (r accountingRepo) ListCheckpoints(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.AccountingCheckpoint, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	rows, err := r.s.q().QueryContext(ctx, `SELECT tenant_id, agent_id, highest_sequence, last_received_at, updated_at FROM agent_usage_checkpoints WHERE tenant_id=$1 ORDER BY updated_at DESC LIMIT $2`, string(scope.TenantID), limit)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.AccountingCheckpoint
+	for rows.Next() {
+		var cp domain.AccountingCheckpoint
+		if err := rows.Scan(&cp.TenantID, &cp.AgentID, &cp.HighestSequence, &cp.LastReceivedAt, &cp.UpdatedAt); err != nil {
+			return nil, store.MapError(err)
+		}
+		cp.LastReceivedAt = cp.LastReceivedAt.UTC()
+		cp.UpdatedAt = cp.UpdatedAt.UTC()
+		out = append(out, cp)
+	}
+	return out, rows.Err()
+}
+
+func (r accountingRepo) ListOfflineConflicts(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.OfflineConflict, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	rows, err := r.s.q().QueryContext(ctx, `SELECT id, tenant_id, user_id, instance_id, quota_id, snapshot_bytes, local_bytes, recorded_at, received_at FROM offline_conflicts WHERE tenant_id=$1 ORDER BY recorded_at DESC, id DESC LIMIT $2`, string(scope.TenantID), limit)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.OfflineConflict
+	for rows.Next() {
+		var c domain.OfflineConflict
+		var instanceID, quotaID sql.NullString
+		if err := rows.Scan(&c.ID, &c.TenantID, &c.UserID, &instanceID, &quotaID, &c.SnapshotBytes, &c.LocalBytes, &c.RecordedAt, &c.ReceivedAt); err != nil {
+			return nil, store.MapError(err)
+		}
+		if instanceID.Valid {
+			id := domain.ID(instanceID.String)
+			c.InstanceID = &id
+		}
+		if quotaID.Valid {
+			id := domain.ID(quotaID.String)
+			c.QuotaID = &id
+		}
+		c.RecordedAt = c.RecordedAt.UTC()
+		c.ReceivedAt = c.ReceivedAt.UTC()
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (r accountingRepo) UsageDirectionTotals(ctx context.Context, scope domain.TenantScope, start, end *time.Time) (int64, int64, error) {
+	if err := scope.Validate(); err != nil {
+		return 0, 0, err
+	}
+	query := `SELECT COALESCE(SUM(tx_bytes),0)::BIGINT, COALESCE(SUM(rx_bytes),0)::BIGINT FROM traffic_usage_events WHERE tenant_id=$1`
+	args := []any{string(scope.TenantID)}
+	idx := 2
+	if start != nil {
+		query += ` AND window_start>=$` + itoa(idx)
+		idx++
+		args = append(args, start.UTC())
+	}
+	if end != nil {
+		query += ` AND window_start<$` + itoa(idx)
+		idx++
+		args = append(args, end.UTC())
+	}
+	var tx, rx int64
+	if err := r.s.q().QueryRowContext(ctx, query, args...).Scan(&tx, &rx); err != nil {
+		return 0, 0, store.MapError(err)
+	}
+	return tx, rx, nil
+}

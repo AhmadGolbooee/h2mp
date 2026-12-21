@@ -31,6 +31,10 @@ func (r clientUserRepo) Query(ctx context.Context, scope domain.TenantScope, fil
 		query += ` AND access_profile_id = ?`
 		args = append(args, string(*filter.AccessProfileID))
 	}
+	if filter.GroupID != nil {
+		query += ` AND id IN (SELECT m.user_id FROM user_group_members m JOIN user_groups g ON g.id = m.group_id WHERE g.tenant_id = ? AND m.group_id = ?)`
+		args = append(args, string(scope.TenantID), string(*filter.GroupID))
+	}
 	if filter.BeforeTS != nil && filter.BeforeID != nil {
 		ts := formatTS(*filter.BeforeTS)
 		if filter.Ascending {

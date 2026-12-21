@@ -22,6 +22,7 @@ type AccountingRepository interface {
 
 	// Usage aggregation/reset markers.
 	UsageBytes(ctx context.Context, scope domain.TenantScope, userID domain.ID, start, end *time.Time) (int64, error)
+	UsageDirectionTotals(ctx context.Context, scope domain.TenantScope, start, end *time.Time) (txBytes, rxBytes int64, err error)
 	LatestUsageEventAt(ctx context.Context, scope domain.TenantScope, userID domain.ID) (*time.Time, error)
 	LatestUsageReset(ctx context.Context, scope domain.TenantScope, userID domain.ID) (*time.Time, error)
 	InsertUsageReset(ctx context.Context, scope domain.TenantScope, reset domain.UsageReset) error
@@ -42,6 +43,7 @@ type AccountingRepository interface {
 	InsertUsageEvent(ctx context.Context, scope domain.TenantScope, event domain.TrafficUsageEvent) (UsageInsertResult, error)
 	GetCheckpoint(ctx context.Context, scope domain.TenantScope, agentID domain.ID) (domain.AccountingCheckpoint, error)
 	UpsertCheckpoint(ctx context.Context, scope domain.TenantScope, checkpoint domain.AccountingCheckpoint) error
+	ListCheckpoints(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.AccountingCheckpoint, error)
 	RecordGap(ctx context.Context, scope domain.TenantScope, gap domain.AccountingGap) (bool, error)
 	GetGap(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.AccountingGap, error)
 	ListGaps(ctx context.Context, scope domain.TenantScope, status *domain.AccountingGapStatus, limit int) ([]domain.AccountingGap, error)
@@ -58,4 +60,5 @@ type AccountingRepository interface {
 	InsertOfflineOverrun(ctx context.Context, scope domain.TenantScope, overrun domain.OfflineOverrun) (bool, error)
 	ListOfflineOverruns(ctx context.Context, scope domain.TenantScope, userID domain.ID, limit int) ([]domain.OfflineOverrun, error)
 	InsertOfflineConflict(ctx context.Context, scope domain.TenantScope, conflict domain.OfflineConflict) (bool, error)
+	ListOfflineConflicts(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.OfflineConflict, error)
 }

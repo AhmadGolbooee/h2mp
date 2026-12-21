@@ -34,6 +34,11 @@ func (r clientUserRepo) Query(ctx context.Context, scope domain.TenantScope, fil
 		idx++
 		args = append(args, string(*filter.AccessProfileID))
 	}
+	if filter.GroupID != nil {
+		query += ` AND id IN (SELECT m.user_id FROM user_group_members m JOIN user_groups g ON g.id = m.group_id WHERE g.tenant_id = $` + itoa(idx) + ` AND m.group_id = $` + itoa(idx+1) + `)`
+		idx += 2
+		args = append(args, string(scope.TenantID), string(*filter.GroupID))
+	}
 	if filter.BeforeTS != nil && filter.BeforeID != nil {
 		if filter.Ascending {
 			query += ` AND (created_at > $` + itoa(idx) + ` OR (created_at = $` + itoa(idx+1) + ` AND id > $` + itoa(idx+2) + `))`

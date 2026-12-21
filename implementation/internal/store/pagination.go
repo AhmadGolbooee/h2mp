@@ -11,6 +11,7 @@ import (
 type UserFilter struct {
 	Status          *domain.UserStatus
 	AccessProfileID *domain.ID
+	GroupID         *domain.ID
 	BeforeTS        *time.Time
 	BeforeID        *domain.ID
 	Ascending       bool
