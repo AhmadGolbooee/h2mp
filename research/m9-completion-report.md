@@ -155,7 +155,8 @@ Date: 2026-12-21. Status: **M9 COMPLETE within the owner-authorized expanded sco
   - `8c815ec` — `feat(m9): add 0008 platform migration, M9 domain and dual-dialect repositories`
   - `04c3e97` — `feat(m9): add platform services, APIs, monitoring, alerts, jobs, backups and security tests`
   - `3659ac1` — `feat(m9): add embedded Vue SPA, CSP asset server and browser test harness`
-  - M9 docs/evidence/completion report/progress commit immediately following these (recorded in the repository log), plus final hash-record follow-up commit updating this hash list/progress.
+  - `ea40a29` — `docs(m9): add API/platform docs, future backlog, evidence and 24-section completion report`
+  - final hash-record follow-up commit updating this hash list/progress.
 - Prior M0–M8 history/ADRs preserved; untracked `research/m2-fast-verification-*` files untouched.
 - Evidence: `research/m9-evidence/README.md` and `research/m9-evidence/logs/*`; deliverables listed in `research/progress.md` M9 sections. Local preview fixture URL during review: `http://127.0.0.1:18080`, login `owner` / `e2e-owner-passphrase-123`.
 
