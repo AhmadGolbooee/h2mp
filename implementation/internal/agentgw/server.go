@@ -36,23 +36,36 @@ type DesiredStateProvider interface {
 	DesiredState(ctx context.Context, scope domain.TenantScope, instanceID domain.ID, generation int64) (agentproto.DesiredStateResponse, error)
 }
 
+// UsageIngest applies authenticated Agent usage batches (M7).
+type UsageIngest interface {
+	IngestUsageBatch(ctx context.Context, scope domain.TenantScope, identity domain.LocalAgent, req agentproto.UsageUploadRequest) (agentproto.UsageUploadResponse, error)
+}
+
+// AccountingTargetsProvider serves per-instance loopback Core stats targets
+// (including write-only stats secrets) over the authenticated local socket.
+type AccountingTargetsProvider interface {
+	BuildAccountingTargets(ctx context.Context, scope domain.TenantScope) (agentproto.AccountingTargetsResponse, error)
+}
+
 // Config configures the local Agent adapter. All privileged or network-facing
 // behavior is intentionally absent; only the local Unix socket is served.
 type Config struct {
-	SocketPath       string
-	SocketMode       os.FileMode
-	AllowedUID       uint32
-	AllowedGID       *uint32
-	PeerCred         func(net.Conn) (uint32, uint32, error)
-	Store            store.Store
-	Engine           *ops.Engine
-	Clock            domain.Clock
-	IDs              domain.IDGenerator
-	TenantSlug       string
-	ServerName       string
-	MaxPollsPerAgent int
-	DesiredState     DesiredStateProvider
-	Logger           logging.Logger
+	SocketPath        string
+	SocketMode        os.FileMode
+	AllowedUID        uint32
+	AllowedGID        *uint32
+	PeerCred          func(net.Conn) (uint32, uint32, error)
+	Store             store.Store
+	Engine            *ops.Engine
+	Clock             domain.Clock
+	IDs               domain.IDGenerator
+	TenantSlug        string
+	ServerName        string
+	MaxPollsPerAgent  int
+	DesiredState      DesiredStateProvider
+	AccountingTargets AccountingTargetsProvider
+	Usage             UsageIngest
+	Logger            logging.Logger
 }
 
 // Server is the local Agent adapter HTTP server.

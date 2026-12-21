@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	Version               = "0.5.0-m5"
+	Version               = "0.7.0-m7"
 	DefaultServerSocket   = "/run/h2mp/agent.sock"
 	DefaultHelperSocket   = "/run/h2mp/helper.sock"
 	DefaultStateDir       = "/var/lib/h2mp/agent"
@@ -36,15 +36,18 @@ const (
 
 // Config is the strict JSON Agent configuration. It contains no secrets.
 type Config struct {
-	ServerSocket             string `json:"server_socket"`
-	HelperSocket             string `json:"helper_socket"`
-	StateDir                 string `json:"state_dir"`
-	RequestTimeoutSeconds    int    `json:"request_timeout_s"`
-	HelperTimeoutSeconds     int    `json:"helper_timeout_s"`
-	HeartbeatIntervalSeconds int    `json:"heartbeat_interval_s"`
-	PollWaitSeconds          int    `json:"poll_wait_s"`
-	MaxBackoffSeconds        int    `json:"max_backoff_s"`
-	LogLevel                 string `json:"log_level"`
+	ServerSocket             string  `json:"server_socket"`
+	HelperSocket             string  `json:"helper_socket"`
+	StateDir                 string  `json:"state_dir"`
+	RequestTimeoutSeconds    int     `json:"request_timeout_s"`
+	HelperTimeoutSeconds     int     `json:"helper_timeout_s"`
+	HeartbeatIntervalSeconds int     `json:"heartbeat_interval_s"`
+	PollWaitSeconds          int     `json:"poll_wait_s"`
+	MaxBackoffSeconds        int     `json:"max_backoff_s"`
+	LogLevel                 string  `json:"log_level"`
+	AccountingSocket         string  `json:"accounting_socket,omitempty"`
+	AccountingAllowedUID     *uint32 `json:"accounting_allowed_uid,omitempty"`
+	AccountingAllowedGID     *uint32 `json:"accounting_allowed_gid,omitempty"`
 }
 
 // DefaultConfig returns secure Mode A defaults.
@@ -125,6 +128,14 @@ func (c Config) Validate() error {
 	case "debug", "info", "warn", "error":
 	default:
 		return errors.New("log_level: must be debug, info, warn or error")
+	}
+	if c.AccountingSocket != "" {
+		if err := validateAbsolutePath("accounting_socket", c.AccountingSocket, 256); err != nil {
+			return err
+		}
+		if c.AccountingSocket == c.ServerSocket || c.AccountingSocket == c.HelperSocket {
+			return errors.New("accounting_socket must differ from server/helper sockets")
+		}
 	}
 	return nil
 }

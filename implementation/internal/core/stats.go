@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -185,4 +186,109 @@ func (c *StatsClient) Traffic(ctx context.Context) (map[string]TrafficEntry, err
 		return out, statsErr(StatsCodeMalformed, errors.New("trailing traffic response"))
 	}
 	return parsed, nil
+}
+
+// Online performs internal-only GET /online with exact Authorization. It is
+// used by the Agent for session view and evidence-based reservation
+// reconciliation; it never exposes Core statistics publicly.
+func (c *StatsClient) Online(ctx context.Context) (map[string]int64, error) {
+	out := map[string]int64{}
+	if c == nil || c.client == nil || c.baseURL == "" {
+		return out, statsErr(StatsCodeInvalidConfig, errors.New("stats client is closed"))
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/online", nil)
+	if err != nil {
+		return out, statsErr(StatsCodeInvalidConfig, err)
+	}
+	req.Header.Set("Authorization", c.secret)
+	resp, err := c.client.Do(req)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return out, statsErr(StatsCodeTimeout, err)
+		}
+		return out, statsErr(StatsCodeUnavailable, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
+		return out, statsErr(StatsCodeUnauthorized, nil)
+	}
+	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
+		return out, statsErr(StatsCodeUnavailable, nil)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxStatsResponse+1))
+	if err != nil {
+		return out, statsErr(StatsCodeUnavailable, err)
+	}
+	if len(body) > MaxStatsResponse {
+		return out, statsErr(StatsCodeMalformed, errors.New("response too large"))
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	var parsed map[string]int64
+	if err := dec.Decode(&parsed); err != nil || parsed == nil {
+		return out, statsErr(StatsCodeMalformed, errors.New("invalid online response"))
+	}
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		return out, statsErr(StatsCodeMalformed, errors.New("trailing online response"))
+	}
+	for id, count := range parsed {
+		if strings.TrimSpace(id) == "" || len(id) > 128 || count < 0 {
+			return out, statsErr(StatsCodeMalformed, errors.New("invalid online entry"))
+		}
+	}
+	return parsed, nil
+}
+
+// Kick performs internal-only POST /kick with exact Authorization and a
+// bounded array of Core auth IDs. Core /kick is one-shot (consumed on next
+// traffic log), never a ban; callers must enforce durable auth denial.
+func (c *StatsClient) Kick(ctx context.Context, ids []string) error {
+	if c == nil || c.client == nil || c.baseURL == "" {
+		return statsErr(StatsCodeInvalidConfig, errors.New("stats client is closed"))
+	}
+	if len(ids) < 1 || len(ids) > 64 {
+		return statsErr(StatsCodeInvalidConfig, errors.New("kick requires 1-64 ids"))
+	}
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if strings.TrimSpace(id) == "" || len(id) > 128 || strings.ContainsAny(id, "\x00\r\n") || seen[id] {
+			return statsErr(StatsCodeInvalidConfig, errors.New("invalid kick id"))
+		}
+		seen[id] = true
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	payload, err := json.Marshal(ids)
+	if err != nil {
+		return statsErr(StatsCodeInvalidConfig, err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/kick", bytes.NewReader(payload))
+	if err != nil {
+		return statsErr(StatsCodeInvalidConfig, err)
+	}
+	req.Header.Set("Authorization", c.secret)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.client.Do(req)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return statsErr(StatsCodeTimeout, err)
+		}
+		return statsErr(StatsCodeUnavailable, err)
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return statsErr(StatsCodeUnauthorized, nil)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return statsErr(StatsCodeUnavailable, nil)
+	}
+	return nil
 }

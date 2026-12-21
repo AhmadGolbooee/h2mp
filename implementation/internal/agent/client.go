@@ -205,6 +205,20 @@ func (c *HTTPClient) Result(ctx context.Context, agentID, taskID string, req age
 	return out, err
 }
 
+// AccountingTargets fetches GET /agent/v1/accounting/targets.
+func (c *HTTPClient) AccountingTargets(ctx context.Context, agentID string) (agentproto.AccountingTargetsResponse, error) {
+	var out agentproto.AccountingTargetsResponse
+	err := c.call(ctx, http.MethodGet, "/agent/v1/accounting/targets", agentID, nil, &out)
+	return out, err
+}
+
+// UploadUsage sends POST /agent/v1/usage (idempotent event/gap batch).
+func (c *HTTPClient) UploadUsage(ctx context.Context, agentID string, req agentproto.UsageUploadRequest) (agentproto.UsageUploadResponse, error) {
+	var out agentproto.UsageUploadResponse
+	err := c.call(ctx, http.MethodPost, "/agent/v1/usage", agentID, req, &out)
+	return out, err
+}
+
 // DesiredState fetches GET /agent/v1/desired-state/{instance_id}?generation=N.
 func (c *HTTPClient) DesiredState(ctx context.Context, agentID, instanceID string, generation int64) (agentproto.DesiredStateResponse, error) {
 	var out agentproto.DesiredStateResponse

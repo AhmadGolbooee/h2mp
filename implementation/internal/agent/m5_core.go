@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -302,6 +303,10 @@ func (rt *Runtime) executeCoreTask(ctx context.Context, a agentproto.Assignment,
 		return rt.executeCoreConfigApply(ctx, a, canonical, pre, client)
 	case ops.TaskCoreInstanceStart, ops.TaskCoreInstanceStop, ops.TaskCoreInstanceRestart, ops.TaskCoreInstanceStatus:
 		return rt.executeCoreLifecycle(ctx, a, canonical, pre, client)
+	case ops.TaskCoreSessionsList:
+		return rt.executeCoreSessionsList(ctx, a, canonical, client)
+	case ops.TaskCoreSessionsKick:
+		return rt.executeCoreSessionsKick(ctx, a, canonical, client)
 	default:
 		return failureOutcome(agentproto.ErrorClassValidation, "unsupported_operation", "unsupported operation type")
 	}
@@ -453,6 +458,98 @@ func (rt *Runtime) executeCoreConfigApply(ctx context.Context, a agentproto.Assi
 		return coreFailure(agentproto.ErrorClassPermanent, "core_startup_failed", "core startup failed", res)
 	}
 	return coreFailure(agentproto.ErrorClassRollbackFailed, "core_rollback_failed", "core startup failed and cleanup failed", res)
+}
+
+func statsFailureOutcome(err error) executionOutcome {
+	if err == nil {
+		return failureOutcome(agentproto.ErrorClassPermanent, "stats_unavailable", "core stats unavailable")
+	}
+	var statsErr *core.StatsError
+	if errors.As(err, &statsErr) {
+		switch statsErr.Code {
+		case core.StatsCodeTimeout, core.StatsCodeUnavailable:
+			return failureOutcome(agentproto.ErrorClassTransient, statsErr.Code, "core stats temporarily unavailable")
+		case core.StatsCodeUnauthorized, core.StatsCodeMalformed, core.StatsCodeProtocol, core.StatsCodeInvalidConfig:
+			return failureOutcome(agentproto.ErrorClassPermanent, statsErr.Code, "core stats rejected or invalid")
+		}
+	}
+	return failureOutcome(agentproto.ErrorClassTransient, "stats_unavailable", "core stats unavailable")
+}
+
+func (rt *Runtime) executeCoreSessionsList(ctx context.Context, a agentproto.Assignment, canonical string, client desiredStateCP) executionOutcome {
+	params, err := ops.ParseCoreInstanceParams(canonical)
+	if err != nil {
+		return failureOutcome(agentproto.ErrorClassValidation, "invalid_parameters", "invalid session list parameters")
+	}
+	desired, fetchOut := rt.fetchDesiredState(ctx, client, params.InstanceID, 0)
+	if !fetchOut.success() {
+		return fetchOut
+	}
+	if desired.InstanceID != params.InstanceID || desired.InstanceName != params.InstanceName {
+		return failureOutcome(agentproto.ErrorClassPermanent, "desired_state_invalid", "desired state instance mismatch")
+	}
+	listen, secret, err := core.ExtractStatsEndpoint(desired.ConfigYAML)
+	if err != nil {
+		return failureOutcome(agentproto.ErrorClassPermanent, "stats_invalid_config", "core stats endpoint unavailable")
+	}
+	clientStats, err := core.NewStatsClient(listen, secret, 2*time.Second)
+	if err != nil {
+		return statsFailureOutcome(err)
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	online, err := clientStats.Online(callCtx)
+	cancel()
+	if err != nil {
+		return statsFailureOutcome(err)
+	}
+	type session struct {
+		SessionID   string `json:"session_id"`
+		OnlineCount int64  `json:"online_count"`
+	}
+	sessions := make([]session, 0, len(online))
+	for id, count := range online {
+		if count > 0 {
+			sessions = append(sessions, session{SessionID: id, OnlineCount: count})
+		}
+	}
+	sort.Slice(sessions, func(i, j int) bool { return sessions[i].SessionID < sessions[j].SessionID })
+	payload, _ := json.Marshal(map[string]any{
+		"instance_id": desired.InstanceID, "instance_name": desired.InstanceName, "sessions": sessions,
+	})
+	return executionOutcome{Result: payload}
+}
+
+func (rt *Runtime) executeCoreSessionsKick(ctx context.Context, a agentproto.Assignment, canonical string, client desiredStateCP) executionOutcome {
+	params, err := ops.ParseCoreSessionsKickParams(canonical)
+	if err != nil {
+		return failureOutcome(agentproto.ErrorClassValidation, "invalid_parameters", "invalid session kick parameters")
+	}
+	desired, fetchOut := rt.fetchDesiredState(ctx, client, params.InstanceID, 0)
+	if !fetchOut.success() {
+		return fetchOut
+	}
+	if desired.InstanceID != params.InstanceID || desired.InstanceName != params.InstanceName {
+		return failureOutcome(agentproto.ErrorClassPermanent, "desired_state_invalid", "desired state instance mismatch")
+	}
+	listen, secret, err := core.ExtractStatsEndpoint(desired.ConfigYAML)
+	if err != nil {
+		return failureOutcome(agentproto.ErrorClassPermanent, "stats_invalid_config", "core stats endpoint unavailable")
+	}
+	clientStats, err := core.NewStatsClient(listen, secret, 2*time.Second)
+	if err != nil {
+		return statsFailureOutcome(err)
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	err = clientStats.Kick(callCtx, params.AuthIDs)
+	cancel()
+	if err != nil {
+		return statsFailureOutcome(err)
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"instance_id": desired.InstanceID, "instance_name": desired.InstanceName,
+		"auth_ids": params.AuthIDs, "kicked": true, "one_shot": true,
+	})
+	return executionOutcome{Result: payload}
 }
 
 func (rt *Runtime) executeCoreLifecycle(ctx context.Context, a agentproto.Assignment, canonical string, pre ops.Preconditions, client desiredStateCP) executionOutcome {

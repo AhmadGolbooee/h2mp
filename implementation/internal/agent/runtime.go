@@ -22,44 +22,51 @@ var safeTokenPattern = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
 
 // Options configures the Agent runtime. Zero values select secure defaults.
 type Options struct {
-	Config            Config
-	Logger            logging.Logger
-	Clock             domain.Clock
-	IDs               domain.IDGenerator
-	Client            CPClient
-	HelperFactory     HelperFactory
-	BackoffBase       time.Duration
-	BackoffMax        time.Duration
-	CoreHealthTimeout time.Duration
-	CoreHealthPoll    time.Duration
+	Config                 Config
+	Logger                 logging.Logger
+	Clock                  domain.Clock
+	IDs                    domain.IDGenerator
+	Client                 CPClient
+	HelperFactory          HelperFactory
+	BackoffBase            time.Duration
+	BackoffMax             time.Duration
+	CoreHealthTimeout      time.Duration
+	CoreHealthPoll         time.Duration
+	AccountingWALMaxEvents int
+	AccountingWALMaxBytes  int
+	AccountingWALMaxGaps   int
 }
 
 // Runtime is the unprivileged local Agent loop.
 type Runtime struct {
-	cfg               Config
-	logger            logging.Logger
-	clock             domain.Clock
-	ids               domain.IDGenerator
-	client            CPClient
-	helper            *helperSession
-	journal           *Journal
-	audit             *AuditBuffer
-	cache             *StateCache
-	identity          identityState
-	startedAt         time.Time
-	backoffBase       time.Duration
-	backoffMax        time.Duration
-	state             string
-	lastErrorCode     string
-	lastHeartbeat     *time.Time
-	lastPoll          *time.Time
-	sequence          int64
-	hbInterval        time.Duration
-	pollWait          time.Duration
-	serverMaxItems    int
-	statusPath        string
-	coreHealthTimeout time.Duration
-	coreHealthPoll    time.Duration
+	cfg                 Config
+	logger              logging.Logger
+	clock               domain.Clock
+	ids                 domain.IDGenerator
+	client              CPClient
+	helper              *helperSession
+	journal             *Journal
+	audit               *AuditBuffer
+	cache               *StateCache
+	identity            identityState
+	startedAt           time.Time
+	backoffBase         time.Duration
+	backoffMax          time.Duration
+	state               string
+	lastErrorCode       string
+	lastHeartbeat       *time.Time
+	lastPoll            *time.Time
+	sequence            int64
+	hbInterval          time.Duration
+	pollWait            time.Duration
+	serverMaxItems      int
+	statusPath          string
+	coreHealthTimeout   time.Duration
+	coreHealthPoll      time.Duration
+	accounting          *accountingManager
+	accountingMaxEvents int
+	accountingMaxBytes  int
+	accountingMaxGaps   int
 }
 
 // NewRuntime validates options and constructs a Runtime without starting it.
@@ -116,11 +123,19 @@ func NewRuntime(opts Options) (*Runtime, error) {
 		pollWait: time.Duration(opts.Config.PollWaitSeconds) * time.Second, serverMaxItems: ops.DefaultMaxPollItems,
 		statusPath:        filepath.Join(opts.Config.StateDir, "status.json"),
 		coreHealthTimeout: healthTimeout, coreHealthPoll: healthPoll,
+		accountingMaxEvents: opts.AccountingWALMaxEvents, accountingMaxBytes: opts.AccountingWALMaxBytes, accountingMaxGaps: opts.AccountingWALMaxGaps,
 	}
 	return rt, nil
 }
 
 func (rt *Runtime) now() time.Time { return rt.clock.Now().UTC() }
+
+func (rt *Runtime) pendingUsage() int {
+	if rt.accounting == nil {
+		return 0
+	}
+	return rt.accounting.PendingCount()
+}
 
 type statusFile struct {
 	AgentVersion    string     `json:"agent_version"`
@@ -133,6 +148,7 @@ type statusFile struct {
 	LastPollAt      *time.Time `json:"last_poll_at,omitempty"`
 	LastErrorCode   string     `json:"last_error_code,omitempty"`
 	PendingAudit    int        `json:"pending_audit"`
+	PendingUsage    int        `json:"pending_usage"`
 	JournalEntries  int        `json:"journal_entries"`
 	StartedAt       time.Time  `json:"started_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
@@ -143,7 +159,7 @@ func (rt *Runtime) writeStatus() {
 		AgentVersion: Version, ProtocolVersion: agentproto.ProtocolVersion, State: rt.state,
 		AgentID: rt.identity.AgentID, ServerID: rt.identity.ServerID, Capabilities: ops.Capabilities(),
 		LastHeartbeatAt: rt.lastHeartbeat, LastPollAt: rt.lastPoll, LastErrorCode: rt.lastErrorCode,
-		PendingAudit: rt.audit.PendingCount(), JournalEntries: rt.journal.Len(),
+		PendingAudit: rt.audit.PendingCount(), PendingUsage: rt.pendingUsage(), JournalEntries: rt.journal.Len(),
 		StartedAt: rt.startedAt, UpdatedAt: rt.now(),
 	}
 	data, err := json.Marshal(status)
@@ -165,6 +181,9 @@ func (rt *Runtime) setState(state, code string) {
 }
 
 func (rt *Runtime) recordAudit(event LocalAuditEvent) {
+	if rt.audit == nil {
+		return
+	}
 	if event.TS.IsZero() {
 		event.TS = rt.now()
 	}
@@ -262,7 +281,21 @@ func (rt *Runtime) Run(ctx context.Context) error {
 	rt.cache = cache
 	rt.identity = identity
 	rt.startedAt = rt.now()
+	accounting, accErr := newAccountingManager(rt)
+	if accErr != nil {
+		return accErr
+	}
+	rt.accounting = accounting
+	accCtx, accCancel := context.WithCancel(ctx)
+	accDone := make(chan struct{})
+	go func() {
+		defer close(accDone)
+		rt.accounting.run(accCtx)
+	}()
 	defer func() {
+		accCancel()
+		<-accDone
+		rt.accounting.close()
 		_ = rt.helper.Close()
 		_ = rt.client.Close()
 	}()
@@ -404,7 +437,7 @@ func (rt *Runtime) heartbeat(ctx context.Context) (agentproto.HeartbeatResponse,
 		Sequence: rt.sequence, AgentVersion: Version, ProtocolVersion: agentproto.ProtocolVersion,
 		Capabilities: ops.Capabilities(),
 		Host:         &agentproto.HostInfo{OS: runtime.GOOS, Arch: runtime.GOARCH},
-		Buffers:      &agentproto.BufferInfo{AuditPending: rt.audit.PendingCount()},
+		Buffers:      &agentproto.BufferInfo{AuditPending: rt.audit.PendingCount(), UsagePendingEvents: rt.pendingUsage()},
 	}
 	return rt.client.Heartbeat(ctx, rt.identity.AgentID, req)
 }

@@ -27,6 +27,10 @@ const (
 	MaxReplayRetention = 24 * time.Hour
 	MaxResultBytes     = 16 * 1024
 	MaxPollWaitSeconds = 25
+	MaxUsageEvents     = 64
+	MaxUsageGaps       = 64
+	MaxUsageOnline     = 32
+	MaxOnlineUsers     = 256
 )
 
 // Closed task error classes.
@@ -201,6 +205,111 @@ type DesiredStateResponse struct {
 	ConfigYAML   string             `json:"config_yaml"`
 	Certificate  DesiredCertificate `json:"certificate"`
 	ClientCAPEM  string             `json:"client_ca_pem,omitempty"`
+}
+
+// AccountingTarget is one instance whose loopback Core stats endpoint the
+// Agent must poll for M7 traffic accounting. StatsSecret is write-only secret
+// material delivered only over the authenticated local Agent socket.
+type AccountingTarget struct {
+	InstanceID            string `json:"instance_id"`
+	InstanceName          string `json:"instance_name"`
+	TenantID              string `json:"tenant_id"`
+	ServerID              string `json:"server_id"`
+	StatsListen           string `json:"stats_listen"`
+	StatsSecret           string `json:"stats_secret"`
+	PollIntervalSeconds   int    `json:"poll_interval_seconds"`
+	ConfigGeneration      int64  `json:"config_generation"`
+	ConfigSHA256          string `json:"config_sha256"`
+	ReservationBytes      int64  `json:"reservation_bytes,omitempty"`
+	ReservationTTLSeconds int    `json:"reservation_ttl_seconds,omitempty"`
+}
+
+// AccountingTargetsResponse is returned by GET /agent/v1/accounting/targets.
+type AccountingTargetsResponse struct {
+	Targets     []AccountingTarget `json:"targets"`
+	ServerTime  time.Time          `json:"server_time"`
+	GeneratedAt time.Time          `json:"generated_at"`
+}
+
+// UsageEvent is one immutable accounting delta event in POST /agent/v1/usage.
+type UsageEvent struct {
+	EventID       string    `json:"event_id"`
+	AgentSequence int64     `json:"agent_sequence"`
+	InstanceID    string    `json:"instance_id"`
+	UserID        string    `json:"user_id"`
+	TxBytes       int64     `json:"tx_bytes"`
+	RxBytes       int64     `json:"rx_bytes"`
+	WindowStart   time.Time `json:"window_start"`
+	WindowEnd     time.Time `json:"window_end"`
+	CounterReset  bool      `json:"counter_reset"`
+	Source        string    `json:"source"`
+	RestartID     string    `json:"restart_id,omitempty"`
+	PayloadHash   string    `json:"payload_hash"`
+}
+
+// UsageGap is one explicit Agent gap marker (unknown usage interval).
+type UsageGap struct {
+	GapID      string     `json:"gap_id"`
+	InstanceID string     `json:"instance_id,omitempty"`
+	UserID     string     `json:"user_id,omitempty"`
+	Kind       string     `json:"kind"`
+	Detail     string     `json:"detail,omitempty"`
+	StartAt    *time.Time `json:"start_at,omitempty"`
+	EndAt      *time.Time `json:"end_at,omitempty"`
+	ObservedAt time.Time  `json:"observed_at"`
+}
+
+// OnlineObservation is one Agent-observed Core /online snapshot.
+type OnlineObservation struct {
+	InstanceID string           `json:"instance_id"`
+	Counts     map[string]int64 `json:"counts"`
+	ObservedAt time.Time        `json:"observed_at"`
+}
+
+// UsageUploadRequest is the POST /agent/v1/usage body.
+type UsageUploadRequest struct {
+	Events []UsageEvent        `json:"events,omitempty"`
+	Gaps   []UsageGap          `json:"gaps,omitempty"`
+	Online []OnlineObservation `json:"online,omitempty"`
+}
+
+// UsageEventResult classifies one event outcome.
+type UsageEventResult struct {
+	EventID string `json:"event_id"`
+	Outcome string `json:"outcome"`
+	Detail  string `json:"detail,omitempty"`
+}
+
+// UsageUploadResponse is returned by POST /agent/v1/usage. Agent removes WAL
+// events/gaps only after a durable CP acknowledgement.
+type UsageUploadResponse struct {
+	Results                 []UsageEventResult `json:"results"`
+	AcceptedGapIDs          []string           `json:"accepted_gap_ids,omitempty"`
+	AcceptedThroughSequence int64              `json:"accepted_through_sequence"`
+	ServerTime              time.Time          `json:"server_time"`
+}
+
+// LocalUsageDelta is one durable Agent-local usage aggregate exposed over the
+// secure Agent accounting IPC socket to authd for offline enforcement.
+type LocalUsageDelta struct {
+	UserID      string     `json:"user_id"`
+	InstanceID  string     `json:"instance_id"`
+	WindowStart time.Time  `json:"window_start"`
+	TxBytes     int64      `json:"tx_bytes"`
+	RxBytes     int64      `json:"rx_bytes"`
+	Pending     bool       `json:"pending"`
+	LastEventAt time.Time  `json:"last_event_at"`
+	AckedAt     *time.Time `json:"acked_at,omitempty"`
+}
+
+// LocalAccountingStateResponse is returned by GET /v1/accounting/local-state on
+// the Agent accounting IPC socket.
+type LocalAccountingStateResponse struct {
+	InstanceID  string            `json:"instance_id"`
+	GeneratedAt time.Time         `json:"generated_at"`
+	Deltas      []LocalUsageDelta `json:"deltas"`
+	Pending     int               `json:"pending_events"`
+	Overflow    bool              `json:"overflow"`
 }
 
 // Problem is the local JSON problem response.

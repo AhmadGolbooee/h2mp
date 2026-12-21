@@ -55,6 +55,13 @@ func parseRoute(method, path string) (parsedRoute, result, bool) {
 	case "/agent/v1/channel/poll":
 		route.name = "poll"
 		known = true
+	case "/agent/v1/accounting/targets":
+		route.name = "accounting-targets"
+		requiredMethod = http.MethodGet
+		known = true
+	case "/agent/v1/usage":
+		route.name = "usage"
+		known = true
 	default:
 		const prefix = "/agent/v1/operations/"
 		const desiredPrefix = "/agent/v1/desired-state/"
@@ -148,9 +155,10 @@ func (s *Server) process(r *http.Request, reqID string) result {
 	if d := s.now().Sub(ts); d > agentproto.MaxSkew || d < -agentproto.MaxSkew {
 		return problemResult(http.StatusUnauthorized, agentproto.ProblemAgentUnauthenticated, "timestamp skew exceeded", reqID)
 	}
-	// 4. Content type and bounded body (desired-state is read-only GET).
+	// 4. Content type and bounded body (read-only GET routes carry no body).
 	var body []byte
-	if route.name != "desired-state" {
+	readOnlyGET := route.name == "desired-state" || route.name == "accounting-targets"
+	if !readOnlyGET {
 		mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil || mediaType != "application/json" {
 			return problemResult(http.StatusUnsupportedMediaType, agentproto.ProblemInvalidRequest, "application/json required", reqID)
@@ -168,9 +176,16 @@ func (s *Server) process(r *http.Request, reqID string) result {
 	var pollReq agentproto.PollRequest
 	var ackReq agentproto.AckRequest
 	var resultReq agentproto.ResultRequest
+	var usageReq agentproto.UsageUploadRequest
 	switch route.name {
 	case "desired-state":
 		// GET with query generation; no JSON body.
+	case "accounting-targets":
+		// GET with no query parameters and no JSON body.
+	case "usage":
+		if err := agentproto.DecodeStrict(body, &usageReq, 8); err != nil {
+			return problemResult(http.StatusBadRequest, agentproto.ProblemSchemaInvalid, "invalid usage body", reqID)
+		}
 	case "heartbeat":
 		if err := agentproto.DecodeStrict(body, &hbReq, 8); err != nil {
 			return problemResult(http.StatusBadRequest, agentproto.ProblemSchemaInvalid, "invalid heartbeat body", reqID)
@@ -228,7 +243,7 @@ func (s *Server) process(r *http.Request, reqID string) result {
 	principal := "agent:" + string(identity.AgentID)
 	requestHash := agentproto.RequestHash(r.Method, r.URL.Path, body)
 	ctx := ops.WithRequestID(r.Context(), reqID)
-	if route.name != "desired-state" {
+	if !readOnlyGET {
 		replay, replayResult, replayErr := s.claimReplay(ctx, scope, principal, reqID, requestHash)
 		if replayErr != nil {
 			return s.mapError(replayErr, reqID)
@@ -273,6 +288,35 @@ func (s *Server) process(r *http.Request, reqID string) result {
 		if len(res.body) > agentproto.MaxBodyBytes {
 			res = problemResult(http.StatusInternalServerError, agentproto.ProblemInternal, "desired state exceeds transport bound", reqID)
 		}
+	case "accounting-targets":
+		if len(r.URL.RawQuery) != 0 {
+			res = problemResult(http.StatusBadRequest, agentproto.ProblemSchemaInvalid, "unsupported query parameter", reqID)
+			break
+		}
+		if s.cfg.AccountingTargets == nil {
+			res = problemResult(http.StatusServiceUnavailable, agentproto.ProblemTemporarilyUnavail, "accounting targets provider unavailable", reqID)
+			break
+		}
+		targets, targetsErr := s.cfg.AccountingTargets.BuildAccountingTargets(ctx, scope)
+		if targetsErr != nil {
+			res = s.mapError(targetsErr, reqID)
+			break
+		}
+		res = jsonResult(http.StatusOK, targets)
+		if len(res.body) > agentproto.MaxBodyBytes {
+			res = problemResult(http.StatusInternalServerError, agentproto.ProblemInternal, "accounting targets exceed transport bound", reqID)
+		}
+	case "usage":
+		if s.cfg.Usage == nil {
+			res = problemResult(http.StatusServiceUnavailable, agentproto.ProblemTemporarilyUnavail, "usage ingestion unavailable", reqID)
+			break
+		}
+		usageResp, usageErr := s.cfg.Usage.IngestUsageBatch(ctx, scope, identity, usageReq)
+		if usageErr != nil {
+			res = s.mapError(usageErr, reqID)
+			break
+		}
+		res = jsonResult(http.StatusOK, usageResp)
 	case "heartbeat":
 		updated, hbErr := s.cfg.Engine.Heartbeat(ctx, scope, identity, hbReq)
 		if hbErr != nil {
@@ -344,7 +388,7 @@ func (s *Server) process(r *http.Request, reqID string) result {
 	}
 	// 9. Complete or release the replay reservation. 5xx responses are not
 	// cached so transient failures can be retried with a fresh request id.
-	if route.name == "desired-state" {
+	if readOnlyGET {
 		return res
 	}
 	if res.status >= 500 {
