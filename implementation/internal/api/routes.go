@@ -25,6 +25,8 @@ func (h *Handler) registerRoutes() {
 		AllowMustChange: true, Documented: true, OperationID: "getMe", Summary: "Current administrator profile", Tags: []string{"auth"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/system/info", Handler: h.handleSystemInfo, Auth: authAny,
 		Documented: true, OperationID: "getSystemInfo", Summary: "Installation and version information", Tags: []string{"system"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/system/health", Handler: h.handleSystemHealth, Auth: authAny,
+		Documented: true, OperationID: "getSystemHealth", Summary: "Authenticated system health summary", Tags: []string{"system"}})
 
 	// Session-only endpoints.
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/auth/logout", Handler: h.handleLogout, Auth: authSession,
@@ -92,6 +94,16 @@ func (h *Handler) registerRoutes() {
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/audit-events/verify", Handler: h.handleVerifyAudit, Auth: authAny, Permission: "audit:read",
 		Documented: true, OperationID: "verifyAuditChain", Summary: "Verify tenant audit chain", Tags: []string{"audit"}})
 
+	// M8 local server/agent read-only view (remote management remains M12).
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers", Handler: h.handleListServers, Auth: authAny, Permission: "server:read",
+		Documented: true, OperationID: "listServers", Summary: "List local server identity", Tags: []string{"servers"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers/{id}", Handler: h.handleGetServer, Auth: authAny, Permission: "server:read",
+		Documented: true, OperationID: "getServer", Summary: "Get local server identity", Tags: []string{"servers"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers/{id}/health", Handler: h.handleGetServerHealth, Auth: authAny, Permission: "server:read",
+		Documented: true, OperationID: "getServerHealth", Summary: "Get local server/agent health summary", Tags: []string{"servers"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers/{id}/agent", Handler: h.handleGetServerAgent, Auth: authAny, Permission: "server:read",
+		Documented: true, OperationID: "getServerAgent", Summary: "Get local Agent metadata/capabilities", Tags: []string{"servers"}})
+
 	// M5 local Hysteria core instances, typed config and lifecycle.
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/meta/core-versions", Handler: h.handleListCoreVersions, Auth: authAny,
 		Documented: true, OperationID: "listCoreVersions", Summary: "List pinned official core versions", Tags: []string{"meta"}})
@@ -105,12 +117,18 @@ func (h *Handler) registerRoutes() {
 		Documented: true, OperationID: "getInstance", Summary: "Get Hysteria instance", Tags: []string{"instances"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/instances/{id}/status", Handler: h.handleGetInstanceStatus, Auth: authAny, Permission: "instance:read",
 		Documented: true, OperationID: "getInstanceStatus", Summary: "Get observed instance status and drift", Tags: []string{"instances"}})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/instances/{id}", Handler: h.handleDeleteInstance, Auth: authAny, Permission: "instance:delete",
+		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "deleteInstance", Summary: "Safely decommission a stopped instance", Tags: []string{"instances"}, SuccessStatus: http.StatusNoContent})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/instances/{id}/config", Handler: h.handleGetInstanceConfig, Auth: authAny, Permission: "instance:read",
 		Documented: true, OperationID: "getInstanceConfig", Summary: "Get redacted config revisions", Tags: []string{"instances"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/instances/{id}/config/revisions", Handler: h.handleGetInstanceConfig, Auth: authAny, Permission: "instance:read",
+		Documented: true, OperationID: "listInstanceConfigRevisions", Summary: "List redacted config revision history", Tags: []string{"instances"}})
 	h.register(route{Method: http.MethodPut, Path: "/api/v1/instances/{id}/config", Handler: h.handlePutInstanceConfig, Auth: authAny, Permission: "instance:config:write",
 		JSONBody: true, Documented: true, OperationID: "putInstanceConfig", Summary: "Create a validated config revision", Tags: []string{"instances"}, RequestBody: "HysteriaCoreConfigInput", SuccessStatus: http.StatusCreated})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/instances/{id}/config/validate", Handler: h.handleValidateInstanceConfig, Auth: authAny, Permission: "instance:config:write",
 		JSONBody: true, Documented: true, OperationID: "validateInstanceConfig", Summary: "Dry-run config validation", Tags: []string{"instances"}, RequestBody: "HysteriaCoreConfigInput"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/instances/{id}/config/rollback", Handler: h.handleRollbackInstanceConfig, Auth: authAny, Permission: "instance:operate",
+		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "rollbackInstanceConfig", Summary: "Rollback to a validated config revision", Tags: []string{"instances"}, RequestBody: "RollbackInstanceConfigRequest", SuccessStatus: http.StatusAccepted})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/instances/{id}/config/apply", Handler: h.handleApplyInstanceConfig, Auth: authAny, Permission: "instance:operate",
 		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "applyInstanceConfig", Summary: "Apply a validated config revision via Agent and helper", Tags: []string{"instances"}, RequestBody: "ApplyInstanceConfigRequest", SuccessStatus: http.StatusAccepted})
 	for _, action := range []string{"start", "stop", "restart", "status"} {
@@ -184,6 +202,28 @@ func (h *Handler) registerRoutes() {
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/accounting/sweep", Handler: h.handleAccountingSweep, Auth: authAny, Permission: "quota:write",
 		Documented: true, OperationID: "runAccountingSweep", Summary: "Run expiry, quota and reservation reconciliation sweeps", Tags: []string{"accounting"}})
 
+	// M8 subscriptions and client config delivery.
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions", Handler: h.handleListSubscriptions, Auth: authAny, Permission: "subscription:read",
+		Documented: true, OperationID: "listSubscriptions", Summary: "List subscriptions", Tags: []string{"subscriptions"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/subscriptions", Handler: h.handleCreateSubscription, Auth: authAny, Permission: "subscription:write",
+		JSONBody: true, Idempotent: true, CacheResponse: false, Documented: true, OperationID: "createSubscription", Summary: "Create subscription and show token once", Tags: []string{"subscriptions"}, RequestBody: "CreateSubscriptionRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}", Handler: h.handleGetSubscription, Auth: authAny, Permission: "subscription:read",
+		Documented: true, OperationID: "getSubscription", Summary: "Get subscription metadata", Tags: []string{"subscriptions"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/subscriptions/{id}", Handler: h.handleUpdateSubscription, Auth: authAny, Permission: "subscription:write",
+		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "updateSubscription", Summary: "Update subscription formats/expiry", Tags: []string{"subscriptions"}, RequestBody: "UpdateSubscriptionRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/subscriptions/{id}", Handler: h.handleRevokeSubscription, Auth: authAny, Permission: "subscription:write",
+		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "revokeSubscription", Summary: "Revoke subscription token", Tags: []string{"subscriptions"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/subscriptions/{id}/rotate", Handler: h.handleRotateSubscription, Auth: authAny, Permission: "subscription:write",
+		Idempotent: true, CacheResponse: false, Documented: true, OperationID: "rotateSubscription", Summary: "Rotate subscription token (old link invalid)", Tags: []string{"subscriptions"}, RequestBody: "RotateSubscriptionRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/render", Handler: h.handleRenderSubscription, Auth: authAny, Permission: "subscription:read",
+		Documented: true, OperationID: "renderSubscription", Summary: "Render subscription client configuration", Tags: []string{"subscriptions"}})
+	h.register(route{Method: http.MethodGet, Path: "/sub/v1/{token}/qr", Handler: h.handlePublicSubscriptionQR, Auth: authPublic,
+		RateLimit: "public_subscription", Documented: true, OperationID: "getPublicSubscriptionQR", Summary: "Public subscription URI QR", Tags: []string{"subscriptions"}})
+	h.register(route{Method: http.MethodGet, Path: "/sub/v1/{token}/{format}", Handler: h.handlePublicSubscriptionFormat, Auth: authPublic,
+		RateLimit: "public_subscription", Documented: true, OperationID: "getPublicSubscriptionFormat", Summary: "Public subscription configuration by format", Tags: []string{"subscriptions"}})
+	h.register(route{Method: http.MethodGet, Path: "/sub/v1/{token}", Handler: h.handlePublicSubscriptionDefault, Auth: authPublic,
+		RateLimit: "public_subscription", Documented: true, OperationID: "getPublicSubscription", Summary: "Public subscription configuration", Tags: []string{"subscriptions"}})
+
 	// Operations (M4 typed operations history and safe cancel/retry).
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/operations", Handler: h.handleListOperations, Auth: authAny, Permission: "operations:read",
 		Documented: true, OperationID: "listOperations", Summary: "List recent operations", Tags: []string{"operations"}})
@@ -207,8 +247,8 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 		OpenAPI: "3.1.0",
 		Info: map[string]any{
 			"title":       "H2MP Control Plane API",
-			"version":     "1.0.0-m2",
-			"description": "M2 identity, RBAC, API-key and audit API skeleton. Additional milestones extend this spec additively.",
+			"version":     "1.0.0-m8",
+			"description": "H2MP control plane API: identity/RBAC/audit (M2), operations/Agent (M4), instances/core lifecycle (M5), client users/profiles/policies (M6), accounting/quota/sessions (M7), subscriptions/client config delivery/CLI support (M8). All changes are additive; secrets are redacted from published schemas.",
 		},
 		Paths: make(map[string]map[string]any),
 		Components: map[string]any{
@@ -226,6 +266,68 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 						"detail": map[string]any{"type": "string"}, "instance": map[string]any{"type": "string"},
 						"request_id": map[string]any{"type": "string"},
 						"errors":     map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+					},
+				},
+				"SubscriptionSecretEnvelope": map[string]any{
+					"type":     "object",
+					"required": []string{"subscription", "token", "url_path", "secret_shown"},
+					"properties": map[string]any{
+						"subscription": map[string]any{"$ref": "#/components/schemas/Subscription"},
+						"token":        map[string]any{"type": "string", "description": "One-time subscription token; only returned on create/rotate"},
+						"url_path":     map[string]any{"type": "string", "description": "Relative public subscription path /sub/v1/<token>"},
+						"secret_shown": map[string]any{"type": "boolean"},
+					},
+				},
+				"Subscription": map[string]any{
+					"type":     "object",
+					"required": []string{"id", "tenant_id", "user_id", "access_profile_id", "token_prefix", "status", "formats", "version"},
+					"properties": map[string]any{
+						"id": map[string]any{"type": "string"}, "tenant_id": map[string]any{"type": "string"},
+						"user_id": map[string]any{"type": "string"}, "access_profile_id": map[string]any{"type": "string"},
+						"token_prefix": map[string]any{"type": "string"}, "status": map[string]any{"type": "string", "enum": []string{"active", "revoked"}},
+						"formats":         map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"uri", "clash", "singbox", "json"}}},
+						"expires_at":      map[string]any{"type": "string", "format": "date-time"},
+						"last_fetched_at": map[string]any{"type": "string", "format": "date-time"},
+						"fetch_count":     map[string]any{"type": "integer"}, "rotated_at": map[string]any{"type": "string", "format": "date-time"},
+						"created_at": map[string]any{"type": "string", "format": "date-time"}, "updated_at": map[string]any{"type": "string", "format": "date-time"},
+						"version": map[string]any{"type": "integer"},
+					},
+				},
+				"CreateSubscriptionRequest": map[string]any{
+					"type": "object", "required": []string{"user_id"},
+					"properties": map[string]any{
+						"user_id":    map[string]any{"type": "string"},
+						"formats":    map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"uri", "clash", "singbox", "json"}}},
+						"expires_at": map[string]any{"type": "string", "format": "date-time"},
+					},
+				},
+				"UpdateSubscriptionRequest": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"formats":          map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"uri", "clash", "singbox", "json"}}},
+						"expires_at":       map[string]any{"type": "string", "format": "date-time"},
+						"clear_expires_at": map[string]any{"type": "boolean"},
+					},
+				},
+				"RotateSubscriptionRequest": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"expires_at":       map[string]any{"type": "string", "format": "date-time"},
+						"clear_expires_at": map[string]any{"type": "boolean"},
+					},
+				},
+				"RollbackInstanceConfigRequest": map[string]any{
+					"type": "object", "required": []string{"generation"},
+					"properties": map[string]any{"generation": map[string]any{"type": "integer", "minimum": 1}},
+				},
+				"AccessProfileRequest": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"name": map[string]any{"type": "string"}, "description": map[string]any{"type": "string"},
+						"client_template":      map[string]any{"type": "object", "description": "Allowlisted non-secret template: name, server, sni, alpn, pin_sha256"},
+						"subscription_formats": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"uri", "clash", "singbox", "json"}}},
+						"instance_ids":         map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Ordered linked instance IDs (priority by index)"},
+						"is_default":           map[string]any{"type": "boolean"},
 					},
 				},
 			},
@@ -289,13 +391,12 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 				})
 			}
 		}
-		if rt.Path == "/api/v1/audit-events" {
-			for _, name := range []string{"actor_type", "actor_id", "action", "resource_type", "resource_id", "outcome", "from", "to", "limit", "cursor"} {
-				params = append(params, map[string]any{
-					"name": name, "in": "query", "required": false,
-					"schema": map[string]any{"type": "string"},
-				})
-			}
+		queryParams := openAPIQueryParams(rt.Path)
+		for _, name := range queryParams {
+			params = append(params, map[string]any{
+				"name": name, "in": "query", "required": false,
+				"schema": map[string]any{"type": "string"},
+			})
 		}
 		if rt.Path == "/api/v1/meta/core-capabilities" {
 			params = append(params, map[string]any{"name": "version", "in": "query", "required": false, "schema": map[string]any{"type": "string"}})
@@ -304,16 +405,73 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 			op["parameters"] = params
 		}
 		if rt.JSONBody {
+			bodyRequired := rt.RequestBody != "RotateSubscriptionRequest"
+			schema := map[string]any{"type": "object", "title": rt.RequestBody}
+			if rt.RequestBody != "" {
+				if _, known := spec.Components["schemas"].(map[string]any)[rt.RequestBody]; known {
+					schema = map[string]any{"$ref": "#/components/schemas/" + rt.RequestBody}
+				}
+			}
 			op["requestBody"] = map[string]any{
-				"required": true,
+				"required": bodyRequired,
 				"content": map[string]any{"application/json": map[string]any{
-					"schema": map[string]any{"type": "object", "title": rt.RequestBody},
+					"schema": schema,
 				}},
 			}
+		}
+		if strings.HasPrefix(rt.Path, "/sub/v1/") {
+			op["responses"].(map[string]any)["200"] = map[string]any{
+				"description": "Subscription client configuration (format-specific content type); ETag/Cache-Control: no-store/Referrer-Policy: no-referrer headers",
+				"headers": map[string]any{
+					"ETag":            map[string]any{"schema": map[string]any{"type": "string"}},
+					"Cache-Control":   map[string]any{"schema": map[string]any{"type": "string"}},
+					"Referrer-Policy": map[string]any{"schema": map[string]any{"type": "string"}},
+				},
+				"content": map[string]any{
+					"text/plain":       map[string]any{"schema": map[string]any{"type": "string"}},
+					"application/yaml": map[string]any{"schema": map[string]any{"type": "string"}},
+					"application/json": map[string]any{"schema": map[string]any{"type": "object"}},
+					"image/png":        map[string]any{"schema": map[string]any{"type": "string", "contentEncoding": "binary"}},
+					"image/svg+xml":    map[string]any{"schema": map[string]any{"type": "string"}},
+				},
+			}
+			op["responses"].(map[string]any)["304"] = map[string]any{"description": "Not Modified (If-None-Match matched ETag)"}
 		}
 		pathItem[strings.ToLower(rt.Method)] = op
 	}
 	return json.MarshalIndent(spec, "", "  ")
+}
+
+// openAPIQueryParams returns the documented allowlisted query parameters for a
+// route path. Unknown query parameters are rejected by handlers.
+func openAPIQueryParams(path string) []string {
+	switch path {
+	case "/api/v1/subscriptions":
+		return []string{"user_id", "status", "limit", "cursor", "sort"}
+	case "/api/v1/users":
+		return []string{"status", "access_profile_id", "limit", "cursor", "sort"}
+	case "/api/v1/instances":
+		return []string{"status", "server_id", "enabled", "limit", "cursor", "sort"}
+	case "/api/v1/operations":
+		return []string{"status", "type", "target_id", "limit", "cursor", "sort"}
+	case "/api/v1/audit-events":
+		return []string{"actor_type", "actor_id", "action", "resource_type", "resource_id", "outcome", "from", "to", "limit", "cursor"}
+	case "/api/v1/subscriptions/{id}/render":
+		return []string{"format"}
+	case "/sub/v1/{token}/qr":
+		return []string{"format", "size"}
+	case "/api/v1/instances/{id}/config/validate":
+		return []string{"against"}
+	case "/api/v1/usage":
+		return []string{"user_id", "instance_id", "from", "to", "granularity", "limit", "cursor"}
+	case "/api/v1/usage/export":
+		return []string{"user_id", "instance_id", "from", "to", "granularity", "format"}
+	case "/api/v1/accounting/gaps":
+		return []string{"status", "user_id", "instance_id", "limit"}
+	case "/api/v1/instances/{id}/sessions":
+		return []string{"user_id"}
+	}
+	return nil
 }
 
 func itoaStatus(status int) string {

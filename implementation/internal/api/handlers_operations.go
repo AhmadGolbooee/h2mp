@@ -3,10 +3,10 @@ package api
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
+	"h2mp.local/h2mp/internal/app"
 	"h2mp.local/h2mp/internal/domain"
 	"h2mp.local/h2mp/internal/ops"
 )
@@ -73,30 +73,34 @@ func (h *Handler) operationActor(r *http.Request) ops.Actor {
 }
 
 func (h *Handler) handleListOperations(w http.ResponseWriter, r *http.Request) {
-	scope, err := h.operationScope(r)
+	principal := principalFromContext(r.Context())
+	if _, err := h.operationScope(r); err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	if err := rejectUnknownQuery(r, "limit", "cursor", "sort", "status", "type", "target_id"); err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	limit, err := queryPageLimit(r)
 	if err != nil {
 		h.writeProblem(w, r, err)
 		return
 	}
-	limit := 100
-	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
-		v, parseErr := strconv.Atoi(raw)
-		if parseErr != nil || v < 1 || v > 200 {
-			writeProblemCode(w, r, domain.ProblemInvalidQuery, "limit must be between 1 and 200")
-			return
-		}
-		limit = v
-	}
-	tasks, err := h.svc.Ops().List(r.Context(), scope, limit)
+	q := r.URL.Query()
+	page, err := h.svc.ListOperationsPage(r.Context(), principal, app.OperationListInput{
+		PageInput: app.PageInput{Limit: limit, Cursor: q.Get("cursor"), Sort: q.Get("sort")},
+		Status:    q.Get("status"), Type: q.Get("type"), TargetID: q.Get("target_id"),
+	})
 	if err != nil {
 		h.writeProblem(w, r, err)
 		return
 	}
-	items := make([]operationDTO, 0, len(tasks))
-	for _, task := range tasks {
+	items := make([]operationDTO, 0, len(page.Items))
+	for _, task := range page.Items {
 		items = append(items, newOperationDTO(task))
 	}
-	writeJSON(w, http.StatusOK, listOf(items))
+	writeJSON(w, http.StatusOK, listResponse[operationDTO]{Items: items, NextCursor: page.NextCursor})
 }
 
 func (h *Handler) handleGetOperation(w http.ResponseWriter, r *http.Request) {

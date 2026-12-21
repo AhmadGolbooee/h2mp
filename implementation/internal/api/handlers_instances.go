@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"h2mp.local/h2mp/internal/app"
@@ -76,21 +75,30 @@ func (h *Handler) handleListInstances(w http.ResponseWriter, r *http.Request) {
 		h.writeProblem(w, r, err)
 		return
 	}
-	limit := 100
-	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
-		value, parseErr := strconv.Atoi(raw)
-		if parseErr != nil || value < 1 || value > 200 {
-			writeProblemCode(w, r, domain.ProblemInvalidQuery, "limit must be between 1 and 200")
-			return
-		}
-		limit = value
+	if err := rejectUnknownQuery(r, "limit", "cursor", "sort", "status", "server_id", "enabled"); err != nil {
+		h.writeProblem(w, r, err)
+		return
 	}
-	items, err := h.svc.ListInstances(r.Context(), principal, limit)
+	limit, err := queryPageLimit(r)
 	if err != nil {
 		h.writeProblem(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, listOf(items))
+	enabled, err := queryBool(r, "enabled")
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	q := r.URL.Query()
+	page, err := h.svc.ListInstancesPage(r.Context(), principal, app.InstanceListInput{
+		PageInput: app.PageInput{Limit: limit, Cursor: q.Get("cursor"), Sort: q.Get("sort")},
+		Status:    q.Get("status"), ServerID: q.Get("server_id"), Enabled: enabled,
+	})
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, listResponse[app.InstanceView]{Items: page.Items, NextCursor: page.NextCursor})
 }
 
 func (h *Handler) handleGetInstance(w http.ResponseWriter, r *http.Request) {
@@ -186,17 +194,73 @@ func (h *Handler) handleValidateInstanceConfig(w http.ResponseWriter, r *http.Re
 		h.writeProblem(w, r, err)
 		return
 	}
+	for key := range r.URL.Query() {
+		if key != "against" {
+			h.writeProblem(w, r, domain.NewError(domain.ProblemInvalidQuery, "unsupported query parameter"))
+			return
+		}
+	}
 	cfg, err := core.ParseConfigInput(bodyFromContext(r.Context()))
 	if err != nil {
 		h.writeProblem(w, r, domain.ValidationError("config", "%s", coreErrorDetail(err)))
 		return
 	}
-	out, err := h.svc.ValidateInstanceConfig(r.Context(), principal, id, cfg)
+	out, err := h.svc.ValidateInstanceConfigAgainst(r.Context(), principal, id, cfg, r.URL.Query().Get("against"))
 	if err != nil {
 		h.writeProblem(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) handleDeleteInstance(w http.ResponseWriter, r *http.Request) {
+	principal, _, err := h.instanceScope(r)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	id, err := parsePathID(r)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	if err := h.svc.DecommissionInstance(r.Context(), principal, id); err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	writeNoContent(w)
+}
+
+type rollbackInstanceConfigRequest struct {
+	Generation int64 `json:"generation"`
+}
+
+func (h *Handler) handleRollbackInstanceConfig(w http.ResponseWriter, r *http.Request) {
+	principal, _, err := h.instanceScope(r)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	id, err := parsePathID(r)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	var req rollbackInstanceConfigRequest
+	if err := decodeJSON(r, &req, true); err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	if req.Generation < 1 {
+		h.writeProblem(w, r, domain.ValidationError("generation", "must be >= 1"))
+		return
+	}
+	task, err := h.svc.RollbackInstanceConfig(r.Context(), principal, id, req.Generation, headerIdempotencyKey(r))
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, operationAccepted(task))
 }
 
 func (h *Handler) handleApplyInstanceConfig(w http.ResponseWriter, r *http.Request) {

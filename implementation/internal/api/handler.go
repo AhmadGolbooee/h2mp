@@ -7,8 +7,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -37,27 +39,31 @@ const (
 
 // Config configures the API handler. Zero values select secure defaults.
 type Config struct {
-	TrustedProxies    []netip.Prefix
-	MaxBodyBytes      int64
-	SessionCookieName string
-	CSRFCookieName    string
-	AllowedOrigins    []string
-	LoginRateLimit    int
-	LoginRateWindow   time.Duration
-	TOTPRateLimit     int
-	TOTPRateWindow    time.Duration
-	Logger            logging.Logger
-	Clock             domain.Clock
+	TrustedProxies               []netip.Prefix
+	MaxBodyBytes                 int64
+	SessionCookieName            string
+	CSRFCookieName               string
+	AllowedOrigins               []string
+	LoginRateLimit               int
+	LoginRateWindow              time.Duration
+	TOTPRateLimit                int
+	TOTPRateWindow               time.Duration
+	PublicSubscriptionRateLimit  int
+	PublicSubscriptionRateWindow time.Duration
+	Logger                       logging.Logger
+	Clock                        domain.Clock
 }
 
 const (
-	DefaultMaxBodyBytes  = 1 << 20
-	DefaultSessionCookie = "h2mp_session"
-	DefaultCSRFCookie    = "h2mp_csrf"
-	DefaultLoginLimit    = 20
-	DefaultLoginWindow   = time.Minute
-	DefaultTOTPLimit     = 20
-	DefaultTOTPWindow    = time.Minute
+	DefaultMaxBodyBytes           = 1 << 20
+	DefaultSessionCookie          = "h2mp_session"
+	DefaultCSRFCookie             = "h2mp_csrf"
+	DefaultLoginLimit             = 20
+	DefaultLoginWindow            = time.Minute
+	DefaultTOTPLimit              = 20
+	DefaultTOTPWindow             = time.Minute
+	DefaultSubscriptionRateLimit  = 60
+	DefaultSubscriptionRateWindow = time.Minute
 )
 
 type route struct {
@@ -126,6 +132,12 @@ func New(svc *app.Service, cfg Config) (*Handler, error) {
 	}
 	if cfg.TOTPRateWindow <= 0 {
 		cfg.TOTPRateWindow = DefaultTOTPWindow
+	}
+	if cfg.PublicSubscriptionRateLimit <= 0 {
+		cfg.PublicSubscriptionRateLimit = DefaultSubscriptionRateLimit
+	}
+	if cfg.PublicSubscriptionRateWindow <= 0 {
+		cfg.PublicSubscriptionRateWindow = DefaultSubscriptionRateWindow
 	}
 	if cfg.Clock == nil {
 		cfg.Clock = domain.SystemClock{}
@@ -265,7 +277,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				h.writeProblem(sw, r, domain.NewError(domain.ProblemInternalError, "internal error"))
 			}
 		}
-		h.logger.Info("http_request", "request_id", requestID, "method", r.Method, "path", r.URL.Path,
+		h.logger.Info("http_request", "request_id", requestID, "method", r.Method, "path", safeRequestPath(r.URL.Path),
 			"status", sw.status, "remote_ip", clientIP, "duration_ms", time.Since(start).Milliseconds())
 	}()
 
@@ -456,6 +468,29 @@ func bodyFromContext(ctx context.Context) []byte {
 	return v
 }
 
+func subscriptionPathToken(path string) string {
+	if !strings.HasPrefix(path, "/sub/v1/") {
+		return ""
+	}
+	rest := strings.TrimPrefix(path, "/sub/v1/")
+	if idx := strings.IndexByte(rest, '/'); idx >= 0 {
+		rest = rest[:idx]
+	}
+	return rest
+}
+
+// safeRequestPath redacts subscription path tokens from logs/errors.
+func safeRequestPath(path string) string {
+	if strings.HasPrefix(path, "/sub/v1/") {
+		rest := strings.TrimPrefix(path, "/sub/v1/")
+		if idx := strings.IndexByte(rest, '/'); idx >= 0 {
+			return "/sub/v1/[redacted]" + rest[idx:]
+		}
+		return "/sub/v1/[redacted]"
+	}
+	return path
+}
+
 func parseIP(value string) (netip.Addr, bool) {
 	trimmed := strings.TrimSpace(value)
 	if host, _, err := net.SplitHostPort(trimmed); err == nil {
@@ -591,6 +626,10 @@ func (h *Handler) checkRateLimit(r *http.Request, kind string) error {
 		key, limit, window = "login:"+ip, h.cfg.LoginRateLimit, h.cfg.LoginRateWindow
 	case "totp":
 		key, limit, window = "totp:"+ip, h.cfg.TOTPRateLimit, h.cfg.TOTPRateWindow
+	case "public_subscription":
+		token := subscriptionPathToken(r.URL.Path)
+		sum := sha256.Sum256([]byte(token))
+		key, limit, window = "subscription:"+hex.EncodeToString(sum[:])+":"+ip, h.cfg.PublicSubscriptionRateLimit, h.cfg.PublicSubscriptionRateWindow
 	default:
 		return nil
 	}

@@ -122,7 +122,7 @@ func writeProblemBody(w http.ResponseWriter, status int, problem Problem) {
 // are logged with the request id and returned as generic internal errors.
 func (h *Handler) writeProblem(w http.ResponseWriter, r *http.Request, err error) {
 	requestID := requestIDFromContext(r.Context())
-	instance := r.URL.Path
+	instance := safeRequestPath(r.URL.Path)
 	var typed *domain.Error
 	if errors.As(err, &typed) {
 		code := typed.Code
@@ -149,5 +149,5 @@ func (h *Handler) writeProblem(w http.ResponseWriter, r *http.Request, err error
 }
 
 func writeProblemCode(w http.ResponseWriter, r *http.Request, code domain.ProblemCode, detail string) {
-	writeProblemBody(w, statusForCode(code), NewProblem(code, detail, r.URL.Path, requestIDFromContext(r.Context())))
+	writeProblemBody(w, statusForCode(code), NewProblem(code, detail, safeRequestPath(r.URL.Path), requestIDFromContext(r.Context())))
 }

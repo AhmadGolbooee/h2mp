@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"h2mp.local/h2mp/internal/authd"
+	"h2mp.local/h2mp/internal/clientconfig"
 	"h2mp.local/h2mp/internal/core"
 	"h2mp.local/h2mp/internal/crypto"
 	"h2mp.local/h2mp/internal/domain"
@@ -136,6 +137,7 @@ type AccessProfileInput struct {
 	ClientTemplate      string
 	SubscriptionFormats []string
 	IsDefault           bool
+	InstanceIDs         []string
 	ExpectedVersion     *domain.Version
 }
 
@@ -777,19 +779,7 @@ func normalizeFormats(formats []string, current string) (string, error) {
 		}
 		return current, nil
 	}
-	if len(formats) > 16 {
-		return "", domain.ValidationError("subscription_formats", "too many formats")
-	}
-	clean := make([]string, 0, len(formats))
-	for _, f := range formats {
-		f = strings.TrimSpace(f)
-		if f == "" || len(f) > 32 || strings.ContainsAny(f, "\x00\r\n") {
-			return "", domain.ValidationError("subscription_formats", "invalid format")
-		}
-		clean = append(clean, f)
-	}
-	raw, _ := json.Marshal(clean)
-	return string(raw), nil
+	return domain.SubscriptionFormatsJSON(formats, false)
 }
 
 func (s *Service) CreateAccessProfile(ctx context.Context, principal *Principal, input AccessProfileInput) (domain.AccessProfile, error) {
@@ -804,6 +794,9 @@ func (s *Service) CreateAccessProfile(ctx context.Context, principal *Principal,
 	template := strings.TrimSpace(input.ClientTemplate)
 	if template == "" {
 		template = "{}"
+	}
+	if _, err := clientconfig.ParseTemplate(template); err != nil {
+		return out, domain.ValidationError("client_template", "%s", err.Error())
 	}
 	formats, err := normalizeFormats(input.SubscriptionFormats, "")
 	if err != nil {
@@ -829,6 +822,9 @@ func (s *Service) CreateAccessProfile(ctx context.Context, principal *Principal,
 			}
 		}
 		if err := tx.AccessProfiles().Create(ctx, scope, profile); err != nil {
+			return err
+		}
+		if err := s.replaceProfileInstanceIDsTx(ctx, tx, scope, profile.ID, input.InstanceIDs); err != nil {
 			return err
 		}
 		_, err := s.auditTx(ctx, tx, domain.AuditAppend{
@@ -870,7 +866,11 @@ func (s *Service) UpdateAccessProfile(ctx context.Context, principal *Principal,
 			profile.Description = input.Description
 		}
 		if strings.TrimSpace(input.ClientTemplate) != "" {
-			profile.ClientTemplate = strings.TrimSpace(input.ClientTemplate)
+			template := strings.TrimSpace(input.ClientTemplate)
+			if _, err := clientconfig.ParseTemplate(template); err != nil {
+				return domain.ValidationError("client_template", "%s", err.Error())
+			}
+			profile.ClientTemplate = template
 		}
 		formats, err := normalizeFormats(input.SubscriptionFormats, profile.SubscriptionFormats)
 		if err != nil {
@@ -889,6 +889,11 @@ func (s *Service) UpdateAccessProfile(ctx context.Context, principal *Principal,
 		}
 		if err := tx.AccessProfiles().Update(ctx, scope, profile); err != nil {
 			return err
+		}
+		if input.InstanceIDs != nil {
+			if err := s.replaceProfileInstanceIDsTx(ctx, tx, scope, profile.ID, input.InstanceIDs); err != nil {
+				return err
+			}
 		}
 		profile.Version++
 		out = profile

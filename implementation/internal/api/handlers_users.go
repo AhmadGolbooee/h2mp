@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -117,25 +116,29 @@ type rotateCredentialRequest struct {
 }
 
 func (h *Handler) handleListUsers(w http.ResponseWriter, r *http.Request) {
-	limit := 100
-	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
-		value, err := strconv.Atoi(raw)
-		if err != nil || value < 1 || value > 200 {
-			h.writeProblem(w, r, domain.NewError(domain.ProblemInvalidQuery, "limit must be between 1 and 200"))
-			return
-		}
-		limit = value
+	if err := rejectUnknownQuery(r, "limit", "cursor", "sort", "status", "access_profile_id"); err != nil {
+		h.writeProblem(w, r, err)
+		return
 	}
-	views, err := h.svc.ListUsers(r.Context(), principalFromContext(r.Context()), limit)
+	limit, err := queryPageLimit(r)
 	if err != nil {
 		h.writeProblem(w, r, err)
 		return
 	}
-	items := make([]userDTO, 0, len(views))
-	for _, view := range views {
+	q := r.URL.Query()
+	page, err := h.svc.ListUsersPage(r.Context(), principalFromContext(r.Context()), app.UserListInput{
+		PageInput: app.PageInput{Limit: limit, Cursor: q.Get("cursor"), Sort: q.Get("sort")},
+		Status:    q.Get("status"), AccessProfileID: q.Get("access_profile_id"),
+	})
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	items := make([]userDTO, 0, len(page.Items))
+	for _, view := range page.Items {
 		items = append(items, userDTOFrom(view))
 	}
-	writeJSON(w, http.StatusOK, listOf(items))
+	writeJSON(w, http.StatusOK, listResponse[userDTO]{Items: items, NextCursor: page.NextCursor})
 }
 
 func (h *Handler) handleCreateUser(w http.ResponseWriter, r *http.Request) {
@@ -285,6 +288,7 @@ type accessProfileDTO struct {
 	Description         string          `json:"description"`
 	ClientTemplate      json.RawMessage `json:"client_template"`
 	SubscriptionFormats []string        `json:"subscription_formats"`
+	InstanceIDs         []string        `json:"instance_ids"`
 	IsDefault           bool            `json:"is_default"`
 	CreatedAt           time.Time       `json:"created_at"`
 	UpdatedAt           time.Time       `json:"updated_at"`
@@ -304,9 +308,19 @@ func accessProfileDTOFrom(p domain.AccessProfile) accessProfileDTO {
 	}
 	return accessProfileDTO{
 		ID: string(p.ID), TenantID: string(p.TenantID), Name: p.Name, Description: p.Description,
-		ClientTemplate: template, SubscriptionFormats: formats, IsDefault: p.IsDefault,
+		ClientTemplate: template, SubscriptionFormats: formats, InstanceIDs: []string{}, IsDefault: p.IsDefault,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, Version: uint64(p.Version),
 	}
+}
+
+func (h *Handler) accessProfileDTOWithInstances(r *http.Request, p domain.AccessProfile) (accessProfileDTO, error) {
+	dto := accessProfileDTOFrom(p)
+	ids, err := h.svc.ProfileInstanceIDs(r.Context(), principalFromContext(r.Context()), p.ID)
+	if err != nil {
+		return dto, err
+	}
+	dto.InstanceIDs = ids
+	return dto, nil
 }
 
 type accessProfileRequest struct {
@@ -314,6 +328,7 @@ type accessProfileRequest struct {
 	Description         string          `json:"description"`
 	ClientTemplate      json.RawMessage `json:"client_template"`
 	SubscriptionFormats []string        `json:"subscription_formats"`
+	InstanceIDs         *[]string       `json:"instance_ids"`
 	IsDefault           *bool           `json:"is_default"`
 }
 
@@ -325,7 +340,12 @@ func (h *Handler) handleListAccessProfiles(w http.ResponseWriter, r *http.Reques
 	}
 	out := make([]accessProfileDTO, 0, len(items))
 	for _, p := range items {
-		out = append(out, accessProfileDTOFrom(p))
+		dto, dtoErr := h.accessProfileDTOWithInstances(r, p)
+		if dtoErr != nil {
+			h.writeProblem(w, r, dtoErr)
+			return
+		}
+		out = append(out, dto)
 	}
 	writeJSON(w, http.StatusOK, listOf(out))
 }
@@ -348,16 +368,25 @@ func (h *Handler) handleCreateAccessProfile(w http.ResponseWriter, r *http.Reque
 	if req.IsDefault != nil {
 		isDefault = *req.IsDefault
 	}
-	p, err := h.svc.CreateAccessProfile(r.Context(), principalFromContext(r.Context()), app.AccessProfileInput{
+	input := app.AccessProfileInput{
 		Name: req.Name, Description: req.Description, ClientTemplate: template,
 		SubscriptionFormats: req.SubscriptionFormats, IsDefault: isDefault,
-	})
+	}
+	if req.InstanceIDs != nil {
+		input.InstanceIDs = *req.InstanceIDs
+	}
+	p, err := h.svc.CreateAccessProfile(r.Context(), principalFromContext(r.Context()), input)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	dto, err := h.accessProfileDTOWithInstances(r, p)
 	if err != nil {
 		h.writeProblem(w, r, err)
 		return
 	}
 	w.Header().Set("Location", "/api/v1/access-profiles/"+string(p.ID))
-	writeJSON(w, http.StatusCreated, accessProfileDTOFrom(p))
+	writeJSON(w, http.StatusCreated, dto)
 }
 
 func (h *Handler) handleGetAccessProfile(w http.ResponseWriter, r *http.Request) {
@@ -371,7 +400,12 @@ func (h *Handler) handleGetAccessProfile(w http.ResponseWriter, r *http.Request)
 		h.writeProblem(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, accessProfileDTOFrom(p))
+	dto, err := h.accessProfileDTOWithInstances(r, p)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, dto)
 }
 
 func (h *Handler) handleUpdateAccessProfile(w http.ResponseWriter, r *http.Request) {
@@ -398,15 +432,24 @@ func (h *Handler) handleUpdateAccessProfile(w http.ResponseWriter, r *http.Reque
 	if req.IsDefault != nil {
 		isDefault = *req.IsDefault
 	}
-	p, err := h.svc.UpdateAccessProfile(r.Context(), principalFromContext(r.Context()), id, app.AccessProfileInput{
+	input := app.AccessProfileInput{
 		Name: req.Name, Description: req.Description, ClientTemplate: template,
 		SubscriptionFormats: req.SubscriptionFormats, IsDefault: isDefault, ExpectedVersion: expected,
-	})
+	}
+	if req.InstanceIDs != nil {
+		input.InstanceIDs = *req.InstanceIDs
+	}
+	p, err := h.svc.UpdateAccessProfile(r.Context(), principalFromContext(r.Context()), id, input)
 	if err != nil {
 		h.writeProblem(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, accessProfileDTOFrom(p))
+	dto, err := h.accessProfileDTOWithInstances(r, p)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, dto)
 }
 
 func (h *Handler) handleDeleteAccessProfile(w http.ResponseWriter, r *http.Request) {
