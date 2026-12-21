@@ -411,6 +411,83 @@ func (h *Handler) registerRoutes() {
 		Documented: true, OperationID: "cancelOperation", Summary: "Cancel a non-running operation", Tags: []string{"operations"}})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/operations/{id}/retry", Handler: h.handleRetryOperation, Auth: authAny, Permission: "operations:write",
 		Documented: true, OperationID: "retryOperation", Summary: "Retry a terminal failed/cancelled operation", Tags: []string{"operations"}, SuccessStatus: http.StatusCreated})
+
+	// M10 certificates, ACME HTTP-01, firewall, ports and hopping.
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/certificates", Handler: h.handleListCertificates, Auth: authAny, Permission: "certificate:read",
+		Documented: true, OperationID: "listCertificates", Summary: "List verified certificate inventory", Tags: []string{"certificates"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/certificates/import", Handler: h.handleImportCertificate, Auth: authAny, Permission: "certificate:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "importCertificate", Summary: "Import validated certificate/key material", Tags: []string{"certificates"}, RequestBody: "CertificateImportRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/certificates/generate", Handler: h.handleGenerateCertificate, Auth: authAny, Permission: "certificate:write",
+		JSONBody: true, Documented: true, OperationID: "generateCertificate", Summary: "Generate a platform self-signed certificate", Tags: []string{"certificates"}, RequestBody: "CertificateGenerateRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/certificates/acme/issue", Handler: h.handleIssueACMECertificate, Auth: authAny, Permission: "certificate:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "issueACMECertificate", Summary: "Issue an ACME HTTP-01 certificate", Tags: []string{"certificates"}, RequestBody: "ACMEIssueRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/certificates/{id}", Handler: h.handleGetCertificate, Auth: authAny, Permission: "certificate:read",
+		Documented: true, OperationID: "getCertificate", Summary: "Get verified certificate detail", Tags: []string{"certificates"}})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/certificates/{id}", Handler: h.handleDeleteCertificate, Auth: authAny, Permission: "certificate:write",
+		Idempotent: true, Documented: true, OperationID: "deleteCertificate", Summary: "Delete unassigned certificate inventory", Tags: []string{"certificates"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/certificates/{id}/verify", Handler: h.handleVerifyCertificate, Auth: authAny, Permission: "certificate:read",
+		Documented: true, OperationID: "verifyCertificate", Summary: "Re-verify actual certificate/key material", Tags: []string{"certificates"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/certificates/{id}/renew", Handler: h.handleRenewCertificate, Auth: authAny, Permission: "certificate:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "renewCertificate", Summary: "Renew an ACME certificate", Tags: []string{"certificates"}, RequestBody: "ACMERenewRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/certificates/{id}/assignment/preview", Handler: h.handlePreviewCertificateAssignment, Auth: authAny, Permission: "certificate:read",
+		JSONBody: true, Documented: true, OperationID: "previewCertificateAssignment", Summary: "Preview certificate assignment impact", Tags: []string{"certificates"}, RequestBody: "CertificateAssignmentRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/certificates/{id}/assign", Handler: h.handleAssignCertificate, Auth: authAny, Permission: "certificate:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "assignCertificate", Summary: "Assign a certificate to an instance via certificate-only hot reload", Tags: []string{"certificates"}, RequestBody: "CertificateAssignmentRequest", SuccessStatus: http.StatusAccepted})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/certificates/{id}/assignment", Handler: h.handleRemoveCertificateAssignment, Auth: authAny, Permission: "certificate:write",
+		Idempotent: true, Documented: true, OperationID: "removeCertificateAssignment", Summary: "Remove a safe certificate association", Tags: []string{"certificates"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/acme-accounts", Handler: h.handleListACMEAccounts, Auth: authAny, Permission: "certificate:read",
+		Documented: true, OperationID: "listACMEAccounts", Summary: "List ACME account metadata", Tags: []string{"certificates"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/acme-accounts", Handler: h.handleCreateACMEAccount, Auth: authAny, Permission: "certificate:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "createACMEAccount", Summary: "Create an encrypted ACME account", Tags: []string{"certificates"}, RequestBody: "ACMEAccountRequest", SuccessStatus: http.StatusCreated})
+
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/firewall", Handler: h.handleFirewallPlan, Auth: authAny, Permission: "firewall:read",
+		Documented: true, OperationID: "getFirewallPlan", Summary: "Desired/observed firewall plan and drift", Tags: []string{"firewall"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/firewall-rules", Handler: h.handleListFirewallRules, Auth: authAny, Permission: "firewall:read",
+		Documented: true, OperationID: "listFirewallRules", Summary: "List H2MP-owned desired firewall rules", Tags: []string{"firewall"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/firewall-rules", Handler: h.handleCreateFirewallRule, Auth: authAny, Permission: "firewall:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "createFirewallRule", Summary: "Create a managed firewall rule", Tags: []string{"firewall"}, RequestBody: "FirewallRuleRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/firewall-rules/{id}", Handler: h.handleGetFirewallRule, Auth: authAny, Permission: "firewall:read",
+		Documented: true, OperationID: "getFirewallRule", Summary: "Get a managed firewall rule", Tags: []string{"firewall"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/firewall-rules/{id}", Handler: h.handleUpdateFirewallRule, Auth: authAny, Permission: "firewall:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "updateFirewallRule", Summary: "Update a managed firewall rule", Tags: []string{"firewall"}, RequestBody: "FirewallRuleRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/firewall-rules/{id}", Handler: h.handleDeleteFirewallRule, Auth: authAny, Permission: "firewall:write",
+		Idempotent: true, Documented: true, OperationID: "deleteFirewallRule", Summary: "Delete a managed firewall rule", Tags: []string{"firewall"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/firewall/observe", Handler: h.handleFirewallObserve, Auth: authAny, Permission: "firewall:read",
+		Documented: true, OperationID: "observeFirewall", Summary: "Observe actual inet h2mp state through Agent/Helper", Tags: []string{"firewall"}, SuccessStatus: http.StatusAccepted})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/firewall/apply", Handler: h.handleFirewallApply, Auth: authAny, Permission: "firewall:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "applyFirewall", Summary: "Apply desired H2MP firewall rules atomically", Tags: []string{"firewall"}, RequestBody: "FirewallConfirmRequest", SuccessStatus: http.StatusAccepted})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/firewall/rollback", Handler: h.handleFirewallRollback, Auth: authAny, Permission: "firewall:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "rollbackFirewall", Summary: "Restore an exact H2MP firewall snapshot", Tags: []string{"firewall"}, RequestBody: "FirewallRollbackRequest", SuccessStatus: http.StatusAccepted})
+
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/ports", Handler: h.handleListPorts, Auth: authAny, Permission: "firewall:read",
+		Documented: true, OperationID: "listPorts", Summary: "List port inventory", Tags: []string{"ports"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/ports", Handler: h.handleCreatePortAllocation, Auth: authAny,
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "createPortAllocation", Summary: "Reserve or auto-allocate ports", Tags: []string{"ports"}, RequestBody: "PortAllocationRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/ports/history", Handler: h.handlePortHistory, Auth: authAny, Permission: "firewall:read",
+		Documented: true, OperationID: "listPortHistory", Summary: "List port operation history", Tags: []string{"ports"}})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/ports/{id}", Handler: h.handleReleasePort, Auth: authAny, Permission: "firewall:write",
+		Idempotent: true, Documented: true, OperationID: "releasePort", Summary: "Release a port allocation", Tags: []string{"ports"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/ports/{id}/check", Handler: h.handleCheckPort, Auth: authAny, Permission: "firewall:read",
+		Idempotent: true, Documented: true, OperationID: "checkPortAvailability", Summary: "Check actual OS port availability via Helper", Tags: []string{"ports"}, SuccessStatus: http.StatusAccepted})
+
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/hopping-profiles", Handler: h.handleListHoppingProfiles, Auth: authAny, Permission: "firewall:read",
+		Documented: true, OperationID: "listHoppingProfiles", Summary: "List Hysteria 2 hopping profiles", Tags: []string{"hopping"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/hopping-profiles", Handler: h.handleCreateHoppingProfile, Auth: authAny, Permission: "firewall:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "createHoppingProfile", Summary: "Create a validated hopping profile", Tags: []string{"hopping"}, RequestBody: "HoppingProfileRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/hopping-profiles/{id}", Handler: h.handleGetHoppingProfile, Auth: authAny, Permission: "firewall:read",
+		Documented: true, OperationID: "getHoppingProfile", Summary: "Get a hopping profile", Tags: []string{"hopping"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/hopping-profiles/{id}", Handler: h.handleUpdateHoppingProfile, Auth: authAny, Permission: "firewall:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "updateHoppingProfile", Summary: "Update a hopping profile", Tags: []string{"hopping"}, RequestBody: "HoppingProfileRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/hopping-profiles/{id}", Handler: h.handleDeleteHoppingProfile, Auth: authAny, Permission: "firewall:write",
+		Idempotent: true, Documented: true, OperationID: "deleteHoppingProfile", Summary: "Delete a hopping profile and detach its rules", Tags: []string{"hopping"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/hopping-profiles/{id}/preview", Handler: h.handlePreviewHoppingProfile, Auth: authAny, Permission: "firewall:read",
+		Documented: true, OperationID: "previewHoppingProfile", Summary: "Preview hopping allocation/firewall compatibility", Tags: []string{"hopping"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/hopping-profiles/{id}/apply", Handler: h.handleApplyHoppingProfile, Auth: authAny, Permission: "firewall:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "applyHoppingProfile", Summary: "Apply hopping redirect through Agent/Helper", Tags: []string{"hopping"}, RequestBody: "FirewallConfirmRequest", SuccessStatus: http.StatusAccepted})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/hopping-profiles/{id}/disable", Handler: h.handleDisableHoppingProfile, Auth: authAny, Permission: "firewall:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "disableHoppingProfile", Summary: "Disable hopping and remove managed rules", Tags: []string{"hopping"}, RequestBody: "FirewallConfirmRequest", SuccessStatus: http.StatusAccepted})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/hopping-profiles/{id}/rollback", Handler: h.handleRollbackHoppingProfile, Auth: authAny, Permission: "firewall:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "rollbackHoppingProfile", Summary: "Restore the last applied hopping firewall snapshot", Tags: []string{"hopping"}, RequestBody: "FirewallConfirmRequest", SuccessStatus: http.StatusAccepted})
 }
 
 type openAPISpec struct {
@@ -425,8 +502,8 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 		OpenAPI: "3.1.0",
 		Info: map[string]any{
 			"title":       "H2MP Control Plane API",
-			"version":     "1.0.0-m9",
-			"description": "H2MP control plane API: identity/RBAC/audit (M2), operations/Agent (M4), instances/core lifecycle (M5), client users/profiles/policies (M6), accounting/quota/sessions (M7), subscriptions/client config delivery/CLI support (M8), extended platform: dashboard/preferences/saved views, user groups/notes/bulk/import/export, subscription plans/analytics/forecast, traffic analytics/reconciliation, local monitoring/metrics, alerts/notifications, operation templates/scheduled jobs, backups/restore, log/settings/security tools (M9). All changes are additive; secrets are redacted from published schemas.",
+			"version":     "1.0.0-m10",
+			"description": "H2MP control plane API: identity/RBAC/audit (M2), operations/Agent (M4), instances/core lifecycle (M5), client users/profiles/policies (M6), accounting/quota/sessions (M7), subscriptions/client config delivery/CLI support (M8), extended platform (M9), certificates/ACME HTTP-01, firewall plan/apply/rollback/drift, port inventory/allocation/checks, and Hysteria 2 hopping profiles (M10). All changes are additive; secrets, private keys and recovery material are redacted from published schemas.",
 		},
 		Paths: make(map[string]map[string]any),
 		Components: map[string]any{
@@ -506,6 +583,113 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 						"subscription_formats": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"uri", "clash", "singbox", "json"}}},
 						"instance_ids":         map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Ordered linked instance IDs (priority by index)"},
 						"is_default":           map[string]any{"type": "boolean"},
+					},
+				},
+				"CertificateImportRequest": map[string]any{
+					"type": "object", "required": []string{"name", "cert_pem", "key_pem"},
+					"properties": map[string]any{
+						"name":        map[string]any{"type": "string", "maxLength": 100},
+						"cert_pem":    map[string]any{"type": "string", "description": "Public certificate chain PEM (validated, max 64 KiB)"},
+						"key_pem":     map[string]any{"type": "string", "writeOnly": true, "description": "Private key PEM; encrypted at rest and never returned or logged"},
+						"instance_id": map[string]any{"type": "string", "description": "Optional existing instance association"},
+						"auto_renew":  map[string]any{"type": "boolean", "description": "ACME-origin rows only; imported material is never silently renewed"},
+					},
+				},
+				"CertificateGenerateRequest": map[string]any{
+					"type": "object", "required": []string{"name", "sans"},
+					"properties": map[string]any{
+						"name":       map[string]any{"type": "string", "maxLength": 100},
+						"sans":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "1-32 DNS names or IP addresses"},
+						"auto_renew": map[string]any{"type": "boolean"},
+					},
+				},
+				"CertificateAssignmentRequest": map[string]any{
+					"type": "object", "required": []string{"instance_id"},
+					"properties": map[string]any{
+						"instance_id": map[string]any{"type": "string"},
+						"confirm":     map[string]any{"type": "boolean", "description": "Explicit confirmation required for assign"},
+					},
+				},
+				"ACMEAccountRequest": map[string]any{
+					"type": "object", "required": []string{"name", "directory_url", "contact_email"},
+					"properties": map[string]any{
+						"name":          map[string]any{"type": "string", "maxLength": 100},
+						"directory_url": map[string]any{"type": "string", "format": "uri", "description": "HTTPS ACME directory; loopback HTTP only under test flag"},
+						"contact_email": map[string]any{"type": "string", "format": "email"},
+					},
+				},
+				"ACMEIssueRequest": map[string]any{
+					"type": "object", "required": []string{"name", "account_id", "domains"},
+					"properties": map[string]any{
+						"name":          map[string]any{"type": "string", "maxLength": 100},
+						"account_id":    map[string]any{"type": "string"},
+						"domains":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "1-32 non-wildcard DNS names for HTTP-01"},
+						"http01_listen": map[string]any{"type": "string", "description": "Bounded local host:port challenge listener (default :80)"},
+						"auto_renew":    map[string]any{"type": "boolean"},
+					},
+				},
+				"ACMERenewRequest": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"http01_listen": map[string]any{"type": "string"},
+						"apply":         map[string]any{"type": "boolean", "description": "Assign renewed material via certificate-only hot reload"},
+						"confirm":       map[string]any{"type": "boolean", "description": "Required when apply=true"},
+					},
+				},
+				"FirewallRuleRequest": map[string]any{
+					"type": "object", "required": []string{"rule_group", "description", "family", "protocol", "port_start", "port_end", "action"},
+					"properties": map[string]any{
+						"instance_id":      map[string]any{"type": "string"},
+						"rule_group":       map[string]any{"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"},
+						"description":      map[string]any{"type": "string", "maxLength": 256},
+						"priority":         map[string]any{"type": "integer", "minimum": 1, "maximum": 1000, "default": 100},
+						"family":           map[string]any{"type": "string", "enum": []string{"ipv4", "ipv6"}},
+						"protocol":         map[string]any{"type": "string", "enum": []string{"udp", "tcp"}},
+						"port_start":       map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
+						"port_end":         map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
+						"action":           map[string]any{"type": "string", "enum": []string{"accept", "redirect"}, "description": "Drop rules and raw nftables expressions are not representable"},
+						"source_cidrs":     map[string]any{"type": "array", "maxItems": 16, "items": map[string]any{"type": "string"}},
+						"redirect_to_port": map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
+						"enabled":          map[string]any{"type": "boolean"},
+					},
+				},
+				"FirewallConfirmRequest": map[string]any{
+					"type": "object", "required": []string{"confirm"},
+					"properties": map[string]any{"confirm": map[string]any{"type": "boolean"}},
+				},
+				"FirewallRollbackRequest": map[string]any{
+					"type": "object", "required": []string{"snapshot_id", "confirm"},
+					"properties": map[string]any{
+						"snapshot_id": map[string]any{"type": "string", "pattern": "^[0-9a-f]{16,64}$"},
+						"confirm":     map[string]any{"type": "boolean"},
+					},
+				},
+				"PortAllocationRequest": map[string]any{
+					"type": "object", "required": []string{"protocol", "purpose"},
+					"properties": map[string]any{
+						"instance_id": map[string]any{"type": "string"},
+						"protocol":    map[string]any{"type": "string", "enum": []string{"udp", "tcp"}},
+						"purpose":     map[string]any{"type": "string", "description": "core, hopping, masquerade, panel or adapter"},
+						"port_start":  map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
+						"port_end":    map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
+						"pool_start":  map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
+						"pool_end":    map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
+						"count":       map[string]any{"type": "integer", "minimum": 1, "maximum": 1024},
+					},
+				},
+				"HoppingProfileRequest": map[string]any{
+					"type": "object", "required": []string{"name", "instance_id", "port_start", "port_end", "interval_mode"},
+					"properties": map[string]any{
+						"name":                 map[string]any{"type": "string", "maxLength": 100},
+						"instance_id":          map[string]any{"type": "string"},
+						"protocol":             map[string]any{"type": "string", "enum": []string{"udp"}, "default": "udp"},
+						"port_start":           map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
+						"port_end":             map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
+						"interval_mode":        map[string]any{"type": "string", "enum": []string{"fixed", "random"}},
+						"interval_seconds":     map[string]any{"type": "integer", "minimum": 5, "maximum": 86400},
+						"min_interval_seconds": map[string]any{"type": "integer", "minimum": 5, "maximum": 86400},
+						"max_interval_seconds": map[string]any{"type": "integer", "minimum": 5, "maximum": 86400},
+						"enabled":              map[string]any{"type": "boolean"},
 					},
 				},
 			},
@@ -680,6 +864,18 @@ func openAPIQueryParams(path string) []string {
 		return []string{"dry_run"}
 	case "/api/v1/backups":
 		return []string{"status", "scope", "limit"}
+	case "/api/v1/certificates":
+		return []string{"status", "origin", "instance_id", "limit"}
+	case "/api/v1/acme-accounts":
+		return []string{"limit"}
+	case "/api/v1/firewall-rules":
+		return []string{"limit"}
+	case "/api/v1/ports":
+		return []string{"instance_id", "protocol", "purpose", "status", "limit"}
+	case "/api/v1/ports/history":
+		return []string{"limit"}
+	case "/api/v1/hopping-profiles":
+		return []string{"instance_id", "include_deleted", "limit"}
 	case "/api/v1/system/logs":
 		return []string{"level", "q", "from", "to", "limit", "offset"}
 	}

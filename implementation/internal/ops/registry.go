@@ -12,6 +12,7 @@ import (
 
 	"h2mp.local/h2mp/internal/agentproto"
 	"h2mp.local/h2mp/internal/domain"
+	"h2mp.local/h2mp/internal/network"
 )
 
 const (
@@ -25,7 +26,29 @@ const (
 	TaskCoreInstanceStatus  = "core.instance.status"
 	TaskCoreSessionsList    = "core.sessions.list"
 	TaskCoreSessionsKick    = "core.sessions.kick"
+	TaskFirewallObserve     = "network.firewall.observe"
+	TaskFirewallApply       = "network.firewall.apply"
+	TaskFirewallRollback    = "network.firewall.rollback"
+	TaskPortCheck           = "network.ports.check"
 )
+
+// FirewallApplyParams is the closed parameter schema for network.firewall.apply.
+type FirewallApplyParams struct {
+	Rules     network.FirewallRules `json:"rules"`
+	ProfileID string                `json:"profile_id,omitempty"`
+}
+
+// FirewallRollbackParams is the closed parameter schema for network.firewall.rollback.
+type FirewallRollbackParams struct {
+	SnapshotID string `json:"snapshot_id"`
+}
+
+// PortCheckParams is the closed parameter schema for network.ports.check.
+type PortCheckParams struct {
+	Protocol     string `json:"protocol"`
+	Ports        []int  `json:"ports"`
+	AllocationID string `json:"allocation_id,omitempty"`
+}
 
 // Closed M5 task type registry (M4 test tasks + M5 core instance lifecycle).
 var allowedTaskTypes = map[string]bool{
@@ -39,6 +62,10 @@ var allowedTaskTypes = map[string]bool{
 	TaskCoreInstanceStatus:  true,
 	TaskCoreSessionsList:    true,
 	TaskCoreSessionsKick:    true,
+	TaskFirewallObserve:     true,
+	TaskFirewallApply:       true,
+	TaskFirewallRollback:    true,
+	TaskPortCheck:           true,
 }
 
 // CoreSessionsKickParams is the closed parameter schema for internal
@@ -160,6 +187,7 @@ func TaskTypes() []string {
 		TaskCoreConfigApply, TaskCoreInstanceStart, TaskCoreInstanceStop,
 		TaskCoreInstanceRestart, TaskCoreInstanceStatus,
 		TaskCoreSessionsList, TaskCoreSessionsKick,
+		TaskFirewallObserve, TaskFirewallApply, TaskFirewallRollback, TaskPortCheck,
 	}
 }
 
@@ -182,7 +210,7 @@ func ValidateTaskParameters(taskType, raw string) (string, error) {
 	if strings.TrimSpace(raw) == "" {
 		raw = "{}"
 	}
-	if len(raw) > 4096 {
+	if len(raw) > 16384 {
 		return "", domain.ValidationError("parameters", "parameters exceed limit")
 	}
 	switch taskType {
@@ -229,6 +257,67 @@ func ValidateTaskParameters(taskType, raw string) (string, error) {
 		}
 		if err := validateCoreInstanceParams(params); err != nil {
 			return "", err
+		}
+		data, _ := json.Marshal(params)
+		return string(data), nil
+	case TaskFirewallObserve:
+		var params emptyParams
+		if err := agentproto.DecodeStrict([]byte(raw), &params, 8); err != nil {
+			return "", domain.ValidationError("parameters", "invalid parameters")
+		}
+		return "{}", nil
+	case TaskFirewallApply:
+		var params FirewallApplyParams
+		if err := agentproto.DecodeStrict([]byte(raw), &params, 8); err != nil {
+			return "", domain.ValidationError("parameters", "invalid firewall parameters")
+		}
+		if err := network.Validate(params.Rules); err != nil {
+			return "", domain.ValidationError("parameters", "invalid firewall rules")
+		}
+		if params.ProfileID != "" {
+			if _, err := domain.ParseID(params.ProfileID); err != nil {
+				return "", domain.ValidationError("parameters", "invalid profile_id")
+			}
+		}
+		data, _ := json.Marshal(params)
+		return string(data), nil
+	case TaskFirewallRollback:
+		var params FirewallRollbackParams
+		if err := agentproto.DecodeStrict([]byte(raw), &params, 4); err != nil {
+			return "", domain.ValidationError("parameters", "invalid firewall rollback parameters")
+		}
+		if len(params.SnapshotID) < 16 || len(params.SnapshotID) > 64 {
+			return "", domain.ValidationError("parameters", "invalid snapshot_id")
+		}
+		for _, ch := range params.SnapshotID {
+			if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')) {
+				return "", domain.ValidationError("parameters", "invalid snapshot_id")
+			}
+		}
+		data, _ := json.Marshal(params)
+		return string(data), nil
+	case TaskPortCheck:
+		var params PortCheckParams
+		if err := agentproto.DecodeStrict([]byte(raw), &params, 4); err != nil {
+			return "", domain.ValidationError("parameters", "invalid port check parameters")
+		}
+		if params.Protocol != "udp" && params.Protocol != "tcp" {
+			return "", domain.ValidationError("parameters", "protocol must be udp or tcp")
+		}
+		if len(params.Ports) < 1 || len(params.Ports) > 64 {
+			return "", domain.ValidationError("parameters", "ports must contain 1-64 entries")
+		}
+		seen := map[int]bool{}
+		for _, port := range params.Ports {
+			if port < 1 || port > 65535 || seen[port] {
+				return "", domain.ValidationError("parameters", "invalid or duplicate port")
+			}
+			seen[port] = true
+		}
+		if params.AllocationID != "" {
+			if _, err := domain.ParseID(params.AllocationID); err != nil {
+				return "", domain.ValidationError("parameters", "invalid allocation_id")
+			}
 		}
 		data, _ := json.Marshal(params)
 		return string(data), nil
@@ -334,7 +423,7 @@ func ParsePreconditions(raw string) (int64, bool, error) {
 // ValidateTarget validates target type/id for M4 local tasks.
 func ValidateTarget(targetType, targetID string) error {
 	switch targetType {
-	case "server", "instance", "test", "session":
+	case "server", "instance", "test", "session", "network", "network_observe", "network_probe":
 	default:
 		return domain.ValidationError("target_type", "target_type not allowed")
 	}

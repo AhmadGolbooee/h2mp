@@ -495,8 +495,10 @@ func (s *Server) dispatch(ctx context.Context, req parsedRequest) (any, *RPCErro
 			return nil, rpcErr(CodeInvalidParams, "invalid instance identifier")
 		}
 		return s.service(ctx, req.Op, params.Instance)
-	case OpFirewallSnapshot, OpFirewallPlan, OpFirewallApply, OpFirewallRollback:
+	case OpFirewallSnapshot, OpFirewallPlan, OpFirewallApply, OpFirewallRollback, OpFirewallObserve:
 		return s.firewall(ctx, req.Op, req.Params)
+	case OpNetworkPortCheck:
+		return s.networkPortCheck(ctx, req.Params)
 	case OpDiagnosticsRead:
 		var params diagnosticsParams
 		if err := decodeParams(req.Params, &params); err != nil {

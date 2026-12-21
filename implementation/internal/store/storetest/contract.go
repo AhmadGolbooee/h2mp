@@ -57,6 +57,7 @@ func Run(t *testing.T, newEnv func(t *testing.T) *Env) {
 	t.Run("M7AccountingQuotaContracts", func(t *testing.T) { testM7Contracts(t, newEnv(t)) })
 	t.Run("M8SubscriptionAndPaginationContracts", func(t *testing.T) { testM8Contracts(t, newEnv(t)) })
 	t.Run("M9PlatformContracts", func(t *testing.T) { testM9Contracts(t, newEnv(t)) })
+	t.Run("M10NetworkContracts", func(t *testing.T) { testM10Contracts(t, newEnv(t)) })
 }
 
 func ctxT(t *testing.T) context.Context {

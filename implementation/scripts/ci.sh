@@ -40,6 +40,8 @@ fi
 
 echo "== fuzz short seed run =="
 go test '-run=^$' -fuzz=FuzzDecodeManifest -fuzztime=2s ./internal/release
+go test '-run=^$' -fuzz=FuzzCompileNeverEscapesTypedModel -fuzztime=2s ./internal/network
+go test '-run=^$' -fuzz=FuzzM10DomainAndEmailValidators -fuzztime=2s ./internal/domain
 echo "AC6 fuzz seed: PASS"
 
 sh ./scripts/static-check.sh

@@ -565,10 +565,21 @@ func (s *Service) subscriptionInstancesTx(ctx context.Context, tx store.Store, s
 		if len(alpn) == 0 {
 			alpn = []string{"h3"}
 		}
-		out = append(out, clientconfig.Instance{
+		ci := clientconfig.Instance{
 			ID: string(inst.ID), Name: inst.Name, ServerHost: host, Port: port, SNI: sni, ALPN: alpn,
 			Enabled: true,
-		})
+		}
+		if hop, hopErr := tx.Hopping().GetActiveForInstance(ctx, scope, inst.ID); hopErr == nil && hop.Enabled && hop.Status == "active" {
+			ci.HopPortStart = hop.PortStart
+			ci.HopPortEnd = hop.PortEnd
+			if hop.IntervalMode == "fixed" && hop.IntervalSeconds != nil {
+				ci.HopIntervalSeconds = *hop.IntervalSeconds
+			} else if hop.IntervalMode == "random" && hop.MinIntervalSeconds != nil && hop.MaxIntervalSeconds != nil {
+				ci.HopMinInterval = *hop.MinIntervalSeconds
+				ci.HopMaxInterval = *hop.MaxIntervalSeconds
+			}
+		}
+		out = append(out, ci)
 	}
 	if len(out) == 0 {
 		return nil, domain.NotFoundError("subscription has no renderable instances")

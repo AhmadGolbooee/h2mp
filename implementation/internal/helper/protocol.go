@@ -63,6 +63,8 @@ const (
 	OpFirewallPlan     = "firewall.plan"
 	OpFirewallApply    = "firewall.apply"
 	OpFirewallRollback = "firewall.rollback"
+	OpFirewallObserve  = "firewall.observe"
+	OpNetworkPortCheck = "network.ports.check"
 	OpDiagnosticsRead  = "diagnostics.read"
 )
 
@@ -70,8 +72,9 @@ var knownOps = map[string]bool{
 	OpPing: true, OpStatusGet: true, OpConfigWrite: true, OpCertWrite: true,
 	OpCoreConfigWrite: true, OpCoreCertWrite: true, OpCoreBinaryVerify: true,
 	OpServiceStart: true, OpServiceStop: true, OpServiceRestart: true, OpServiceReload: true, OpServiceStatus: true,
-	OpFirewallSnapshot: true, OpFirewallPlan: true, OpFirewallApply: true, OpFirewallRollback: true,
-	OpDiagnosticsRead: true,
+	OpFirewallSnapshot: true, OpFirewallPlan: true, OpFirewallApply: true, OpFirewallRollback: true, OpFirewallObserve: true,
+	OpNetworkPortCheck: true,
+	OpDiagnosticsRead:  true,
 }
 
 var (

@@ -87,7 +87,18 @@ func (s *Server) firewall(ctx context.Context, op string, rawParams any) (any, *
 		}
 		plan["applied"] = true
 		plan["snapshot_id"] = before.ID
+		plan["present"] = after.Present
+		plan["after_sha256"] = after.SHA256
 		return plan, nil
+	case OpFirewallObserve:
+		if len(params) != 0 {
+			return nil, rpcErr(CodeInvalidParams, "firewall.observe takes no params")
+		}
+		observed, err := s.captureFirewall(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"present": observed.Present, "sha256": observed.SHA256, "observed_at": observed.CreatedAt}, nil
 	case OpFirewallRollback:
 		var rp rollbackParams
 		if paramErr := decodeParams(rawParams, &rp); paramErr != nil || !validateSnapshotID(rp.SnapshotID) {
@@ -100,7 +111,11 @@ func (s *Server) firewall(ctx context.Context, op string, rawParams any) (any, *
 		if err := s.restoreFirewallSnapshot(ctx, snapshot); err != nil {
 			return nil, err
 		}
-		return map[string]any{"snapshot_id": snapshot.ID, "restored": true, "present": snapshot.Present}, nil
+		after, captureErr := s.captureFirewall(ctx)
+		if captureErr != nil {
+			return nil, captureErr
+		}
+		return map[string]any{"snapshot_id": snapshot.ID, "restored": true, "present": after.Present, "sha256": after.SHA256}, nil
 	default:
 		return nil, rpcErr(CodeUnknownOp, "operation not allowed")
 	}

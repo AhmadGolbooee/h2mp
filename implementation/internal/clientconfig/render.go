@@ -28,6 +28,13 @@ type Instance struct {
 	SNI        string   `json:"sni,omitempty"`
 	ALPN       []string `json:"alpn,omitempty"`
 	Enabled    bool     `json:"enabled"`
+	// Optional active Hysteria 2 UDP port-hopping profile. The server Core
+	// listens on Port; the helper redirects HopPortStart..HopPortEnd to Port.
+	HopPortStart       int `json:"hop_port_start,omitempty"`
+	HopPortEnd         int `json:"hop_port_end,omitempty"`
+	HopIntervalSeconds int `json:"hop_interval_seconds,omitempty"`
+	HopMinInterval     int `json:"hop_min_interval_seconds,omitempty"`
+	HopMaxInterval     int `json:"hop_max_interval_seconds,omitempty"`
 }
 
 // Template is the allowlisted non-secret client template from AccessProfile.
@@ -171,6 +178,26 @@ type renderedServer struct {
 	User     string
 	Secret   string
 	AuthKind domain.UserCredentialKind
+
+	HopPortStart int
+	HopPortEnd   int
+	HopFixed     int
+	HopMin       int
+	HopMax       int
+}
+
+func (s renderedServer) hasHop() bool {
+	return s.HopPortStart > 0 && s.HopPortEnd >= s.HopPortStart
+}
+
+func (s renderedServer) portString() string {
+	if !s.hasHop() {
+		return strconv.Itoa(s.Port)
+	}
+	if s.HopPortStart == s.HopPortEnd {
+		return strconv.Itoa(s.HopPortStart)
+	}
+	return strconv.Itoa(s.HopPortStart) + "-" + strconv.Itoa(s.HopPortEnd)
 }
 
 func (in Input) servers() ([]renderedServer, error) {
@@ -204,6 +231,24 @@ func (in Input) servers() ([]renderedServer, error) {
 		}
 		if inst.Port < 1 || inst.Port > 65535 {
 			return nil, fmt.Errorf("instance %s has an invalid port", inst.Name)
+		}
+		hopStart, hopEnd := inst.HopPortStart, inst.HopPortEnd
+		if hopStart != 0 || hopEnd != 0 {
+			if hopStart < 1 || hopEnd > 65535 || hopStart > hopEnd || hopEnd-hopStart+1 > 4096 {
+				return nil, fmt.Errorf("instance %s has an invalid hopping port range", inst.Name)
+			}
+			if hopStart <= inst.Port && inst.Port <= hopEnd {
+				return nil, fmt.Errorf("instance %s hopping range must not contain the base port", inst.Name)
+			}
+			if inst.HopMinInterval > 0 || inst.HopMaxInterval > 0 {
+				if inst.HopMinInterval < 5 || inst.HopMaxInterval < inst.HopMinInterval || inst.HopMaxInterval > 86400 {
+					return nil, fmt.Errorf("instance %s has an invalid hopping interval", inst.Name)
+				}
+			} else if inst.HopIntervalSeconds != 0 && (inst.HopIntervalSeconds < 5 || inst.HopIntervalSeconds > 86400) {
+				return nil, fmt.Errorf("instance %s has an invalid hopping interval", inst.Name)
+			}
+		} else if inst.HopIntervalSeconds != 0 || inst.HopMinInterval != 0 || inst.HopMaxInterval != 0 {
+			return nil, fmt.Errorf("instance %s has hopping interval without a port range", inst.Name)
 		}
 		name := in.Template.Name
 		switch {
@@ -246,6 +291,8 @@ func (in Input) servers() ([]renderedServer, error) {
 		out = append(out, renderedServer{
 			Name: name, Host: host, Port: inst.Port, SNI: sni, ALPN: append([]string(nil), alpn...),
 			Pin: in.Template.PinSHA256, Auth: auth, User: user, Secret: secret, AuthKind: in.CredentialKind,
+			HopPortStart: hopStart, HopPortEnd: hopEnd, HopFixed: inst.HopIntervalSeconds,
+			HopMin: inst.HopMinInterval, HopMax: inst.HopMaxInterval,
 		})
 	}
 	if len(out) == 0 {
@@ -269,7 +316,7 @@ func uriForServer(s renderedServer) string {
 		user = url.User(s.Auth)
 	}
 	host := strings.Trim(s.Host, "[]")
-	u := url.URL{Scheme: "hysteria2", User: user, Host: net.JoinHostPort(host, strconv.Itoa(s.Port)), Path: "/", RawQuery: q.Encode()}
+	u := url.URL{Scheme: "hysteria2", User: user, Host: net.JoinHostPort(host, s.portString()), Path: "/", RawQuery: q.Encode()}
 	return u.String()
 }
 
@@ -312,6 +359,14 @@ func renderClash(servers []renderedServer) []byte {
 		b.WriteString("    type: hysteria2\n")
 		b.WriteString("    server: " + yamlString(s.Host) + "\n")
 		b.WriteString("    port: " + strconv.Itoa(s.Port) + "\n")
+		if s.hasHop() {
+			b.WriteString("    ports: " + yamlString(s.portString()) + "\n")
+			if s.HopMin > 0 || s.HopMax > 0 {
+				b.WriteString("    hop-interval: " + yamlString(fmt.Sprintf("%d-%d", s.HopMin, s.HopMax)) + "\n")
+			} else if s.HopFixed > 0 {
+				b.WriteString("    hop-interval: " + strconv.Itoa(s.HopFixed) + "\n")
+			}
+		}
 		b.WriteString("    password: " + yamlString(s.Auth) + "\n")
 		b.WriteString("    sni: " + yamlString(s.SNI) + "\n")
 		b.WriteString("    skip-cert-verify: false\n")
@@ -334,10 +389,22 @@ func renderSingBox(servers []renderedServer) ([]byte, error) {
 			"insecure":    false,
 			"alpn":        s.ALPN,
 		}
-		outbounds = append(outbounds, map[string]any{
-			"type": "hysteria2", "tag": s.Name, "server": s.Host, "server_port": s.Port,
+		outbound := map[string]any{
+			"type": "hysteria2", "tag": s.Name, "server": s.Host,
 			"password": s.Auth, "tls": tls,
-		})
+		}
+		if s.hasHop() {
+			outbound["server_ports"] = []string{strings.ReplaceAll(s.portString(), "-", ":")}
+			if s.HopMin > 0 || s.HopMax > 0 {
+				outbound["hop_interval"] = fmt.Sprintf("%ds", s.HopMin)
+				outbound["hop_interval_max"] = fmt.Sprintf("%ds", s.HopMax)
+			} else if s.HopFixed > 0 {
+				outbound["hop_interval"] = fmt.Sprintf("%ds", s.HopFixed)
+			}
+		} else {
+			outbound["server_port"] = s.Port
+		}
+		outbounds = append(outbounds, outbound)
 	}
 	doc := map[string]any{"outbounds": outbounds}
 	data, err := json.MarshalIndent(doc, "", "  ")
@@ -349,13 +416,15 @@ func renderSingBox(servers []renderedServer) ([]byte, error) {
 
 func renderJSON(in Input, servers []renderedServer) ([]byte, error) {
 	type serverJSON struct {
-		Name   string         `json:"name"`
-		Type   string         `json:"type"`
-		Server string         `json:"server"`
-		Port   int            `json:"port"`
-		Auth   string         `json:"auth"`
-		URI    string         `json:"uri"`
-		TLS    map[string]any `json:"tls"`
+		Name        string         `json:"name"`
+		Type        string         `json:"type"`
+		Server      string         `json:"server"`
+		Port        int            `json:"port"`
+		PortRange   string         `json:"port_range,omitempty"`
+		HopInterval map[string]any `json:"hop_interval,omitempty"`
+		Auth        string         `json:"auth"`
+		URI         string         `json:"uri"`
+		TLS         map[string]any `json:"tls"`
 	}
 	list := make([]serverJSON, 0, len(servers))
 	for _, s := range servers {
@@ -363,9 +432,18 @@ func renderJSON(in Input, servers []renderedServer) ([]byte, error) {
 		if s.Pin != "" {
 			tls["pin_sha256"] = s.Pin
 		}
-		list = append(list, serverJSON{
+		item := serverJSON{
 			Name: s.Name, Type: "hysteria2", Server: s.Host, Port: s.Port, Auth: s.Auth, URI: uriForServer(s), TLS: tls,
-		})
+		}
+		if s.hasHop() {
+			item.PortRange = s.portString()
+			if s.HopMin > 0 || s.HopMax > 0 {
+				item.HopInterval = map[string]any{"mode": "random", "min_seconds": s.HopMin, "max_seconds": s.HopMax}
+			} else if s.HopFixed > 0 {
+				item.HopInterval = map[string]any{"mode": "fixed", "seconds": s.HopFixed}
+			}
+		}
+		list = append(list, item)
 	}
 	doc := map[string]any{
 		"version": 1, "subscription_id": in.SubscriptionID, "username": in.Username,

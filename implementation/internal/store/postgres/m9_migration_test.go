@@ -22,7 +22,7 @@ func TestPostgresM9MigrationUpgradeFromM8(t *testing.T) {
 	if v, err := st.Migrate(ctx, 7); err != nil || v != 7 {
 		t.Fatalf("migrate to M8 v7: v=%d err=%v", v, err)
 	}
-	v, err := st.Migrate(ctx, 0)
+	v, err := st.Migrate(ctx, 8)
 	if err != nil || v != 8 {
 		t.Fatalf("upgrade M8->M9 postgres: v=%d err=%v", v, err)
 	}
@@ -35,7 +35,7 @@ func TestPostgresM9MigrationUpgradeFromM8(t *testing.T) {
 			t.Fatalf("missing postgres M9 table %s: %v", table, err)
 		}
 	}
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 8 {
+	if v, err := st.Migrate(ctx, 8); err != nil || v != 8 {
 		t.Fatalf("postgres rerun migration: v=%d err=%v", v, err)
 	}
 }

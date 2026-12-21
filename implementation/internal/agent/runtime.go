@@ -519,7 +519,7 @@ func validatePollResponse(resp agentproto.PollResponse, maxItems int) ([]agentpr
 		if strings.TrimSpace(a.Type) == "" || len(a.Type) > 128 || len(a.TargetType) > 32 || len(a.TargetID) > 128 {
 			return nil, errors.New("agent: invalid assignment task fields")
 		}
-		if len(a.Parameters) == 0 || len(a.Parameters) > 4096 || !json.Valid(a.Parameters) {
+		if len(a.Parameters) == 0 || len(a.Parameters) > 16384 || !json.Valid(a.Parameters) {
 			return nil, errors.New("agent: invalid assignment parameters")
 		}
 		if len(a.Preconditions) > 2048 || (len(a.Preconditions) > 0 && !json.Valid(a.Preconditions)) {

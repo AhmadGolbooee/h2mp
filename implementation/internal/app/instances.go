@@ -750,6 +750,9 @@ func parseCoreTaskResult(task domain.OperationTask) coreTaskResult {
 
 // onTerminalTask updates instance/config state inside the Agent result transaction.
 func (s *Service) onTerminalTask(ctx context.Context, tx store.Store, scope domain.TenantScope, task domain.OperationTask) error {
+	if strings.HasPrefix(task.Type, "network.") {
+		return s.onTerminalNetworkTask(ctx, tx, scope, task, s.now())
+	}
 	if !strings.HasPrefix(task.Type, "core.") {
 		return nil
 	}
@@ -800,6 +803,17 @@ func (s *Service) onTerminalTask(ctx context.Context, tx store.Store, scope doma
 			instance.UpdatedAt = now
 			if err := tx.Instances().Update(ctx, scope, instance); err != nil {
 				return err
+			}
+			if res.CertificateFingerprint != "" {
+				if cert, certErr := tx.Certificates().GetByFingerprint(ctx, scope, res.CertificateFingerprint); certErr == nil {
+					cert.InstanceID = &instanceID
+					cert.DeployedGeneration = &target.Generation
+					cert.LastVerifiedAt = &now
+					cert.UpdatedAt = now
+					if updateErr := tx.Certificates().Update(ctx, scope, cert); updateErr != nil {
+						return updateErr
+					}
+				}
 			}
 			return s.appendInstanceAudit(ctx, tx, scope.TenantID, nil, "instance.config.applied", string(instanceID), domain.AuditSuccess, map[string]any{
 				"generation": target.Generation, "config_sha256": target.ConfigSHA256,

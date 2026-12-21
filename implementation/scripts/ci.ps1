@@ -57,6 +57,10 @@ Write-Host ""
 Write-Host "== fuzz short seed run =="
 & go test '-run=^$' -fuzz=FuzzDecodeManifest -fuzztime=2s ./internal/release
 if ($LASTEXITCODE -ne 0) { throw "short fuzz run failed (exit $LASTEXITCODE)" }
+& go test '-run=^$' -fuzz=FuzzCompileNeverEscapesTypedModel -fuzztime=2s ./internal/network
+if ($LASTEXITCODE -ne 0) { throw "network firewall fuzz run failed (exit $LASTEXITCODE)" }
+& go test '-run=^$' -fuzz=FuzzM10DomainAndEmailValidators -fuzztime=2s ./internal/domain
+if ($LASTEXITCODE -ne 0) { throw "domain validator fuzz run failed (exit $LASTEXITCODE)" }
 Write-Host "AC6 fuzz seed: PASS"
 
 Write-Host ""

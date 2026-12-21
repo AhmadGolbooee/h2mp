@@ -42,6 +42,8 @@ const (
 	// MaxSelfSignedValidityDays bounds generated certificate lifetime.
 	MaxSelfSignedValidityDays = 365
 	DefaultSelfSignedDays     = 90
+	// MaxImportedValidityDays bounds imported/ACME certificate lifetime.
+	MaxImportedValidityDays = 397
 )
 
 // Pin describes the approved official Core pin and reproducible build inputs.

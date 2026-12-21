@@ -29,6 +29,14 @@ type ConfigDocument struct {
 // GenerateConfigDocument validates input, generates fresh per-revision stats
 // secret and self-signed cert/key, renders YAML and returns the document.
 func GenerateConfigDocument(input ConfigInput, instanceName string, now time.Time) (ConfigDocument, error) {
+	return GenerateConfigDocumentWithOptions(input, instanceName, now, "", nil)
+}
+
+// GenerateConfigDocumentWithOptions generates a config document using an
+// existing stats secret and/or verified certificate material. Supplying the
+// previous stats secret and a new certificate produces a certificate-only
+// revision whose rendered config hash is unchanged (M5 hot-reload path).
+func GenerateConfigDocumentWithOptions(input ConfigInput, instanceName string, now time.Time, statsSecret string, certMaterial *CertificateMaterial) (ConfigDocument, error) {
 	var out ConfigDocument
 	if _, err := PathsForInstance(instanceName); err != nil {
 		return out, err
@@ -36,14 +44,29 @@ func GenerateConfigDocument(input ConfigInput, instanceName string, now time.Tim
 	if err := ValidateConfigInput(&input); err != nil {
 		return out, err
 	}
-	secretBytes := make([]byte, MaxStatsSecretHexBytes)
-	if _, err := io.ReadFull(rand.Reader, secretBytes); err != nil {
-		return out, errors.New("core: generate stats secret")
+	if statsSecret == "" {
+		secretBytes := make([]byte, MaxStatsSecretHexBytes)
+		if _, err := io.ReadFull(rand.Reader, secretBytes); err != nil {
+			return out, errors.New("core: generate stats secret")
+		}
+		statsSecret = hex.EncodeToString(secretBytes)
 	}
-	statsSecret := hex.EncodeToString(secretBytes)
-	cert, err := GenerateSelfSigned(input.TLS.SANs, now)
-	if err != nil {
-		return out, err
+	if len(statsSecret) != statsSecretHexLength || !isLowerHex(statsSecret) {
+		return out, errors.New("core: invalid stats secret")
+	}
+	var cert CertificateMaterial
+	if certMaterial == nil {
+		generated, err := GenerateSelfSigned(input.TLS.SANs, now)
+		if err != nil {
+			return out, err
+		}
+		cert = generated
+	} else {
+		info, err := ValidateCertificateBundle(certMaterial.CertPEM, certMaterial.KeyPEM, certMaterial.FingerprintSHA256, input.TLS.SANs, now)
+		if err != nil {
+			return out, err
+		}
+		cert = CertificateBundleMaterial(info, certMaterial.KeyPEM)
 	}
 	yamlConfig, err := RenderYAML(input, statsSecret, instanceName)
 	if err != nil {
@@ -82,7 +105,7 @@ func ParseConfigDocument(data []byte, now time.Time) (ConfigDocument, error) {
 	if yamlConfig != doc.ConfigYAML || SHA256Hex([]byte(yamlConfig)) != doc.ConfigSHA256 {
 		return doc, errors.New("core: config document integrity mismatch")
 	}
-	if err := ValidateCertificateMaterial(doc.Certificate.CertPEM, doc.Certificate.KeyPEM, doc.Certificate.FingerprintSHA256, now); err != nil {
+	if _, err := ValidateCertificateBundle(doc.Certificate.CertPEM, doc.Certificate.KeyPEM, doc.Certificate.FingerprintSHA256, doc.Input.TLS.SANs, now); err != nil {
 		return doc, err
 	}
 	return doc, nil

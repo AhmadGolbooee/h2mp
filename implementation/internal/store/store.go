@@ -56,6 +56,12 @@ type Store interface {
 	Subscriptions() SubscriptionRepository
 	AuthPolicies() AuthenticationPolicyRepository
 	PortAllocations() PortAllocationRepository
+	PortInventory() PortInventoryRepository
+	Certificates() CertificateRepository
+	ACMEAccounts() ACMEAccountRepository
+	Firewall() FirewallRepository
+	FirewallStates() FirewallStateRepository
+	Hopping() HoppingRepository
 	Preferences() PreferencesRepository
 	UserAdmin() UserAdminRepository
 	Plans() PlansRepository

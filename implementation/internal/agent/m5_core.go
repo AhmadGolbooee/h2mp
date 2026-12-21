@@ -60,6 +60,9 @@ func (rt *Runtime) executeAssignmentTask(ctx context.Context, a agentproto.Assig
 	if strings.HasPrefix(a.Type, "core.") {
 		return rt.executeCoreTask(ctx, a, canonical)
 	}
+	if strings.HasPrefix(a.Type, "network.") {
+		return rt.executeNetworkTask(ctx, a, canonical)
+	}
 	return executeTask(ctx, rt.helper, a.TaskID, a.Attempt, a.Type, canonical)
 }
 
@@ -180,7 +183,7 @@ func (rt *Runtime) validateDesiredState(resp agentproto.DesiredStateResponse, in
 	if _, _, err := core.ExtractStatsEndpoint(resp.ConfigYAML); err != nil {
 		return err
 	}
-	if err := core.ValidateCertificateMaterial(resp.Certificate.CertPEM, resp.Certificate.KeyPEM, resp.Certificate.FingerprintSHA256, rt.now()); err != nil {
+	if _, err := core.ValidateCertificateBundle(resp.Certificate.CertPEM, resp.Certificate.KeyPEM, resp.Certificate.FingerprintSHA256, resp.Certificate.SANs, rt.now()); err != nil {
 		return err
 	}
 	if resp.ClientCAPEM != "" {
