@@ -166,7 +166,7 @@ M7 regression note: `internal/authd/daemon_linux_test.go` had two real-wall-cloc
   - `75cc8ec` — shared client config renderer (URI/Clash/sing-box/JSON), QR and fixtures.
   - `3c815d4` — subscription services/public delivery, config lifecycle, servers/health, pagination and OpenAPI.
   - `451cd4a` — `h2mp` CLI thin client, contexts/auth, commands, secret-fd delivery and tests.
-  - Final commit containing this report, docs, `scripts/m8-linux-tests.ps1`, authd wall-clock test fix, evidence logs/README, preflight report and progress update (hash recorded in follow-up hash-record commit).
+  - `389b6ee` — docs, `scripts/m8-linux-tests.ps1`, authd wall-clock test fix, evidence logs/README, preflight report, this completion report and progress update (+ hash-record follow-up commit).
 - Evidence: `research/m8-evidence/README.md` and logs `gofmt.log`, `go-vet.log`, `go-test-all-windows.log`, `ci-windows.log`, `go-test-race.log`, `m8-linux-tests.log`, `m7-regression-linux.log`.
 - Docs: `implementation/docs/api-m8.md`, `cli.md`, `subscriptions-and-client-config.md`, `operations-m8.md`, `persistence.md` §6, `provenance-and-dependencies.md` M8 section.
 
