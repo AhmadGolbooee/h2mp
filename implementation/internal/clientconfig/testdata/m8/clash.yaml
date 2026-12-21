@@ -1,0 +1,10 @@
+proxies:
+  - name: "Default-edge-1"
+    type: hysteria2
+    server: "203.0.113.10"
+    port: 443
+    password: "alice:s3cret-pass"
+    sni: "vpn.example.com"
+    skip-cert-verify: false
+    alpn:
+      - "h3"

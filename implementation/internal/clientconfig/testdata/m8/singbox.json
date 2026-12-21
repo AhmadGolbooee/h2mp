@@ -1,0 +1,19 @@
+{
+  "outbounds": [
+    {
+      "password": "alice:s3cret-pass",
+      "server": "203.0.113.10",
+      "server_port": 443,
+      "tag": "Default-edge-1",
+      "tls": {
+        "alpn": [
+          "h3"
+        ],
+        "enabled": true,
+        "insecure": false,
+        "server_name": "vpn.example.com"
+      },
+      "type": "hysteria2"
+    }
+  ]
+}

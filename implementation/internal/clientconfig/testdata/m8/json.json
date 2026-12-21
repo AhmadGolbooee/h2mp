@@ -1,0 +1,23 @@
+{
+  "profile": "Default",
+  "servers": [
+    {
+      "name": "Default-edge-1",
+      "type": "hysteria2",
+      "server": "203.0.113.10",
+      "port": 443,
+      "auth": "alice:s3cret-pass",
+      "uri": "hysteria2://alice:s3cret-pass@203.0.113.10:443/?sni=vpn.example.com",
+      "tls": {
+        "alpn": [
+          "h3"
+        ],
+        "insecure": false,
+        "sni": "vpn.example.com"
+      }
+    }
+  ],
+  "subscription_id": "sub-1",
+  "username": "alice",
+  "version": 1
+}

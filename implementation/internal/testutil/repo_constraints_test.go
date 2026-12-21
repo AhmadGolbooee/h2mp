@@ -201,6 +201,8 @@ var allowedModules = map[string]bool{
 	"modernc.org/libc":                 true,
 	"modernc.org/mathutil":             true,
 	"modernc.org/memory":               true,
+	"gopkg.in/yaml.v3":                 true,
+	"rsc.io/qr":                        true,
 }
 
 // allowedThirdPartyImports maps approved dependency imports to the package
@@ -210,6 +212,8 @@ var allowedThirdPartyImports = map[string][]string{
 	"github.com/jackc/pgx/v5/stdlib": {"internal/store/postgres/"},
 	"golang.org/x/crypto/argon2":     {"internal/crypto/"},
 	"golang.org/x/sys/unix":          {"internal/helper/", "internal/agentgw/", "internal/authd/", "internal/server/", "internal/agent/"},
+	"gopkg.in/yaml.v3":               {"internal/cli/", "internal/clientconfig/"},
+	"rsc.io/qr":                      {"internal/clientconfig/"},
 }
 
 // m2RestrictedImports limits network/signal/syscall packages to the M2 HTTP
@@ -217,10 +221,10 @@ var allowedThirdPartyImports = map[string][]string{
 var m2RestrictedImports = map[string][]string{
 	"os/exec":   {"internal/helper/"},
 	"C":         nil,
-	"net":       {"internal/api/", "internal/server/", "internal/helper/", "internal/agentgw/", "internal/agent/", "internal/core/", "internal/authd/"},
-	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agent/", "internal/core/", "internal/authd/", "internal/helper/"},
+	"net":       {"internal/api/", "internal/server/", "internal/helper/", "internal/agentgw/", "internal/agent/", "internal/core/", "internal/authd/", "internal/cli/", "internal/app/", "internal/clientconfig/"},
+	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agent/", "internal/core/", "internal/authd/", "internal/helper/", "internal/cli/"},
 	"net/netip": {"internal/api/", "internal/server/", "internal/helper/"},
-	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/", "internal/core/", "internal/authd/", "internal/agent/"},
+	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/", "internal/core/", "internal/authd/", "internal/agent/", "internal/cli/", "internal/clientconfig/"},
 	"net/rpc":   nil,
 	"net/smtp":  nil,
 	"os/signal": {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "cmd/h2mp-agent/", "cmd/h2mp-authd/"},

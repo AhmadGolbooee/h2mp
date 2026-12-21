@@ -1,0 +1,441 @@
+// Package clientconfig renders Hysteria 2 client configurations from validated
+// access-profile templates and instance metadata. It never emits insecure TLS
+// options by default and performs no external network/QR service calls.
+package clientconfig
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+
+	"rsc.io/qr"
+
+	"h2mp.local/h2mp/internal/domain"
+)
+
+// Instance is the non-secret instance projection used by the renderer.
+type Instance struct {
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	ServerHost string   `json:"server_host"`
+	Port       int      `json:"port"`
+	SNI        string   `json:"sni,omitempty"`
+	ALPN       []string `json:"alpn,omitempty"`
+	Enabled    bool     `json:"enabled"`
+}
+
+// Template is the allowlisted non-secret client template from AccessProfile.
+type Template struct {
+	Name      string   `json:"name,omitempty"`
+	Server    string   `json:"server,omitempty"`
+	SNI       string   `json:"sni,omitempty"`
+	ALPN      []string `json:"alpn,omitempty"`
+	PinSHA256 string   `json:"pin_sha256,omitempty"`
+}
+
+// ParseTemplate validates the allowlisted profile client_template JSON.
+// Unknown keys, insecure flags and secret-like keys are rejected.
+func ParseTemplate(raw string) (Template, error) {
+	var tmpl Template
+	if strings.TrimSpace(raw) == "" {
+		return tmpl, nil
+	}
+	var parsed map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil || parsed == nil {
+		return tmpl, errors.New("client_template must be a JSON object")
+	}
+	allowed := map[string]bool{"name": true, "server": true, "sni": true, "alpn": true, "pin_sha256": true}
+	for key := range parsed {
+		lower := strings.ToLower(strings.TrimSpace(key))
+		if !allowed[key] {
+			return tmpl, fmt.Errorf("client_template key %q is not supported", key)
+		}
+		if strings.Contains(lower, "insecure") || strings.Contains(lower, "skip") || strings.Contains(lower, "password") || strings.Contains(lower, "secret") || strings.Contains(lower, "token") {
+			return tmpl, errors.New("client_template contains a forbidden key")
+		}
+	}
+	decode := func(key string, dst any) error {
+		rawValue, ok := parsed[key]
+		if !ok {
+			return nil
+		}
+		if err := json.Unmarshal(rawValue, dst); err != nil {
+			return fmt.Errorf("client_template.%s is invalid", key)
+		}
+		return nil
+	}
+	if err := decode("name", &tmpl.Name); err != nil {
+		return tmpl, err
+	}
+	if err := decode("server", &tmpl.Server); err != nil {
+		return tmpl, err
+	}
+	if err := decode("sni", &tmpl.SNI); err != nil {
+		return tmpl, err
+	}
+	if err := decode("alpn", &tmpl.ALPN); err != nil {
+		return tmpl, err
+	}
+	if err := decode("pin_sha256", &tmpl.PinSHA256); err != nil {
+		return tmpl, err
+	}
+	if len(tmpl.Name) > 128 || len(tmpl.Server) > 253 || len(tmpl.SNI) > 253 {
+		return tmpl, errors.New("client_template values exceed bounds")
+	}
+	for _, value := range []string{tmpl.Name, tmpl.Server, tmpl.SNI} {
+		if strings.ContainsAny(value, "\x00\r\n") {
+			return tmpl, errors.New("client_template contains control characters")
+		}
+	}
+	if tmpl.Server != "" {
+		if err := validateHost(tmpl.Server); err != nil {
+			return tmpl, err
+		}
+	}
+	if tmpl.SNI != "" {
+		if err := validateHost(tmpl.SNI); err != nil {
+			return tmpl, err
+		}
+	}
+	if len(tmpl.ALPN) > 8 {
+		return tmpl, errors.New("client_template.alpn has too many entries")
+	}
+	for _, v := range tmpl.ALPN {
+		if v == "" || len(v) > 32 || strings.ContainsAny(v, "\x00\r\n") {
+			return tmpl, errors.New("client_template.alpn contains an invalid entry")
+		}
+	}
+	if tmpl.PinSHA256 != "" {
+		normalized, err := NormalizePin(tmpl.PinSHA256)
+		if err != nil {
+			return tmpl, err
+		}
+		tmpl.PinSHA256 = normalized
+	}
+	return tmpl, nil
+}
+
+func validateHost(host string) error {
+	if host == "" || strings.ContainsAny(host, " \t/:?#[]@\x00\r\n") {
+		// IPv6 literals with colons/brackets are handled separately.
+		if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil {
+			return nil
+		}
+		return errors.New("invalid client template host")
+	}
+	return nil
+}
+
+// NormalizePin validates and normalizes a SHA-256 certificate pin (colon
+// separators allowed, lowercase hex without separators).
+func NormalizePin(value string) (string, error) {
+	clean := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(value), ":", ""))
+	if len(clean) != 64 {
+		return "", errors.New("pin_sha256 must be a 64-character SHA-256 hex digest")
+	}
+	for _, ch := range clean {
+		if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')) {
+			return "", errors.New("pin_sha256 must be hexadecimal")
+		}
+	}
+	return clean, nil
+}
+
+// Input contains the validated subscription render inputs. CredentialSecret
+// is the decrypted proxy credential and must never be logged.
+type Input struct {
+	SubscriptionID   string
+	Username         string
+	ProfileName      string
+	CredentialKind   domain.UserCredentialKind
+	CredentialSecret string
+	Template         Template
+	Instances        []Instance
+	Format           string
+}
+
+type renderedServer struct {
+	Name     string
+	Host     string
+	Port     int
+	SNI      string
+	ALPN     []string
+	Pin      string
+	Auth     string
+	User     string
+	Secret   string
+	AuthKind domain.UserCredentialKind
+}
+
+func (in Input) servers() ([]renderedServer, error) {
+	if len(in.Instances) == 0 {
+		return nil, errors.New("subscription has no linked instances")
+	}
+	if in.CredentialSecret == "" {
+		return nil, errors.New("subscription has no recoverable proxy credential")
+	}
+	instances := append([]Instance(nil), in.Instances...)
+	sort.SliceStable(instances, func(i, j int) bool {
+		if instances[i].Name != instances[j].Name {
+			return instances[i].Name < instances[j].Name
+		}
+		return instances[i].ID < instances[j].ID
+	})
+	out := make([]renderedServer, 0, len(instances))
+	for _, inst := range instances {
+		if !inst.Enabled {
+			continue
+		}
+		host := inst.ServerHost
+		if in.Template.Server != "" {
+			host = in.Template.Server
+		}
+		if host == "" {
+			return nil, fmt.Errorf("instance %s has no client server address", inst.Name)
+		}
+		if err := validateHost(host); err != nil {
+			return nil, err
+		}
+		if inst.Port < 1 || inst.Port > 65535 {
+			return nil, fmt.Errorf("instance %s has an invalid port", inst.Name)
+		}
+		name := in.Template.Name
+		switch {
+		case name == "":
+			if in.ProfileName != "" {
+				name = in.ProfileName + "-" + inst.Name
+			} else {
+				name = inst.Name
+			}
+		case len(instances) > 1:
+			name = name + "-" + inst.Name
+		}
+		if len(name) > 128 || strings.ContainsAny(name, "\x00\r\n") {
+			return nil, errors.New("rendered server name invalid")
+		}
+		sni := in.Template.SNI
+		if sni == "" {
+			sni = inst.SNI
+		}
+		if sni == "" {
+			sni = host
+		}
+		if err := validateHost(sni); err != nil {
+			return nil, err
+		}
+		alpn := in.Template.ALPN
+		if len(alpn) == 0 {
+			alpn = inst.ALPN
+		}
+		if len(alpn) == 0 {
+			alpn = []string{"h3"}
+		}
+		auth := in.CredentialSecret
+		user := ""
+		secret := in.CredentialSecret
+		if in.CredentialKind == domain.CredentialUserPass {
+			user = in.Username
+			auth = user + ":" + secret
+		}
+		out = append(out, renderedServer{
+			Name: name, Host: host, Port: inst.Port, SNI: sni, ALPN: append([]string(nil), alpn...),
+			Pin: in.Template.PinSHA256, Auth: auth, User: user, Secret: secret, AuthKind: in.CredentialKind,
+		})
+	}
+	if len(out) == 0 {
+		return nil, errors.New("subscription has no enabled linked instances")
+	}
+	return out, nil
+}
+
+func uriForServer(s renderedServer) string {
+	q := url.Values{}
+	if s.SNI != "" {
+		q.Set("sni", s.SNI)
+	}
+	if s.Pin != "" {
+		q.Set("pinSHA256", s.Pin)
+	}
+	var user *url.Userinfo
+	if s.AuthKind == domain.CredentialUserPass {
+		user = url.UserPassword(s.User, s.Secret)
+	} else {
+		user = url.User(s.Auth)
+	}
+	host := strings.Trim(s.Host, "[]")
+	u := url.URL{Scheme: "hysteria2", User: user, Host: net.JoinHostPort(host, strconv.Itoa(s.Port)), Path: "/", RawQuery: q.Encode()}
+	return u.String()
+}
+
+// Render returns the formatted client configuration bytes and content type.
+func Render(in Input) ([]byte, string, error) {
+	servers, err := in.servers()
+	if err != nil {
+		return nil, "", err
+	}
+	switch in.Format {
+	case domain.SubscriptionFormatURI:
+		lines := make([]string, 0, len(servers))
+		for _, s := range servers {
+			lines = append(lines, uriForServer(s))
+		}
+		return []byte(strings.Join(lines, "\n") + "\n"), "text/plain; charset=utf-8", nil
+	case domain.SubscriptionFormatClash:
+		return renderClash(servers), "text/yaml; charset=utf-8", nil
+	case domain.SubscriptionFormatSingBox:
+		data, err := renderSingBox(servers)
+		return data, "application/json; charset=utf-8", err
+	case domain.SubscriptionFormatJSON:
+		data, err := renderJSON(in, servers)
+		return data, "application/json; charset=utf-8", err
+	default:
+		return nil, "", errors.New("unsupported subscription format")
+	}
+}
+
+func yamlString(value string) string {
+	raw, _ := json.Marshal(value)
+	return string(raw)
+}
+
+func renderClash(servers []renderedServer) []byte {
+	var b strings.Builder
+	b.WriteString("proxies:\n")
+	for _, s := range servers {
+		b.WriteString("  - name: " + yamlString(s.Name) + "\n")
+		b.WriteString("    type: hysteria2\n")
+		b.WriteString("    server: " + yamlString(s.Host) + "\n")
+		b.WriteString("    port: " + strconv.Itoa(s.Port) + "\n")
+		b.WriteString("    password: " + yamlString(s.Auth) + "\n")
+		b.WriteString("    sni: " + yamlString(s.SNI) + "\n")
+		b.WriteString("    skip-cert-verify: false\n")
+		b.WriteString("    alpn:\n")
+		for _, a := range s.ALPN {
+			b.WriteString("      - " + yamlString(a) + "\n")
+		}
+		// Pin-only is not offered; Clash/Mihomo fixtures intentionally omit
+		// fingerprint when only CA verification is configured.
+	}
+	return []byte(b.String())
+}
+
+func renderSingBox(servers []renderedServer) ([]byte, error) {
+	outbounds := make([]map[string]any, 0, len(servers))
+	for _, s := range servers {
+		tls := map[string]any{
+			"enabled":     true,
+			"server_name": s.SNI,
+			"insecure":    false,
+			"alpn":        s.ALPN,
+		}
+		outbounds = append(outbounds, map[string]any{
+			"type": "hysteria2", "tag": s.Name, "server": s.Host, "server_port": s.Port,
+			"password": s.Auth, "tls": tls,
+		})
+	}
+	doc := map[string]any{"outbounds": outbounds}
+	data, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
+}
+
+func renderJSON(in Input, servers []renderedServer) ([]byte, error) {
+	type serverJSON struct {
+		Name   string         `json:"name"`
+		Type   string         `json:"type"`
+		Server string         `json:"server"`
+		Port   int            `json:"port"`
+		Auth   string         `json:"auth"`
+		URI    string         `json:"uri"`
+		TLS    map[string]any `json:"tls"`
+	}
+	list := make([]serverJSON, 0, len(servers))
+	for _, s := range servers {
+		tls := map[string]any{"sni": s.SNI, "insecure": false, "alpn": s.ALPN}
+		if s.Pin != "" {
+			tls["pin_sha256"] = s.Pin
+		}
+		list = append(list, serverJSON{
+			Name: s.Name, Type: "hysteria2", Server: s.Host, Port: s.Port, Auth: s.Auth, URI: uriForServer(s), TLS: tls,
+		})
+	}
+	doc := map[string]any{
+		"version": 1, "subscription_id": in.SubscriptionID, "username": in.Username,
+		"profile": in.ProfileName, "servers": list,
+	}
+	data, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
+}
+
+// QRPNG returns a PNG QR code for text. It uses the local pure-Go encoder;
+// no external service is involved.
+func QRPNG(text string, size int) ([]byte, error) {
+	if len(text) == 0 || len(text) > 4096 {
+		return nil, errors.New("QR payload missing or too large")
+	}
+	code, err := qr.Encode(text, qr.M)
+	if err != nil {
+		return nil, err
+	}
+	if size <= 0 {
+		size = 256
+	}
+	// Scale to roughly the requested pixel size, bounded for safety.
+	scale := int(math.Ceil(float64(size) / float64(code.Size+8)))
+	if scale < 1 {
+		scale = 1
+	}
+	if scale > 20 {
+		scale = 20
+	}
+	code.Scale = scale
+	return code.PNG(), nil
+}
+
+// QRSVG returns a self-contained SVG QR code for text.
+func QRSVG(text string, size int) ([]byte, error) {
+	if len(text) == 0 || len(text) > 4096 {
+		return nil, errors.New("QR payload missing or too large")
+	}
+	code, err := qr.Encode(text, qr.M)
+	if err != nil {
+		return nil, err
+	}
+	if size <= 0 {
+		size = 256
+	}
+	var b strings.Builder
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 `)
+	b.WriteString(strconv.Itoa(code.Size + 8))
+	b.WriteString(` `)
+	b.WriteString(strconv.Itoa(code.Size + 8))
+	b.WriteString(`" width="`)
+	b.WriteString(strconv.Itoa(size))
+	b.WriteString(`" height="`)
+	b.WriteString(strconv.Itoa(size))
+	b.WriteString(`" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#ffffff"/><path fill="#000000" d="`)
+	for y := 0; y < code.Size; y++ {
+		for x := 0; x < code.Size; x++ {
+			if code.Black(x, y) {
+				b.WriteString("M")
+				b.WriteString(strconv.Itoa(x + 4))
+				b.WriteByte(' ')
+				b.WriteString(strconv.Itoa(y + 4))
+				b.WriteString("h1v1h-1z")
+			}
+		}
+	}
+	b.WriteString(`"/></svg>`)
+	return []byte(b.String()), nil
+}
