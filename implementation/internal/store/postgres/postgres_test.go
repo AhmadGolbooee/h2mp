@@ -94,8 +94,8 @@ func newPostgresEnv(t *testing.T) *storetest.Env {
 	if err != nil {
 		t.Fatalf("migrate postgres: %v", err)
 	}
-	if version != 5 {
-		t.Fatalf("migrated version=%d, want 5", version)
+	if version != 6 {
+		t.Fatalf("migrated version=%d, want 6", version)
 	}
 	exec := func(t *testing.T, query string, args ...any) error {
 		t.Helper()
@@ -184,11 +184,11 @@ func TestPostgresMigrationLifecycle(t *testing.T) {
 			t.Fatalf("tenants table missing after v1: %v", err)
 		}
 		v, err = st.Migrate(ctx, 0)
-		if err != nil || v != 5 {
+		if err != nil || v != 6 {
 			t.Fatalf("upgrade latest: v=%d err=%v", v, err)
 		}
 		v, err = st.Migrate(ctx, 0)
-		if err != nil || v != 5 {
+		if err != nil || v != 6 {
 			t.Fatalf("rerun: v=%d err=%v", v, err)
 		}
 		var tableCount int
@@ -370,8 +370,8 @@ func TestPostgresM2MigrationBackfillsExistingAuditRows(t *testing.T) {
 	id1, id2 := mustNewID(t), mustNewID(t)
 	h1 := insertExisting(id1, now.Add(time.Second), "a.event", "")
 	insertExisting(id2, now.Add(2*time.Second), "b.event", h1)
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 5 {
-		t.Fatalf("upgrade to 5: v=%d err=%v", v, err)
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 6 {
+		t.Fatalf("upgrade to latest: v=%d err=%v", v, err)
 	}
 	var seq1, seq2 int64
 	if err := st.DB().QueryRowContext(ctx, `SELECT chain_seq FROM audit_events WHERE id = $1`, string(id1)).Scan(&seq1); err != nil {
@@ -391,5 +391,54 @@ func TestPostgresM2MigrationBackfillsExistingAuditRows(t *testing.T) {
 	}
 	if _, err := st.DB().ExecContext(ctx, `DELETE FROM audit_events WHERE id = $1`, string(id1)); err == nil {
 		t.Fatal("append-only delete trigger not re-created after M2 migration")
+	}
+}
+
+func TestPostgresM7MigrationUpgradeFromM6(t *testing.T) {
+	ctx := context.Background()
+	_, dsn := createSchema(t)
+	clock := testutil.NewFixedClock(fixedNow())
+	st, err := postgres.Open(ctx, dsn, store.Options{Clock: clock, IDs: domain.NewIDGenerator(clock)})
+	if err != nil {
+		t.Fatalf("open postgres: %v", err)
+	}
+	defer st.Close()
+	if v, err := st.Migrate(ctx, 5); err != nil || v != 5 {
+		t.Fatalf("migrate to M6 v5: v=%d err=%v", v, err)
+	}
+	now := fixedNow()
+	tenantID, profileID, userID, quotaID := mustNewID(t), mustNewID(t), mustNewID(t), mustNewID(t)
+	mustExec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := st.DB().ExecContext(ctx, query, args...); err != nil {
+			t.Fatalf("seed M6 postgres row: %v\n%s", err, query)
+		}
+	}
+	mustExec(`INSERT INTO tenants (id, slug, name, status, settings, created_at, updated_at) VALUES ($1,'m7-upgrade','M7 Upgrade','active','{}',$2,$2)`, string(tenantID), now)
+	mustExec(`INSERT INTO access_profiles (id, tenant_id, name, created_at, updated_at, version) VALUES ($1,$2,'Default',$3,$3,1)`, string(profileID), string(tenantID), now)
+	mustExec(`INSERT INTO users (id, tenant_id, username, status, access_profile_id, created_at, updated_at, version) VALUES ($1,$2,'legacy','active',$3,$4,$4,1)`, string(userID), string(tenantID), string(profileID), now)
+	mustExec(`INSERT INTO traffic_quotas (id, tenant_id, subject_type, subject_id, period, limit_bytes, reset_anchor, action, enabled, created_at, updated_at, version) VALUES ($1,$2,'user',$3,'monthly',123456,'2026-01-01T00:00:00Z','block_auth',TRUE,$4,$4,1)`, string(quotaID), string(tenantID), string(userID), now)
+	v, err := st.Migrate(ctx, 0)
+	if err != nil || v != 6 {
+		t.Fatalf("upgrade M6->M7 postgres: v=%d err=%v", v, err)
+	}
+	var limit int64
+	if err := st.DB().QueryRowContext(ctx, `SELECT limit_bytes FROM traffic_quotas WHERE id=$1`, string(quotaID)).Scan(&limit); err != nil || limit != 123456 {
+		t.Fatalf("preserved postgres quota limit=%d err=%v", limit, err)
+	}
+	zeroID := mustNewID(t)
+	mustExec(`INSERT INTO traffic_quotas (id, tenant_id, subject_type, subject_id, period, limit_bytes, reset_anchor, action, enabled, created_at, updated_at, version) VALUES ($1,$2,'user',$3,'total',0,'2026-01-01T00:00:00Z','disable',TRUE,$4,$4,1)`, string(zeroID), string(tenantID), string(userID), now)
+	for _, table := range []string{"quota_reservations", "usage_resets", "agent_usage_checkpoints", "online_sessions", "offline_overruns", "offline_conflicts"} {
+		var name string
+		if err := st.DB().QueryRowContext(ctx, `SELECT tablename FROM pg_tables WHERE schemaname=current_schema() AND tablename=$1`, table).Scan(&name); err != nil {
+			t.Fatalf("missing postgres M7 table %s: %v", table, err)
+		}
+	}
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 6 {
+		t.Fatalf("postgres rerun migration: v=%d err=%v", v, err)
+	}
+	scope, _ := domain.NewTenantScope(tenantID)
+	if _, err := st.Accounting().ListEnabledQuotasForUser(ctx, scope, userID, profileID); err != nil {
+		t.Fatalf("postgres M7 repository query after upgrade: %v", err)
 	}
 }

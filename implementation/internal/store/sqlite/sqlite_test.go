@@ -37,8 +37,8 @@ func newSQLiteEnv(t *testing.T) *storetest.Env {
 	if err != nil {
 		t.Fatalf("migrate sqlite: %v", err)
 	}
-	if version != 5 {
-		t.Fatalf("migrated version=%d, want 5", version)
+	if version != 6 {
+		t.Fatalf("migrated version=%d, want 6", version)
 	}
 	exec := func(t *testing.T, query string, args ...any) error {
 		t.Helper()
@@ -169,11 +169,11 @@ func TestSQLiteMigrationLifecycle(t *testing.T) {
 			t.Fatalf("tenants table missing after v1: %v", err)
 		}
 		v, err = st.Migrate(ctx, 0)
-		if err != nil || v != 5 {
+		if err != nil || v != 6 {
 			t.Fatalf("upgrade to latest: v=%d err=%v", v, err)
 		}
 		v, err = st.Migrate(ctx, 0)
-		if err != nil || v != 5 {
+		if err != nil || v != 6 {
 			t.Fatalf("rerun no-op: v=%d err=%v", v, err)
 		}
 		var tableCount int
@@ -431,8 +431,8 @@ func TestSQLiteM2MigrationBackfillsExistingAuditRows(t *testing.T) {
 	id1, id2 := mustNewID(t), mustNewID(t)
 	h1 := insertExisting(id1, now.Add(time.Second), "a.event", "")
 	insertExisting(id2, now.Add(2*time.Second), "b.event", h1)
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 5 {
-		t.Fatalf("upgrade to 5: v=%d err=%v", v, err)
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 6 {
+		t.Fatalf("upgrade to latest: v=%d err=%v", v, err)
 	}
 	var seq1, seq2 int64
 	if err := st.DB().QueryRowContext(ctx, `SELECT chain_seq FROM audit_events WHERE id = ?`, string(id1)).Scan(&seq1); err != nil {
@@ -453,4 +453,97 @@ func TestSQLiteM2MigrationBackfillsExistingAuditRows(t *testing.T) {
 	if _, err := st.DB().ExecContext(ctx, `DELETE FROM audit_events WHERE id = ?`, string(id1)); err == nil {
 		t.Fatal("append-only delete trigger not re-created after M2 migration")
 	}
+}
+
+func TestSQLiteM7MigrationUpgradeAndBackupRestore(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "upgrade.db")
+	st, err := sqlite.Open(ctx, dbPath, store.Options{Clock: testutil.NewFixedClock(fixedNow())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if v, err := st.Migrate(ctx, 5); err != nil || v != 5 {
+		t.Fatalf("migrate to M6 schema v5: v=%d err=%v", v, err)
+	}
+	now := fixedNow()
+	tenantID, profileID, userID, quotaID := mustNewID(t), mustNewID(t), mustNewID(t), mustNewID(t)
+	ts := domain.FormatTimestamp(now)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := st.DB().ExecContext(ctx, query, args...); err != nil {
+			t.Fatalf("seed M6 row: %v\n%s", err, query)
+		}
+	}
+	exec(`INSERT INTO tenants (id, slug, name, status, settings, created_at, updated_at) VALUES (?, 'm7-upgrade', 'M7 Upgrade', 'active', '{}', ?, ?)`, string(tenantID), ts, ts)
+	exec(`INSERT INTO access_profiles (id, tenant_id, name, created_at, updated_at, version) VALUES (?, ?, 'Default', ?, ?, 1)`, string(profileID), string(tenantID), ts, ts)
+	exec(`INSERT INTO users (id, tenant_id, username, status, access_profile_id, created_at, updated_at, version) VALUES (?, ?, 'legacy', 'active', ?, ?, ?, 1)`, string(userID), string(tenantID), string(profileID), ts, ts)
+	exec(`INSERT INTO traffic_quotas (id, tenant_id, subject_type, subject_id, period, limit_bytes, reset_anchor, action, enabled, created_at, updated_at, version) VALUES (?, ?, 'user', ?, 'monthly', 123456, '2026-01-01T00:00:00Z', 'block_auth', 1, ?, ?, 1)`, string(quotaID), string(tenantID), string(userID), ts, ts)
+	// Upgrade forward-only to M7 schema v6.
+	v, err := st.Migrate(ctx, 0)
+	if err != nil || v != 6 {
+		t.Fatalf("upgrade M6->M7: v=%d err=%v", v, err)
+	}
+	// Existing quota data preserved; zero limit now accepted.
+	var limit int64
+	if err := st.DB().QueryRowContext(ctx, `SELECT limit_bytes FROM traffic_quotas WHERE id=?`, string(quotaID)).Scan(&limit); err != nil || limit != 123456 {
+		t.Fatalf("preserved quota limit=%d err=%v", limit, err)
+	}
+	zeroID := mustNewID(t)
+	if _, err := st.DB().ExecContext(ctx, `INSERT INTO traffic_quotas (id, tenant_id, subject_type, subject_id, period, limit_bytes, reset_anchor, action, enabled, created_at, updated_at, version) VALUES (?, ?, 'user', ?, 'total', 0, '2026-01-01T00:00:00Z', 'disable', 1, ?, ?, 1)`,
+		string(zeroID), string(tenantID), string(userID), ts, ts); err != nil {
+		t.Fatalf("insert zero quota after 0006: %v", err)
+	}
+	for _, table := range []string{"quota_reservations", "usage_resets", "agent_usage_checkpoints", "online_sessions", "offline_overruns", "offline_conflicts"} {
+		var name string
+		if err := st.DB().QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, table).Scan(&name); err != nil {
+			t.Fatalf("missing M7 table %s: %v", table, err)
+		}
+	}
+	// Rerun is a no-op and checksum guarded.
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 6 {
+		t.Fatalf("rerun migration: v=%d err=%v", v, err)
+	}
+	// Online backup of upgraded DB restores with M7 tables, quota and integrity.
+	backupPath := filepath.Join(dir, "backup.db")
+	if err := st.BackupTo(ctx, backupPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := sqlite.Open(ctx, backupPath, store.Options{Clock: testutil.NewFixedClock(fixedNow())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	if v, err := restored.SchemaVersion(ctx); err != nil || v != 6 {
+		t.Fatalf("backup schema version=%d err=%v", v, err)
+	}
+	var count int
+	if err := restored.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM traffic_quotas WHERE tenant_id=?`, string(tenantID)).Scan(&count); err != nil || count != 2 {
+		t.Fatalf("backup quota count=%d err=%v", count, err)
+	}
+	var integrity string
+	if err := restored.DB().QueryRowContext(ctx, `PRAGMA integrity_check`).Scan(&integrity); err != nil || integrity != "ok" {
+		t.Fatalf("restored integrity=%q err=%v", integrity, err)
+	}
+	var reservationTable string
+	if err := restored.DB().QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name='quota_reservations'`).Scan(&reservationTable); err != nil {
+		t.Fatalf("restored M7 table missing: %v", err)
+	}
+	// M7 contract still runs on restored DB.
+	if _, err := restored.Accounting().ListGaps(ctx, mustScope(t, tenantID), nil, 10); err != nil {
+		t.Fatalf("restored M7 repository query: %v", err)
+	}
+}
+
+func mustScope(t *testing.T, tenantID domain.ID) domain.TenantScope {
+	t.Helper()
+	scope, err := domain.NewTenantScope(tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return scope
 }

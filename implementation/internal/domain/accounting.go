@@ -119,6 +119,8 @@ type TrafficUsageEvent struct {
 	WindowStart   time.Time `json:"window_start"`
 	WindowEnd     time.Time `json:"window_end"`
 	ReceivedAt    time.Time `json:"received_at"`
+	Source        string    `json:"source,omitempty"`
+	RestartID     string    `json:"restart_id,omitempty"`
 }
 
 func (e TrafficUsageEvent) Validate() error {
@@ -151,6 +153,12 @@ func (e TrafficUsageEvent) Validate() error {
 	}
 	if err := ValidateNonNegativeBytes("rx_bytes", e.RxBytes); err != nil {
 		return err
+	}
+	if e.Source != "" && e.Source != "core.traffic" {
+		return ValidationError("source", "unsupported usage event source")
+	}
+	if len(e.RestartID) > 128 {
+		return ValidationError("restart_id", "must be <= 128 characters")
 	}
 	if strings.TrimSpace(e.PayloadHash) == "" || len(e.PayloadHash) > 128 {
 		return ValidationError("payload_hash", "must be non-empty up to 128 characters")

@@ -177,6 +177,23 @@ func (r tenantRepo) GetBySlug(ctx context.Context, slug string) (domain.Tenant, 
 	return r.scan(row)
 }
 
+func (r tenantRepo) List(ctx context.Context) ([]domain.Tenant, error) {
+	rows, err := r.s.q().QueryContext(ctx, `SELECT id, slug, name, status, settings, created_at, updated_at, deleted_at FROM tenants ORDER BY created_at ASC, id ASC`)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.Tenant
+	for rows.Next() {
+		item, scanErr := r.scan(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
 func (r tenantRepo) Update(ctx context.Context, tenant domain.Tenant) error {
 	if err := tenant.Validate(); err != nil {
 		return err

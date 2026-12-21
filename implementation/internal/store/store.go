@@ -48,6 +48,7 @@ type Store interface {
 	Instances() InstanceRepository
 	Configurations() ServerConfigurationRepository
 	Usage() UsageRepository
+	Accounting() AccountingRepository
 	Users() ClientUserRepository
 	Credentials() UserCredentialRepository
 	AccessProfiles() AccessProfileRepository
@@ -67,6 +68,7 @@ type TenantRepository interface {
 	Create(ctx context.Context, tenant domain.Tenant) error
 	Get(ctx context.Context, id domain.ID) (domain.Tenant, error)
 	GetBySlug(ctx context.Context, slug string) (domain.Tenant, error)
+	List(ctx context.Context) ([]domain.Tenant, error)
 	Update(ctx context.Context, tenant domain.Tenant) error
 }
 
