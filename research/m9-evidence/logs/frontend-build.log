@@ -1,0 +1,54 @@
+
+> h2mp-web@0.9.0-m9 build
+> vue-tsc --noEmit && vite build
+
+vite v7.3.8 building client environment for production...
+transforming...
+Γ£ô 150 modules transformed.
+rendering chunks...
+computing gzip size...
+../internal/web/dist/index.html                                                              0.52 kB Γöé gzip:  0.32 kB
+../internal/web/dist/assets/AppSkeleton-C51RBBPv.css                                         0.04 kB Γöé gzip:  0.06 kB
+../internal/web/dist/assets/InstanceDetailView-BrTjOly3.css                                  0.06 kB Γöé gzip:  0.08 kB
+../internal/web/dist/assets/MonitoringView-0ITpQhkR.css                                      0.06 kB Γöé gzip:  0.08 kB
+../internal/web/dist/assets/SettingsView-BQ7AgR16.css                                        0.06 kB Γöé gzip:  0.08 kB
+../internal/web/dist/assets/OperationsView-CUo-JRlF.css                                      0.14 kB Γöé gzip:  0.14 kB
+../internal/web/dist/assets/SubscriptionDetailView-DOu8FXbe.css                              0.14 kB Γöé gzip:  0.14 kB
+../internal/web/dist/assets/UserDetailView-C2af3ezj.css                                      0.15 kB Γöé gzip:  0.14 kB
+../internal/web/dist/assets/GroupsView-Bdt7l3fy.css                                          0.22 kB Γöé gzip:  0.16 kB
+../internal/web/dist/assets/RolesView-iyDs7ZaB.css                                           0.36 kB Γöé gzip:  0.23 kB
+../internal/web/dist/assets/ApiExplorerView-CENpwif-.css                                     0.86 kB Γöé gzip:  0.39 kB
+../internal/web/dist/assets/index-DRp_fH1d.css                                              21.64 kB Γöé gzip:  5.13 kB
+../internal/web/dist/assets/AppSkeleton-Bk_FcuxD.js                                          0.39 kB Γöé gzip:  0.30 kB
+../internal/web/dist/assets/csv-DFTW3s7A.js                                                  0.77 kB Γöé gzip:  0.45 kB
+../internal/web/dist/assets/AppBarChart.vue_vue_type_script_setup_true_lang-XUc_iWJm.js      1.55 kB Γöé gzip:  0.81 kB
+../internal/web/dist/assets/AppLineChart.vue_vue_type_script_setup_true_lang-BR_LpkAS.js     2.51 kB Γöé gzip:  1.20 kB
+../internal/web/dist/assets/AppPagination.vue_vue_type_script_setup_true_lang-CKC6zNTD.js    2.57 kB Γöé gzip:  1.12 kB
+../internal/web/dist/assets/AppSavedViews.vue_vue_type_script_setup_true_lang-QlCk8wQb.js    3.26 kB Γöé gzip:  1.47 kB
+../internal/web/dist/assets/LoginView-BuDqk_3T.js                                            4.82 kB Γöé gzip:  1.74 kB
+../internal/web/dist/assets/SecurityView-V7id6wph.js                                         5.02 kB Γöé gzip:  1.83 kB
+../internal/web/dist/assets/LogsView-B5gIkYtT.js                                             5.15 kB Γöé gzip:  2.16 kB
+../internal/web/dist/assets/APIKeysView-CATZi9cL.js                                          6.27 kB Γöé gzip:  2.49 kB
+../internal/web/dist/assets/RolesView-BaCrF27a.js                                            6.42 kB Γöé gzip:  2.50 kB
+../internal/web/dist/assets/ApiExplorerView-CXi5FM1l.js                                      7.12 kB Γöé gzip:  2.95 kB
+../internal/web/dist/assets/GroupsView-BO7SNsu7.js                                           7.44 kB Γöé gzip:  2.85 kB
+../internal/web/dist/assets/AuditView-BAb5PX4T.js                                            7.52 kB Γöé gzip:  2.79 kB
+../internal/web/dist/assets/JobsView-eK9BSaSL.js                                             8.10 kB Γöé gzip:  3.02 kB
+../internal/web/dist/assets/ReconciliationView-C8ksWQqj.js                                   8.20 kB Γöé gzip:  2.99 kB
+../internal/web/dist/assets/InstancesView-ByATe1ug.js                                        8.88 kB Γöé gzip:  3.34 kB
+../internal/web/dist/assets/MonitoringView-DuXn-K5r.js                                       9.41 kB Γöé gzip:  3.59 kB
+../internal/web/dist/assets/SettingsView-28RckbXs.js                                         9.42 kB Γöé gzip:  3.08 kB
+../internal/web/dist/assets/AlertRulesView-ahBuqCY5.js                                       9.82 kB Γöé gzip:  3.40 kB
+../internal/web/dist/assets/AlertsView-Cq_vIHUH.js                                           9.97 kB Γöé gzip:  3.56 kB
+../internal/web/dist/assets/SubscriptionDetailView-DDv9OP2T.js                              10.61 kB Γöé gzip:  3.91 kB
+../internal/web/dist/assets/PlansView-Bbqwo1UL.js                                           12.06 kB Γöé gzip:  4.03 kB
+../internal/web/dist/assets/InstanceDetailView-CpWs-cbT.js                                  13.40 kB Γöé gzip:  4.42 kB
+../internal/web/dist/assets/AnalyticsView-1mcnYQg-.js                                       13.44 kB Γöé gzip:  4.46 kB
+../internal/web/dist/assets/BackupsView-euX25oqd.js                                         13.46 kB Γöé gzip:  4.33 kB
+../internal/web/dist/assets/OperationsView-DZ4rdvyo.js                                      14.25 kB Γöé gzip:  4.68 kB
+../internal/web/dist/assets/SubscriptionsView-DePBlZ27.js                                   16.65 kB Γöé gzip:  5.64 kB
+../internal/web/dist/assets/DashboardView-B1UeQ44m.js                                       19.16 kB Γöé gzip:  6.27 kB
+../internal/web/dist/assets/UsersView-C2JQQbNJ.js                                           23.55 kB Γöé gzip:  7.29 kB
+../internal/web/dist/assets/UserDetailView-5pqra3Yg.js                                      28.69 kB Γöé gzip:  7.80 kB
+../internal/web/dist/assets/index-B4QHcv0H.js                                              214.49 kB Γöé gzip: 77.25 kB
+Γ£ô built in 2.84s

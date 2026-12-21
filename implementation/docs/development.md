@@ -84,6 +84,25 @@ The PostgreSQL test suite creates/drops isolated temporary schemas per test. In 
 
 SQLite mode/permission tests run on Windows with mode enforcement skipped; the Linux SQLite/crypto test binaries verify `0700` directories and `0600` files on POSIX. See `docs/persistence.md` for schema/migration/security decisions.
 
+## M9 frontend / browser tests (embedded SPA)
+
+M9 adds a Node/Vue toolchain under `implementation/web` and embeds the production build from `implementation/internal/web/dist`. Node/npm are build/test-only; Go builds/tests remain CGO-free and do not require Node.
+
+```powershell
+Set-Location implementation/web
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build          # writes ../internal/web/dist (committed for offline Go builds)
+npm run test:e2e       # starts go run ./scripts/e2e-server (real SQLite server) on 127.0.0.1:18080
+```
+
+- The Playwright web server is a test-only fixture (`scripts/e2e-server`) using the real server/API/SQLite; it seeds a tenant/profile/instance and logs in as `owner` / `e2e-owner-passphrase-123` for preview. It is not a production entrypoint.
+- Linux/PostgreSQL/WSL regression harness: `implementation/scripts/m9-linux-tests.ps1` (cross-compiles Linux test binaries, runs SQLite full contracts, API/app/server/CLI/clientconfig tests, M9 backup/cron/monitor/logging/embedded-SPA tests and real PostgreSQL 16.2 contracts via `research/m2-evidence/run_m2_linux_tests.sh`).
+- Evidence commands/logs are archived under `research/m9-evidence/`; the M9 completion report records exact results and skipped/not-verified items.
+- Race detector remains **NOT VERIFIED** on this Windows/WSL environment without GCC/CGO; no pass is claimed.
+
 `scripts/build.ps1`/`build.sh` inject the version/commit/date/dirty values and also generate a placeholder `dist/manifest.json`, `dist/manifest.sig`, `dist/public.key` using an **ephemeral test key** through the Go release test (`TestPlaceholderArtifactsForBuiltBinary`). No production signing key is created or stored in M0.
 
 ## CLI behavior (M0)

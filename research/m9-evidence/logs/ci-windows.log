@@ -1,0 +1,269 @@
+== gofmt -l . ==
+AC6 format: PASS
+
+== go vet ./... ==
+AC6 vet: PASS
+
+== go test -count=1 ./... ==
+?   	h2mp.local/h2mp/cmd/h2mp	[no test files]
+?   	h2mp.local/h2mp/cmd/h2mp-agent	[no test files]
+?   	h2mp.local/h2mp/cmd/h2mp-authd	[no test files]
+ok  	h2mp.local/h2mp/cmd/h2mp-helper	2.280s
+?   	h2mp.local/h2mp/cmd/h2mp-server	[no test files]
+ok  	h2mp.local/h2mp/internal/agent	6.834s
+ok  	h2mp.local/h2mp/internal/agentgw	3.210s
+ok  	h2mp.local/h2mp/internal/agentproto	0.942s
+ok  	h2mp.local/h2mp/internal/api	20.594s
+ok  	h2mp.local/h2mp/internal/app	13.492s
+ok  	h2mp.local/h2mp/internal/authd	2.307s
+ok  	h2mp.local/h2mp/internal/backup	0.948s
+ok  	h2mp.local/h2mp/internal/cli	2.970s
+ok  	h2mp.local/h2mp/internal/clientconfig	0.974s
+ok  	h2mp.local/h2mp/internal/config	1.163s
+ok  	h2mp.local/h2mp/internal/core	3.206s
+ok  	h2mp.local/h2mp/internal/crypto	2.727s
+ok  	h2mp.local/h2mp/internal/domain	1.289s
+ok  	h2mp.local/h2mp/internal/helper	2.548s
+ok  	h2mp.local/h2mp/internal/logging	2.675s
+ok  	h2mp.local/h2mp/internal/monitor	1.628s
+ok  	h2mp.local/h2mp/internal/ops	4.859s
+ok  	h2mp.local/h2mp/internal/release	1.609s
+ok  	h2mp.local/h2mp/internal/schedule	1.247s
+ok  	h2mp.local/h2mp/internal/server	3.532s
+?   	h2mp.local/h2mp/internal/store	[no test files]
+ok  	h2mp.local/h2mp/internal/store/migrations	2.353s
+ok  	h2mp.local/h2mp/internal/store/postgres	0.415s
+ok  	h2mp.local/h2mp/internal/store/sqlite	7.090s
+?   	h2mp.local/h2mp/internal/store/storetest	[no test files]
+ok  	h2mp.local/h2mp/internal/testutil	2.031s
+ok  	h2mp.local/h2mp/internal/version	1.381s
+ok  	h2mp.local/h2mp/internal/web	2.125s
+?   	h2mp.local/h2mp/scripts/e2e-server	[no test files]
+AC6 unit/integration tests: PASS
+
+== go test -race ./... ==
+go.exe : # runtime/cgo
+At D:\Project\hy\implementation\scripts\ci.ps1:38 char:14
++ $raceLines = & go test -race ./... 2>&1
++              ~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (# runtime/cgo:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+cgo: C compiler "gcc" not found: exec: "gcc": executable file not found in %PATH%
+FAIL	h2mp.local/h2mp/cmd/h2mp [build failed]
+FAIL	h2mp.local/h2mp/cmd/h2mp-agent [build failed]
+FAIL	h2mp.local/h2mp/cmd/h2mp-authd [build failed]
+FAIL	h2mp.local/h2mp/cmd/h2mp-helper [build failed]
+FAIL	h2mp.local/h2mp/cmd/h2mp-server [build failed]
+FAIL	h2mp.local/h2mp/internal/agent [build failed]
+FAIL	h2mp.local/h2mp/internal/agentgw [build failed]
+FAIL	h2mp.local/h2mp/internal/agentproto [build failed]
+FAIL	h2mp.local/h2mp/internal/api [build failed]
+FAIL	h2mp.local/h2mp/internal/app [build failed]
+FAIL	h2mp.local/h2mp/internal/authd [build failed]
+FAIL	h2mp.local/h2mp/internal/backup [build failed]
+FAIL	h2mp.local/h2mp/internal/cli [build failed]
+FAIL	h2mp.local/h2mp/internal/clientconfig [build failed]
+FAIL	h2mp.local/h2mp/internal/config [build failed]
+FAIL	h2mp.local/h2mp/internal/core [build failed]
+FAIL	h2mp.local/h2mp/internal/crypto [build failed]
+FAIL	h2mp.local/h2mp/internal/domain [build failed]
+FAIL	h2mp.local/h2mp/internal/helper [build failed]
+FAIL	h2mp.local/h2mp/internal/logging [build failed]
+FAIL	h2mp.local/h2mp/internal/monitor [build failed]
+FAIL	h2mp.local/h2mp/internal/ops [build failed]
+FAIL	h2mp.local/h2mp/internal/release [build failed]
+FAIL	h2mp.local/h2mp/internal/schedule [build failed]
+FAIL	h2mp.local/h2mp/internal/server [build failed]
+?   	h2mp.local/h2mp/internal/store	[no test files]
+FAIL	h2mp.local/h2mp/internal/store/migrations [build failed]
+FAIL	h2mp.local/h2mp/internal/store/postgres [build failed]
+FAIL	h2mp.local/h2mp/internal/store/sqlite [build failed]
+?   	h2mp.local/h2mp/internal/store/storetest	[no test files]
+FAIL	h2mp.local/h2mp/internal/testutil [build failed]
+FAIL	h2mp.local/h2mp/internal/version [build failed]
+FAIL	h2mp.local/h2mp/internal/web [build failed]
+FAIL	h2mp.local/h2mp/scripts/e2e-server [build failed]
+FAIL
+
+AC6 race: NOT VERIFIED - Go race detector requires a C compiler (gcc) not available in this environment
+
+== fuzz short seed run ==
+fuzz: elapsed: 3s, gathering baseline coverage: 0/324 completed
+fuzz: elapsed: 4s, gathering baseline coverage: 324/324 completed, now fuzzing with 8 workers
+fuzz: elapsed: 6s, execs: 43123 (14371/sec), new interesting: 2 (total: 326)
+fuzz: elapsed: 6s, execs: 43123 (0/sec), new interesting: 2 (total: 326)
+PASS
+ok  	h2mp.local/h2mp/internal/release	7.258s
+AC6 fuzz seed: PASS
+
+== M0 static constraints / secret / provenance / layout ==
+=== RUN   TestM0RequiredLayout
+--- PASS: TestM0RequiredLayout (0.00s)
+=== RUN   TestM1RequiredLayout
+--- PASS: TestM1RequiredLayout (0.00s)
+=== RUN   TestM0StaticConstraints
+--- PASS: TestM0StaticConstraints (0.06s)
+=== RUN   TestM0SecretScan
+--- PASS: TestM0SecretScan (0.05s)
+=== RUN   TestM0Provenance
+--- PASS: TestM0Provenance (0.04s)
+PASS
+ok  	h2mp.local/h2mp/internal/testutil	1.183s
+STATIC: PASS
+AC6 static/secret/provenance: PASS
+AC7 provenance: PASS
+
+== build windows/amd64 ==
+== build linux/amd64 ==
+== generate placeholder manifest (ephemeral test key only) ==
+=== RUN   TestPlaceholderArtifactsForBuiltBinary
+--- PASS: TestPlaceholderArtifactsForBuiltBinary (0.06s)
+PASS
+ok  	h2mp.local/h2mp/internal/release	0.928s
+== verify generated placeholder manifest ==
+=== RUN   TestVerifyGeneratedArtifacts
+--- PASS: TestVerifyGeneratedArtifacts (0.00s)
+PASS
+ok  	h2mp.local/h2mp/internal/release	0.913s
+BUILD: PASS
+artifacts: D:\Project\hy\implementation\dist\h2mp.exe , D:\Project\hy\implementation\dist\h2mp , D:\Project\hy\implementation\dist\h2mp-server.exe , D:\Project\hy\implementation\dist\h2mp-server , D:\Project\hy\implementation\dist\h2mp-helper.exe , D:\Project\hy\implementation\dist\h2mp-helper , D:\Project\hy\implementation\dist\h2mp-agent.exe , D:\Project\hy\implementation\dist\h2mp-agent , D:\Project\hy\implementation\dist\h2mp-authd.exe , D:\Project\hy\implementation\dist\h2mp-authd , D:\Project\hy\implementation\dist/manifest.json , D:\Project\hy\implementation\dist/manifest.sig , D:\Project\hy\implementation\dist/public.key
+
+== AC1: build artifacts ==
+AC1: PASS
+D:\Project\hy\implementation\dist\h2mp: go1.27.3
+	path	h2mp.local/h2mp/cmd/h2mp
+	mod	h2mp.local/h2mp	(devel)	
+	dep	github.com/dustin/go-humanize	v1.1.0	h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
+	dep	github.com/google/uuid	v1.6.0	h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
+	dep	github.com/remyoudompheng/bigfft	v0.0.0-20230129092748-24d4a6f8daec	h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=
+	dep	golang.org/x/crypto	v0.62.0	h1:fnfBGeDTM7ALeYoo88VbAksoKfWscObCOiUvImAbwZo=
+	dep	golang.org/x/sys	v0.51.0	h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=
+	dep	gopkg.in/yaml.v3	v3.0.1	h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
+	dep	modernc.org/libc	v1.80.1	h1:ejn7HtTV3GknNKbklqWQ1nvUrfX8mTxs1D+xp/JQwy4=
+	dep	modernc.org/mathutil	v1.7.1	h1:GCZVGXdaN8gTqB1Mf/usp1Y/hSqgI2vAGGP4jZMCxOU=
+	dep	modernc.org/memory	v1.12.1	h1:nFMiWrpStgZczNl6XI9GnIk/rWhYIyHGUaR04pGbp9g=
+	dep	modernc.org/sqlite	v1.64.0	h1:xCoLcRc2g33gLkmaRrcsJLitr4TRMQGGb3H4HYs3mbM=
+	dep	rsc.io/qr	v0.2.0	h1:6vBLea5/NRMVTz8V66gipeLycZMl/+UlFmk8DvqQ6WY=
+	build	-buildmode=exe
+	build	-compiler=gc
+	build	-trimpath=true
+	build	DefaultGODEBUG=tracebacklabels=0,x509sslcertoverrideplatform=0
+	build	CGO_ENABLED=0
+	build	GOARCH=amd64
+	build	GOOS=linux
+	build	GOAMD64=v1
+	build	vcs=git
+	build	vcs.revision=602c3d112dd15087fa0c65ca5b756b9b7b6c57b9
+	build	vcs.time=2026-12-21T14:37:25Z
+	build	vcs.modified=true
+== AC2: version output ==
+AC2: PASS
+== AC3: CLI behavior and no side effects ==
+AC3: PASS
+== AC4: config/redaction and logging tests ==
+=== RUN   TestResolvePrecedence
+--- PASS: TestResolvePrecedence (0.00s)
+=== RUN   TestResolveEmptyEnvIsPresent
+--- PASS: TestResolveEmptyEnvIsPresent (0.00s)
+=== RUN   TestJSONFileLoader
+--- PASS: TestJSONFileLoader (0.06s)
+=== RUN   TestPatternRedactor
+=== RUN   TestPatternRedactor/password
+=== RUN   TestPatternRedactor/token
+=== RUN   TestPatternRedactor/bearer
+=== RUN   TestPatternRedactor/api_key
+=== RUN   TestPatternRedactor/plain
+--- PASS: TestPatternRedactor (0.00s)
+    --- PASS: TestPatternRedactor/password (0.00s)
+    --- PASS: TestPatternRedactor/token (0.00s)
+    --- PASS: TestPatternRedactor/bearer (0.00s)
+    --- PASS: TestPatternRedactor/api_key (0.00s)
+    --- PASS: TestPatternRedactor/plain (0.00s)
+PASS
+ok  	h2mp.local/h2mp/internal/config	1.144s
+=== RUN   TestBufferBoundedNewestFirstFilterAndRedaction
+--- PASS: TestBufferBoundedNewestFirstFilterAndRedaction (0.00s)
+=== RUN   TestLoggerRedactsSecretsAndHasFields
+--- PASS: TestLoggerRedactsSecretsAndHasFields (0.00s)
+=== RUN   TestLoggerWithAndAttrRedaction
+--- PASS: TestLoggerWithAndAttrRedaction (0.00s)
+=== RUN   TestLoggerConfigurationErrors
+--- PASS: TestLoggerConfigurationErrors (0.00s)
+PASS
+ok  	h2mp.local/h2mp/internal/logging	1.119s
+AC4: PASS
+== AC5: manifest verification ==
+=== RUN   TestCanonicalDeterministic
+--- PASS: TestCanonicalDeterministic (0.00s)
+=== RUN   TestSignVerifyRoundTrip
+--- PASS: TestSignVerifyRoundTrip (0.00s)
+=== RUN   TestVerifyRejectsTamperAndWrongKey
+--- PASS: TestVerifyRejectsTamperAndWrongKey (0.00s)
+=== RUN   TestValidateAndDecodeFailClosed
+=== RUN   TestValidateAndDecodeFailClosed/empty
+=== RUN   TestValidateAndDecodeFailClosed/malformed_json
+=== RUN   TestValidateAndDecodeFailClosed/unknown_field
+=== RUN   TestValidateAndDecodeFailClosed/trailing_data
+=== RUN   TestValidateAndDecodeFailClosed/unsupported_format
+=== RUN   TestValidateAndDecodeFailClosed/missing_artifact
+=== RUN   TestValidateAndDecodeFailClosed/bad_digest
+=== RUN   TestValidateAndDecodeFailClosed/negative_size
+=== RUN   TestValidateAndDecodeFailClosed/bad_timestamp
+--- PASS: TestValidateAndDecodeFailClosed (0.00s)
+    --- PASS: TestValidateAndDecodeFailClosed/empty (0.00s)
+    --- PASS: TestValidateAndDecodeFailClosed/malformed_json (0.00s)
+    --- PASS: TestValidateAndDecodeFailClosed/unknown_field (0.00s)
+    --- PASS: TestValidateAndDecodeFailClosed/trailing_data (0.00s)
+    --- PASS: TestValidateAndDecodeFailClosed/unsupported_format (0.00s)
+    --- PASS: TestValidateAndDecodeFailClosed/missing_artifact (0.00s)
+    --- PASS: TestValidateAndDecodeFailClosed/bad_digest (0.00s)
+    --- PASS: TestValidateAndDecodeFailClosed/negative_size (0.00s)
+    --- PASS: TestValidateAndDecodeFailClosed/bad_timestamp (0.00s)
+=== RUN   TestPlaceholderArtifactsForBuiltBinary
+    manifest_test.go:152: H2MP_RELEASE_ARTIFACT not set
+--- SKIP: TestPlaceholderArtifactsForBuiltBinary (0.00s)
+=== RUN   TestVerifyGeneratedArtifacts
+    manifest_test.go:192: H2MP_M0_MANIFEST_DIR not set
+--- SKIP: TestVerifyGeneratedArtifacts (0.00s)
+=== RUN   FuzzDecodeManifest
+=== RUN   FuzzDecodeManifest/seed#0
+=== RUN   FuzzDecodeManifest/seed#1
+=== RUN   FuzzDecodeManifest/seed#2
+=== RUN   FuzzDecodeManifest/seed#3
+=== RUN   FuzzDecodeManifest/seed#4
+--- PASS: FuzzDecodeManifest (0.00s)
+    --- PASS: FuzzDecodeManifest/seed#0 (0.00s)
+    --- PASS: FuzzDecodeManifest/seed#1 (0.00s)
+    --- PASS: FuzzDecodeManifest/seed#2 (0.00s)
+    --- PASS: FuzzDecodeManifest/seed#3 (0.00s)
+    --- PASS: FuzzDecodeManifest/seed#4 (0.00s)
+PASS
+ok  	h2mp.local/h2mp/internal/release	0.893s
+=== RUN   TestVerifyGeneratedArtifacts
+--- PASS: TestVerifyGeneratedArtifacts (0.00s)
+PASS
+ok  	h2mp.local/h2mp/internal/release	0.934s
+AC5 tampered manifest rejected: PASS
+AC5: PASS
+== AC7/AC6 static constraints, secret scan, provenance ==
+== M0 static constraints / secret / provenance / layout ==
+=== RUN   TestM0RequiredLayout
+--- PASS: TestM0RequiredLayout (0.00s)
+=== RUN   TestM1RequiredLayout
+--- PASS: TestM1RequiredLayout (0.01s)
+=== RUN   TestM0StaticConstraints
+--- PASS: TestM0StaticConstraints (0.14s)
+=== RUN   TestM0SecretScan
+--- PASS: TestM0SecretScan (0.06s)
+=== RUN   TestM0Provenance
+--- PASS: TestM0Provenance (0.04s)
+PASS
+ok  	h2mp.local/h2mp/internal/testutil	1.198s
+STATIC: PASS
+AC7: PASS
+== AC8: deliberately broken test must fail the gate ==
+AC8 deliberate failing test rejected: PASS
+M0 ACCEPTANCE: PASS
+
+CI: PASS

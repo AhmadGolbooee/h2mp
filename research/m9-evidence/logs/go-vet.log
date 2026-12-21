@@ -1,0 +1,1 @@
+command: go vet ./...`nno output (PASS)`nexit=0`n

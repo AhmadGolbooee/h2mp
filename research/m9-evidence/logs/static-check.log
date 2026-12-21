@@ -1,0 +1,14 @@
+== M0 static constraints / secret / provenance / layout ==
+=== RUN   TestM0RequiredLayout
+--- PASS: TestM0RequiredLayout (0.00s)
+=== RUN   TestM1RequiredLayout
+--- PASS: TestM1RequiredLayout (0.00s)
+=== RUN   TestM0StaticConstraints
+--- PASS: TestM0StaticConstraints (0.08s)
+=== RUN   TestM0SecretScan
+--- PASS: TestM0SecretScan (0.05s)
+=== RUN   TestM0Provenance
+--- PASS: TestM0Provenance (0.03s)
+PASS
+ok  	h2mp.local/h2mp/internal/testutil	0.968s
+STATIC: PASS

@@ -1,0 +1,21 @@
+
+> h2mp-web@0.9.0-m9 test
+> vitest run
+
+
+ RUN  v4.1.12 D:/Project/hy/implementation/web
+
+node.exe : (node:1608) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+At line:1 char:1
++ & "D:\App\nodejs/node.exe" "D:\App\nodejs/node_modules/npm/bin/npm-cl ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((node:1608) Exp...s not provided.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+ Test Files  5 passed (5)
+      Tests  23 passed (23)
+   Start at  22:29:30
+   Duration  2.61s (transform 736ms, setup 0ms, import 1.42s, tests 306ms, environment 7.60s)
+

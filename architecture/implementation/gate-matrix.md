@@ -103,3 +103,21 @@
 2. E risks are not "fixed" but must have named owner acknowledgment (project owner) and their mitigations tested; any scope change (e.g., public distribution) reopens E-01 and related legal gates.
 3. A gate closure is recorded in the milestone acceptance evidence and in `research/phase5-progress.md`/future implementation logs; an open gate may block only its affected component/milestone, not unrelated parallel work.
 4. Phase 4 PoC evidence satisfies only what it actually executed; items marked "Not validated (gap)" (root helper/firewall) must not be treated as validated until C gates pass.
+
+## 7. M9 evidence note (expanded M9 scope; M10–M13 not started)
+
+The owner explicitly expanded M9 before implementation (`research/m9-preflight-report.md`), so M9 also delivers the management modules listed there. Status from `research/m9-completion-report.md` and `research/m9-evidence/`:
+
+| Gate | M9 status | Evidence / residual scope |
+|---|---|---|
+| G-B20 | PASS | In-repo accessible Vue design system chosen instead of third-party UI runtime for strict CSP; component unit tests, Playwright Axe scans (no serious/critical); English baseline; browser matrix modern evergreen/es2022; `docs/m9-design-system.md`. RTL/additional locales deferred (F-12). |
+| G-C18 | PASS | Strict CSP header (`script-src 'self'`, `style-src 'self'`, no `unsafe-inline`), no `v-html`/inline styles/inline scripts, cookie session + CSRF, storage/URL scan, keyboard/mobile/axe Playwright tests, embedded SPA served by CP; `docs/m9-frontend.md` + evidence logs. |
+| G-C16 | PASS (strengthened) | Existing M2/M8 authz/CSRF/RBAC tests remain; M9 adds RBAC write-denial, tenant isolation across all new resources, secret/recovery-key canary redaction, API explorer same-session/CSRF behavior; M0–M8 suites pass on Windows/Linux/PostgreSQL. |
+| G-C17 | PASS / PARTIAL | API/CLI/shared-renderer parity and fixtures remain green; M9 adds UI using the same APIs/renderer (public subscription fetch/rotate/revoke in Playwright); OpenAPI-generated client/SDK generation is not executed (backlog F-14). |
+| G-C15 | PASS (M9 canaries) | No secret/recovery key/token in API responses, logs, audit, exports, restore verify/list; `TestM9RBACSecretHandlingAndRecoveryKeyRedaction` + Playwright storage/DOM scans. Full cross-module disk/log persistence canaries remain future work with F-08. |
+| G-C19 | PASS / PARTIAL | Local monitoring collector, alert rules/evaluator/dedupe/silence, bounded redacted log ring, DB-leased scheduled jobs, retention cleanup and in-app notification center implemented/tested. Disk-full/stress durability, distributed workers, external channels and retention boundary disk-fill evidence remain M11/G-C19/F-02/F-09. |
+| G-B19 | PASS defaults exposed; retention job partial | Retention defaults exposed via system info; M9 retention job cleans bounded metrics/backups; full storage sizing/disk-full validation remains G-D08/M11. |
+| G-B21 | Deferred | External notification channels not implemented (in-app only); tracked as F-02 in `architecture/implementation/future-platform-capabilities.md`. No mock endpoints. |
+| Backup/restore | PASS local SQLite isolated restore; PARTIAL DR | Encrypted manual/scheduled SQLite control-plane backup, verify, preview and isolated workspace restore with integrity/schema checks; live cutover/PostgreSQL/node DR remains M11/M12 (F-03). |
+
+M10 (ACME/certificates/firewall/port hopping), M12 (remote mTLS Agent/multi-server) and M13 (final hardening) are not authorized or implemented at M9.

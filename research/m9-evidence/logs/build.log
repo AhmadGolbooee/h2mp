@@ -1,0 +1,14 @@
+== build windows/amd64 ==
+== build linux/amd64 ==
+== generate placeholder manifest (ephemeral test key only) ==
+=== RUN   TestPlaceholderArtifactsForBuiltBinary
+--- PASS: TestPlaceholderArtifactsForBuiltBinary (0.09s)
+PASS
+ok  	h2mp.local/h2mp/internal/release	0.910s
+== verify generated placeholder manifest ==
+=== RUN   TestVerifyGeneratedArtifacts
+--- PASS: TestVerifyGeneratedArtifacts (0.00s)
+PASS
+ok  	h2mp.local/h2mp/internal/release	0.831s
+BUILD: PASS
+artifacts: D:\Project\hy\implementation\dist\h2mp.exe , D:\Project\hy\implementation\dist\h2mp , D:\Project\hy\implementation\dist\h2mp-server.exe , D:\Project\hy\implementation\dist\h2mp-server , D:\Project\hy\implementation\dist\h2mp-helper.exe , D:\Project\hy\implementation\dist\h2mp-helper , D:\Project\hy\implementation\dist\h2mp-agent.exe , D:\Project\hy\implementation\dist\h2mp-agent , D:\Project\hy\implementation\dist\h2mp-authd.exe , D:\Project\hy\implementation\dist\h2mp-authd , D:\Project\hy\implementation\dist/manifest.json , D:\Project\hy\implementation\dist/manifest.sig , D:\Project\hy\implementation\dist/public.key

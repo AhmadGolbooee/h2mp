@@ -1,0 +1,4 @@
+command: gofmt -l .
+
+no unformatted files
+exit=0
