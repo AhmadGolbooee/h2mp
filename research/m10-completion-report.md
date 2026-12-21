@@ -489,8 +489,9 @@ approval.**
   - `c25a971` — `feat(m10): add certificates firewall ports hopping SPA pages`
   - `8be2e43` — `test(m10): assert firewall snapshot directory and file modes`
   - `ff2b1a2` — `test(m10): verify Agent network task execution through typed helper`
-  - this docs/evidence/completion-report commit (hash recorded in final
-    hash-record follow-up commit updating this section/progress).
+  - `31cf9fd` — `docs(m10): add API/backend/frontend docs, evidence and 25-section completion report`
+  - final hash-record follow-up commit updating this hash list/progress and
+    refreshing the final Windows/CI logs after the added Agent test.
 - Evidence: `research/m10-evidence/README.md`,
   `research/m10-evidence/run_m10_core_hopping_e2e.sh`,
   `research/m10-evidence/logs/{gofmt,go-vet,go-test-windows,go-test-race,ci-windows,static-check,frontend-typecheck,frontend-lint,frontend-unit,frontend-build,playwright-e2e,m10-linux-tests,core-hopping-e2e}.log`.
