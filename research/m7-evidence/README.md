@@ -3,6 +3,7 @@
 - **Base:** M6 at `49aebae`; M0–M6 history/ADRs preserved.
 - **Preflight + approved decisions:** `research/m7-preflight-report.md` (all ten decisions recorded in §15).
 - **Completion report:** `research/m7-completion-report.md`.
+- **Implementation commits:** `0593c81` (migration 0006/domain/repositories), `88e0515` (Agent poller/WAL/upload/sessions-kick), `1cb612a` (CP accounting/quota/reservations/gaps/APIs + authd offline quota reconcile), `af2c666` (real pinned-Core E2E harness/unit/docs), `2729f3c` (preflight decisions/completion report/evidence/progress) + hash-record follow-up.
 - **Environment:** Windows Go `1.27.3` amd64 for portable tests/CI/build; WSL2 Ubuntu 24.04.5 root + systemd 255 for Linux/real pinned-Core tests; PostgreSQL 16.2 portable in WSL for dual-dialect contracts/upgrade; no GCC/CGO on Windows or WSL (race **NOT VERIFIED**).
 - **Core provenance:** pinned official Hysteria `v2.14.1` commit `9e099131c474a699d2c310bab676d0d717c497f0`; reproducible build SHA-256 `a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2`, size `25313440` (`core-build.log`; full build output in `m7-linux-tests.log`). No Core modifications/fork/alternative core.
 

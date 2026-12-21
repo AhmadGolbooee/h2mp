@@ -181,7 +181,8 @@ M7 E2E detailed coverage in evidence README §real Core E2E: real pinned Core of
 - `88e0515` — M7: add Agent stats poller, durable accounting WAL, usage upload and internal sessions/kick
 - `1cb612a` — M7: implement CP accounting/quota/reservations/gaps/sessions APIs and authd offline quota reconciliation
 - `af2c666` — M7: add real pinned-Core E2E harness, Agent unit runtime dir and accounting/quota documentation
-- Report/evidence/progress commit: recorded in `research/m7-evidence/README.md` and the follow-up hash-record commit (this report is committed with evidence; no prior history rewritten).
+- `2729f3c` — M7: add preflight decisions, completion report, evidence and progress log (+ this hash-record follow-up commit)
+- No prior history rewritten; untracked M2 fast-verification files preserved untouched.
 - Prior history preserved (`49aebae` M6 + earlier); untracked M2 fast-verification files preserved untouched.
 
 ## 20. Scope confirmation and stop
