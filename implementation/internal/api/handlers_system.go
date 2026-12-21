@@ -3,7 +3,6 @@ package api
 import (
 	"net/http"
 
-	"h2mp.local/h2mp/internal/config"
 	"h2mp.local/h2mp/internal/domain"
 )
 
@@ -26,22 +25,10 @@ func (h *Handler) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
-	installation, err := h.svc.Store().Installation().Get(r.Context())
+	view, err := h.svc.SystemInfo(r.Context(), principalFromContext(r.Context()))
 	if err != nil {
-		if domain.IsCode(err, domain.ProblemNotFound) {
-			writeJSON(w, http.StatusOK, map[string]any{"version": h.svc.Version(), "bootstrapped": false, "retention_defaults": config.DefaultRetention()})
-			return
-		}
 		h.writeProblem(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"version":            h.svc.Version(),
-		"bootstrapped":       true,
-		"instance_name":      installation.InstanceName,
-		"profile":            string(installation.Profile),
-		"schema_version":     installation.SchemaVersion,
-		"timezone":           installation.Timezone,
-		"retention_defaults": config.DefaultRetention(),
-	})
+	writeJSON(w, http.StatusOK, view)
 }

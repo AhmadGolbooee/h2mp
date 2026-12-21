@@ -28,6 +28,48 @@ func (h *Handler) registerRoutes() {
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/system/health", Handler: h.handleSystemHealth, Auth: authAny,
 		Documented: true, OperationID: "getSystemHealth", Summary: "Authenticated system health summary", Tags: []string{"system"}})
 
+	// M9 platform preferences, dashboard, search and system tools.
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/preferences/dashboard", Handler: h.handleGetDashboardPreference, Auth: authAny,
+		Documented: true, OperationID: "getDashboardPreference", Summary: "Get administrator dashboard layout preference", Tags: []string{"preferences"}})
+	h.register(route{Method: http.MethodPut, Path: "/api/v1/preferences/dashboard", Handler: h.handleUpdateDashboardPreference, Auth: authAny,
+		JSONBody: true, Documented: true, OperationID: "updateDashboardPreference", Summary: "Update dashboard widgets/layout/refresh preference", Tags: []string{"preferences"}, RequestBody: "DashboardPreferenceRequest"})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/saved-views", Handler: h.handleListSavedViews, Auth: authAny,
+		Documented: true, OperationID: "listSavedViews", Summary: "List saved table views", Tags: []string{"preferences"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/saved-views", Handler: h.handleCreateSavedView, Auth: authAny,
+		JSONBody: true, Documented: true, OperationID: "createSavedView", Summary: "Create saved table view", Tags: []string{"preferences"}, RequestBody: "SavedViewRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/saved-views/{id}", Handler: h.handleUpdateSavedView, Auth: authAny,
+		JSONBody: true, Documented: true, OperationID: "updateSavedView", Summary: "Update saved table view", Tags: []string{"preferences"}, RequestBody: "SavedViewRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/saved-views/{id}", Handler: h.handleDeleteSavedView, Auth: authAny,
+		Documented: true, OperationID: "deleteSavedView", Summary: "Delete saved table view", Tags: []string{"preferences"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/dashboard", Handler: h.handleDashboard, Auth: authAny,
+		Documented: true, OperationID: "getDashboard", Summary: "Aggregated dashboard widgets from real backend data", Tags: []string{"dashboard"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/search", Handler: h.handleGlobalSearch, Auth: authAny,
+		Documented: true, OperationID: "globalSearch", Summary: "Permission-aware global search", Tags: []string{"search"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/system/logs", Handler: h.handleSystemLogs, Auth: authAny, Permission: "diagnostics:read",
+		Documented: true, OperationID: "listSystemLogs", Summary: "Bounded redacted in-memory log viewer", Tags: []string{"system"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/system/settings", Handler: h.handleGetSystemSettings, Auth: authAny,
+		Documented: true, OperationID: "getSystemSettings", Summary: "Get validated M9 system settings", Tags: []string{"system"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/system/settings", Handler: h.handleUpdateSystemSettings, Auth: authAny, Permission: "settings:write",
+		JSONBody: true, Documented: true, OperationID: "updateSystemSettings", Summary: "Update validated M9 system settings", Tags: []string{"system"}, RequestBody: "SystemSettingsRequest"})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/system/security", Handler: h.handleSecurityDashboard, Auth: authAny, Permission: "audit:read",
+		Documented: true, OperationID: "getSecurityDashboard", Summary: "Security dashboard summary", Tags: []string{"security"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/config-templates", Handler: h.handleListConfigTemplates, Auth: authAny, Permission: "instance:read",
+		Documented: true, OperationID: "listConfigTemplates", Summary: "Approved built-in core configuration templates", Tags: []string{"instances"}})
+
+	// M9 user organization and advanced user management.
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/user-groups", Handler: h.handleListUserGroups, Auth: authAny, Permission: "user:read",
+		Documented: true, OperationID: "listUserGroups", Summary: "List organizational user groups", Tags: []string{"users"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/user-groups", Handler: h.handleCreateUserGroup, Auth: authAny, Permission: "user:write",
+		JSONBody: true, Documented: true, OperationID: "createUserGroup", Summary: "Create organizational user group", Tags: []string{"users"}, RequestBody: "UserGroupRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/user-groups/{id}", Handler: h.handleGetUserGroup, Auth: authAny, Permission: "user:read",
+		Documented: true, OperationID: "getUserGroup", Summary: "Get user group and members", Tags: []string{"users"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/user-groups/{id}", Handler: h.handleUpdateUserGroup, Auth: authAny, Permission: "user:write",
+		JSONBody: true, Documented: true, OperationID: "updateUserGroup", Summary: "Update user group", Tags: []string{"users"}, RequestBody: "UserGroupRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/user-groups/{id}", Handler: h.handleDeleteUserGroup, Auth: authAny, Permission: "user:write",
+		Documented: true, OperationID: "deleteUserGroup", Summary: "Delete user group", Tags: []string{"users"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPut, Path: "/api/v1/user-groups/{id}/members", Handler: h.handleReplaceGroupMembers, Auth: authAny, Permission: "user:write",
+		JSONBody: true, Documented: true, OperationID: "replaceUserGroupMembers", Summary: "Replace group membership", Tags: []string{"users"}, RequestBody: "GroupMembersRequest"})
+
 	// Session-only endpoints.
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/auth/logout", Handler: h.handleLogout, Auth: authSession,
 		AllowMustChange: true, Documented: true, OperationID: "logout", Summary: "Revoke current session", Tags: []string{"auth"}, SuccessStatus: http.StatusNoContent})
@@ -141,6 +183,16 @@ func (h *Handler) registerRoutes() {
 		Documented: true, OperationID: "listUsers", Summary: "List client users", Tags: []string{"users"}})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/users", Handler: h.handleCreateUser, Auth: authAny, Permission: "user:write",
 		JSONBody: true, Idempotent: true, CacheResponse: false, Documented: true, OperationID: "createUser", Summary: "Create client user with one-time credential", Tags: []string{"users"}, RequestBody: "CreateUserRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/users/export", Handler: h.handleExportUsers, Auth: authAny, Permission: "user:read",
+		Documented: true, OperationID: "exportUsers", Summary: "Export users (CSV/JSON, secrets excluded)", Tags: []string{"users"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/users/bulk/preview", Handler: h.handleBulkUsersPreview, Auth: authAny,
+		JSONBody: true, Documented: true, OperationID: "previewBulkUsers", Summary: "Preview safe bulk user action", Tags: []string{"users"}, RequestBody: "BulkUsersRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/users/bulk/execute", Handler: h.handleBulkUsersExecute, Auth: authAny,
+		JSONBody: true, Documented: true, OperationID: "executeBulkUsers", Summary: "Execute safe bulk user action with per-item results", Tags: []string{"users"}, RequestBody: "BulkUsersRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/users/import/preview", Handler: h.handleImportUsers(true), Auth: authAny, Permission: "user:write",
+		JSONBody: true, Documented: true, OperationID: "previewImportUsers", Summary: "Dry-run user import", Tags: []string{"users"}, RequestBody: "ImportUsersRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/users/import/execute", Handler: h.handleImportUsers(false), Auth: authAny, Permission: "user:write",
+		JSONBody: true, Documented: true, OperationID: "executeImportUsers", Summary: "Execute user import with one-time credentials", Tags: []string{"users"}, RequestBody: "ImportUsersRequest"})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/users/{id}", Handler: h.handleGetUser, Auth: authAny, Permission: "user:read",
 		Documented: true, OperationID: "getUser", Summary: "Get client user", Tags: []string{"users"}})
 	h.register(route{Method: http.MethodPatch, Path: "/api/v1/users/{id}", Handler: h.handleUpdateUser, Auth: authAny, Permission: "user:write",
@@ -153,6 +205,18 @@ func (h *Handler) registerRoutes() {
 		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "disableUser", Summary: "Disable client user", Tags: []string{"users"}})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/users/{id}/credentials/rotate", Handler: h.handleRotateUserCredential, Auth: authAny, Permission: "user:write",
 		Idempotent: true, CacheResponse: false, Documented: true, OperationID: "rotateUserCredential", Summary: "Rotate client credential (secret shown once)", Tags: []string{"users"}, RequestBody: "RotateCredentialRequest"})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/users/{id}/detail", Handler: h.handleGetUserDetail, Auth: authAny, Permission: "user:read",
+		Documented: true, OperationID: "getUserDetail", Summary: "Aggregated user detail view", Tags: []string{"users"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/users/{id}/timeline", Handler: h.handleGetUserTimeline, Auth: authAny, Permission: "user:read",
+		Documented: true, OperationID: "getUserTimeline", Summary: "User audit and notes timeline", Tags: []string{"users"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/users/{id}/notes", Handler: h.handleListUserNotes, Auth: authAny, Permission: "user:read",
+		Documented: true, OperationID: "listUserNotes", Summary: "List internal admin notes for a user", Tags: []string{"users"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/users/{id}/notes", Handler: h.handleCreateUserNote, Auth: authAny, Permission: "user:write",
+		JSONBody: true, Documented: true, OperationID: "createUserNote", Summary: "Create internal admin note", Tags: []string{"users"}, RequestBody: "UserNoteRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/users/{id}/notes/{note_id}", Handler: h.handleUpdateUserNote, Auth: authAny, Permission: "user:write",
+		JSONBody: true, Documented: true, OperationID: "updateUserNote", Summary: "Update internal admin note", Tags: []string{"users"}, RequestBody: "UserNoteRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/users/{id}/notes/{note_id}", Handler: h.handleDeleteUserNote, Auth: authAny, Permission: "user:write",
+		Documented: true, OperationID: "deleteUserNote", Summary: "Delete internal admin note", Tags: []string{"users"}, SuccessStatus: http.StatusNoContent})
 
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/access-profiles", Handler: h.handleListAccessProfiles, Auth: authAny, Permission: "profile:read",
 		Documented: true, OperationID: "listAccessProfiles", Summary: "List access profiles", Tags: []string{"access-profiles"}})
@@ -207,6 +271,30 @@ func (h *Handler) registerRoutes() {
 		Documented: true, OperationID: "listSubscriptions", Summary: "List subscriptions", Tags: []string{"subscriptions"}})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/subscriptions", Handler: h.handleCreateSubscription, Auth: authAny, Permission: "subscription:write",
 		JSONBody: true, Idempotent: true, CacheResponse: false, Documented: true, OperationID: "createSubscription", Summary: "Create subscription and show token once", Tags: []string{"subscriptions"}, RequestBody: "CreateSubscriptionRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/analytics", Handler: h.handleSubscriptionAnalytics, Auth: authAny, Permission: "subscription:read",
+		Documented: true, OperationID: "getSubscriptionAnalytics", Summary: "Subscription delivery/expiry/rotation analytics", Tags: []string{"subscriptions"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/forecast", Handler: h.handleSubscriptionForecast, Auth: authAny, Permission: "subscription:read",
+		Documented: true, OperationID: "getSubscriptionForecast", Summary: "Subscription expiration and usage forecast", Tags: []string{"subscriptions"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/subscriptions/bulk/preview", Handler: h.handleBulkSubscriptionsPreview, Auth: authAny,
+		JSONBody: true, Documented: true, OperationID: "previewBulkSubscriptions", Summary: "Preview bulk subscription action", Tags: []string{"subscriptions"}, RequestBody: "BulkSubscriptionsRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/subscriptions/bulk/execute", Handler: h.handleBulkSubscriptionsExecute, Auth: authAny,
+		JSONBody: true, Documented: true, OperationID: "executeBulkSubscriptions", Summary: "Execute bulk subscription action with per-item results", Tags: []string{"subscriptions"}, RequestBody: "BulkSubscriptionsRequest"})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscription-plans", Handler: h.handleListSubscriptionPlans, Auth: authAny, Permission: "subscription:read",
+		Documented: true, OperationID: "listSubscriptionPlans", Summary: "List subscription configuration plans", Tags: []string{"subscriptions"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/subscription-plans", Handler: h.handleCreateSubscriptionPlan, Auth: authAny, Permission: "subscription:write",
+		JSONBody: true, Documented: true, OperationID: "createSubscriptionPlan", Summary: "Create subscription configuration plan", Tags: []string{"subscriptions"}, RequestBody: "SubscriptionPlanRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscription-plans/{id}", Handler: h.handleGetSubscriptionPlan, Auth: authAny, Permission: "subscription:read",
+		Documented: true, OperationID: "getSubscriptionPlan", Summary: "Get subscription plan", Tags: []string{"subscriptions"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/subscription-plans/{id}", Handler: h.handleUpdateSubscriptionPlan, Auth: authAny, Permission: "subscription:write",
+		JSONBody: true, Documented: true, OperationID: "updateSubscriptionPlan", Summary: "Update subscription plan", Tags: []string{"subscriptions"}, RequestBody: "SubscriptionPlanRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/subscription-plans/{id}", Handler: h.handleDeleteSubscriptionPlan, Auth: authAny, Permission: "subscription:write",
+		Documented: true, OperationID: "deleteSubscriptionPlan", Summary: "Delete subscription plan", Tags: []string{"subscriptions"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/subscription-plans/{id}/duplicate", Handler: h.handleDuplicateSubscriptionPlan, Auth: authAny, Permission: "subscription:write",
+		JSONBody: true, Documented: true, OperationID: "duplicateSubscriptionPlan", Summary: "Duplicate subscription plan", Tags: []string{"subscriptions"}, RequestBody: "DuplicatePlanRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/subscription-plans/{id}/validate", Handler: h.handleValidateSubscriptionPlan, Auth: authAny, Permission: "subscription:read",
+		Documented: true, OperationID: "validateSubscriptionPlan", Summary: "Validate subscription plan", Tags: []string{"subscriptions"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/subscription-plans/{id}/apply", Handler: h.handleApplySubscriptionPlan, Auth: authAny, Permission: "subscription:write",
+		JSONBody: true, Documented: true, OperationID: "applySubscriptionPlan", Summary: "Apply plan template to a user", Tags: []string{"subscriptions"}, RequestBody: "ApplyPlanRequest"})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}", Handler: h.handleGetSubscription, Auth: authAny, Permission: "subscription:read",
 		Documented: true, OperationID: "getSubscription", Summary: "Get subscription metadata", Tags: []string{"subscriptions"}})
 	h.register(route{Method: http.MethodPatch, Path: "/api/v1/subscriptions/{id}", Handler: h.handleUpdateSubscription, Auth: authAny, Permission: "subscription:write",
@@ -217,6 +305,8 @@ func (h *Handler) registerRoutes() {
 		Idempotent: true, CacheResponse: false, Documented: true, OperationID: "rotateSubscription", Summary: "Rotate subscription token (old link invalid)", Tags: []string{"subscriptions"}, RequestBody: "RotateSubscriptionRequest", SuccessStatus: http.StatusCreated})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/render", Handler: h.handleRenderSubscription, Auth: authAny, Permission: "subscription:read",
 		Documented: true, OperationID: "renderSubscription", Summary: "Render subscription client configuration", Tags: []string{"subscriptions"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/render/qr", Handler: h.handleRenderSubscriptionQR, Auth: authAny, Permission: "subscription:read",
+		Documented: true, OperationID: "renderSubscriptionQR", Summary: "Render subscription URI QR PNG (authenticated preview)", Tags: []string{"subscriptions"}})
 	h.register(route{Method: http.MethodGet, Path: "/sub/v1/{token}/qr", Handler: h.handlePublicSubscriptionQR, Auth: authPublic,
 		RateLimit: "public_subscription", Documented: true, OperationID: "getPublicSubscriptionQR", Summary: "Public subscription URI QR", Tags: []string{"subscriptions"}})
 	h.register(route{Method: http.MethodGet, Path: "/sub/v1/{token}/{format}", Handler: h.handlePublicSubscriptionFormat, Auth: authPublic,
@@ -224,9 +314,97 @@ func (h *Handler) registerRoutes() {
 	h.register(route{Method: http.MethodGet, Path: "/sub/v1/{token}", Handler: h.handlePublicSubscriptionDefault, Auth: authPublic,
 		RateLimit: "public_subscription", Documented: true, OperationID: "getPublicSubscription", Summary: "Public subscription configuration", Tags: []string{"subscriptions"}})
 
+	// M9 analytics, reconciliation, monitoring, alerts, automation, backups and tools.
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/analytics/traffic", Handler: h.handleTrafficAnalytics, Auth: authAny, Permission: "usage:read",
+		Documented: true, OperationID: "getTrafficAnalytics", Summary: "Traffic analytics, rates, rankings, heatmap, forecast and explainable anomalies", Tags: []string{"analytics"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/analytics/quota-forecast", Handler: h.handleQuotaForecast, Auth: authAny, Permission: "user:read",
+		Documented: true, OperationID: "getQuotaForecast", Summary: "Deterministic quota usage forecast for a user", Tags: []string{"analytics"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/accounting/reconciliation", Handler: h.handleReconciliationSummary, Auth: authAny, Permission: "usage:read",
+		Documented: true, OperationID: "getReconciliationSummary", Summary: "Accounting gaps, offline conflicts and checkpoints summary", Tags: []string{"accounting"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/monitoring/snapshot", Handler: h.handleMonitoringSnapshot, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "getMonitoringSnapshot", Summary: "Latest local host metrics snapshot", Tags: []string{"monitoring"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/monitoring/collect", Handler: h.handleMonitoringCollect, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "collectMonitoringNow", Summary: "Collect one bounded local metrics sample", Tags: []string{"monitoring"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/metrics/query", Handler: h.handleMetricsQuery, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "queryMetrics", Summary: "Query bounded historical metric series", Tags: []string{"monitoring"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/metrics/names", Handler: h.handleMetricNames, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "listMetricNames", Summary: "List stored metric names", Tags: []string{"monitoring"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/alert-rules", Handler: h.handleListAlertRules, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "listAlertRules", Summary: "List alert rules", Tags: []string{"alerts"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/alert-rules", Handler: h.handleCreateAlertRule, Auth: authAny, Permission: "alert:write",
+		JSONBody: true, Documented: true, OperationID: "createAlertRule", Summary: "Create alert rule", Tags: []string{"alerts"}, RequestBody: "AlertRuleRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/alert-rules/{id}", Handler: h.handleGetAlertRule, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "getAlertRule", Summary: "Get alert rule", Tags: []string{"alerts"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/alert-rules/{id}", Handler: h.handleUpdateAlertRule, Auth: authAny, Permission: "alert:write",
+		JSONBody: true, Documented: true, OperationID: "updateAlertRule", Summary: "Update alert rule", Tags: []string{"alerts"}, RequestBody: "AlertRuleRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/alert-rules/{id}", Handler: h.handleDeleteAlertRule, Auth: authAny, Permission: "alert:write",
+		Documented: true, OperationID: "deleteAlertRule", Summary: "Delete alert rule", Tags: []string{"alerts"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/alerts", Handler: h.handleListAlerts, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "listAlerts", Summary: "List alert/notification center entries", Tags: []string{"alerts"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/alerts/unread-count", Handler: h.handleAlertUnreadCount, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "getAlertUnreadCount", Summary: "Unread in-app alert count", Tags: []string{"alerts"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/alerts/evaluate", Handler: h.handleEvaluateAlerts, Auth: authAny, Permission: "alert:write",
+		Documented: true, OperationID: "evaluateAlerts", Summary: "Manually evaluate enabled alert rules", Tags: []string{"alerts"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/alerts/{id}", Handler: h.handleGetAlert, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "getAlert", Summary: "Get alert detail", Tags: []string{"alerts"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/alerts/{id}/read", Handler: h.handleMarkAlertRead, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "markAlertRead", Summary: "Mark alert read for current administrator", Tags: []string{"alerts"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/alerts/{id}/dismiss", Handler: h.handleDismissAlert, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "dismissAlert", Summary: "Dismiss alert from current administrator notification center", Tags: []string{"alerts"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/alerts/{id}/ack", Handler: h.handleAcknowledgeAlert, Auth: authAny, Permission: "alert:write",
+		Documented: true, OperationID: "acknowledgeAlert", Summary: "Acknowledge alert", Tags: []string{"alerts"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/alerts/{id}/silence", Handler: h.handleSilenceAlert, Auth: authAny, Permission: "alert:write",
+		JSONBody: true, Documented: true, OperationID: "silenceAlert", Summary: "Silence alert until timestamp", Tags: []string{"alerts"}, RequestBody: "SilenceAlertRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/alerts/{id}/resolve", Handler: h.handleResolveAlert, Auth: authAny, Permission: "alert:write",
+		Documented: true, OperationID: "resolveAlert", Summary: "Resolve alert", Tags: []string{"alerts"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/operation-templates", Handler: h.handleListOperationTemplates, Auth: authAny, Permission: "operations:read",
+		Documented: true, OperationID: "listOperationTemplates", Summary: "List typed operation templates", Tags: []string{"operations"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/operation-templates", Handler: h.handleCreateOperationTemplate, Auth: authAny, Permission: "operations:write",
+		JSONBody: true, Documented: true, OperationID: "createOperationTemplate", Summary: "Create typed operation template", Tags: []string{"operations"}, RequestBody: "OperationTemplateRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/operation-templates/{id}", Handler: h.handleGetOperationTemplate, Auth: authAny, Permission: "operations:read",
+		Documented: true, OperationID: "getOperationTemplate", Summary: "Get operation template", Tags: []string{"operations"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/operation-templates/{id}", Handler: h.handleUpdateOperationTemplate, Auth: authAny, Permission: "operations:write",
+		JSONBody: true, Documented: true, OperationID: "updateOperationTemplate", Summary: "Update operation template", Tags: []string{"operations"}, RequestBody: "OperationTemplateRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/operation-templates/{id}", Handler: h.handleDeleteOperationTemplate, Auth: authAny, Permission: "operations:write",
+		Documented: true, OperationID: "deleteOperationTemplate", Summary: "Delete operation template", Tags: []string{"operations"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/scheduled-jobs", Handler: h.handleListScheduledJobs, Auth: authAny, Permission: "job:read",
+		Documented: true, OperationID: "listScheduledJobs", Summary: "List scheduled maintenance jobs", Tags: []string{"jobs"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/scheduled-jobs", Handler: h.handleCreateScheduledJob, Auth: authAny, Permission: "job:write",
+		JSONBody: true, Documented: true, OperationID: "createScheduledJob", Summary: "Create scheduled job", Tags: []string{"jobs"}, RequestBody: "ScheduledJobRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/scheduled-jobs/{id}", Handler: h.handleGetScheduledJob, Auth: authAny, Permission: "job:read",
+		Documented: true, OperationID: "getScheduledJob", Summary: "Get scheduled job", Tags: []string{"jobs"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/scheduled-jobs/{id}", Handler: h.handleUpdateScheduledJob, Auth: authAny, Permission: "job:write",
+		JSONBody: true, Documented: true, OperationID: "updateScheduledJob", Summary: "Update scheduled job", Tags: []string{"jobs"}, RequestBody: "ScheduledJobRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/scheduled-jobs/{id}", Handler: h.handleDeleteScheduledJob, Auth: authAny, Permission: "job:write",
+		Documented: true, OperationID: "deleteScheduledJob", Summary: "Delete scheduled job", Tags: []string{"jobs"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/scheduled-jobs/{id}/run", Handler: h.handleRunScheduledJob, Auth: authAny, Permission: "job:write",
+		Documented: true, OperationID: "runScheduledJob", Summary: "Run scheduled job now (or dry-run next occurrence)", Tags: []string{"jobs"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/backups", Handler: h.handleListBackups, Auth: authAny, Permission: "backup:read",
+		Documented: true, OperationID: "listBackups", Summary: "List control-plane backups", Tags: []string{"backups"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/backups", Handler: h.handleCreateBackup, Auth: authAny, Permission: "backup:create",
+		JSONBody: true, Documented: true, OperationID: "createBackup", Summary: "Create encrypted control-plane backup", Tags: []string{"backups"}, RequestBody: "CreateBackupRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/backups/{id}", Handler: h.handleGetBackup, Auth: authAny, Permission: "backup:read",
+		Documented: true, OperationID: "getBackup", Summary: "Get backup metadata", Tags: []string{"backups"}})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/backups/{id}", Handler: h.handleDeleteBackup, Auth: authAny, Permission: "backup:delete",
+		Documented: true, OperationID: "deleteBackup", Summary: "Delete backup archive and mark metadata deleted", Tags: []string{"backups"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/backups/{id}/verify", Handler: h.handleVerifyBackup, Auth: authAny, Permission: "backup:read",
+		JSONBody: true, Documented: true, OperationID: "verifyBackup", Summary: "Verify backup archive checksum/key/SQLite integrity", Tags: []string{"backups"}, RequestBody: "BackupVerifyRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/backups/{id}/restore/preview", Handler: h.handlePreviewRestore, Auth: authAny, Permission: "backup:restore",
+		JSONBody: true, Documented: true, OperationID: "previewRestoreBackup", Summary: "Preview restore impact and compatibility", Tags: []string{"backups"}, RequestBody: "RestorePreviewRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/backups/{id}/restore", Handler: h.handleRestoreBackup, Auth: authAny, Permission: "backup:restore",
+		JSONBody: true, Documented: true, OperationID: "restoreBackup", Summary: "Restore backup into isolated workspace with verification", Tags: []string{"backups"}, RequestBody: "RestoreBackupRequest"})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/restore-operations", Handler: h.handleListRestoreOperations, Auth: authAny, Permission: "backup:read",
+		Documented: true, OperationID: "listRestoreOperations", Summary: "List restore operation history", Tags: []string{"backups"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/restore-operations/{id}", Handler: h.handleGetRestoreOperation, Auth: authAny, Permission: "backup:read",
+		Documented: true, OperationID: "getRestoreOperation", Summary: "Get restore operation detail", Tags: []string{"backups"}})
+
 	// Operations (M4 typed operations history and safe cancel/retry).
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/operations", Handler: h.handleListOperations, Auth: authAny, Permission: "operations:read",
 		Documented: true, OperationID: "listOperations", Summary: "List recent operations", Tags: []string{"operations"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/operations/bulk/preview", Handler: h.handleBulkInstancesPreview, Auth: authAny,
+		JSONBody: true, Documented: true, OperationID: "previewBulkInstances", Summary: "Preview bulk instance action", Tags: []string{"operations"}, RequestBody: "BulkInstancesRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/operations/bulk/execute", Handler: h.handleBulkInstancesExecute, Auth: authAny,
+		JSONBody: true, Documented: true, OperationID: "executeBulkInstances", Summary: "Execute bulk instance action", Tags: []string{"operations"}, RequestBody: "BulkInstancesRequest"})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/operations/{id}", Handler: h.handleGetOperation, Auth: authAny, Permission: "operations:read",
 		Documented: true, OperationID: "getOperation", Summary: "Get operation task", Tags: []string{"operations"}})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/operations/{id}/cancel", Handler: h.handleCancelOperation, Auth: authAny, Permission: "operations:write",
@@ -247,8 +425,8 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 		OpenAPI: "3.1.0",
 		Info: map[string]any{
 			"title":       "H2MP Control Plane API",
-			"version":     "1.0.0-m8",
-			"description": "H2MP control plane API: identity/RBAC/audit (M2), operations/Agent (M4), instances/core lifecycle (M5), client users/profiles/policies (M6), accounting/quota/sessions (M7), subscriptions/client config delivery/CLI support (M8). All changes are additive; secrets are redacted from published schemas.",
+			"version":     "1.0.0-m9",
+			"description": "H2MP control plane API: identity/RBAC/audit (M2), operations/Agent (M4), instances/core lifecycle (M5), client users/profiles/policies (M6), accounting/quota/sessions (M7), subscriptions/client config delivery/CLI support (M8), extended platform: dashboard/preferences/saved views, user groups/notes/bulk/import/export, subscription plans/analytics/forecast, traffic analytics/reconciliation, local monitoring/metrics, alerts/notifications, operation templates/scheduled jobs, backups/restore, log/settings/security tools (M9). All changes are additive; secrets are redacted from published schemas.",
 		},
 		Paths: make(map[string]map[string]any),
 		Components: map[string]any{
@@ -449,7 +627,11 @@ func openAPIQueryParams(path string) []string {
 	case "/api/v1/subscriptions":
 		return []string{"user_id", "status", "limit", "cursor", "sort"}
 	case "/api/v1/users":
-		return []string{"status", "access_profile_id", "limit", "cursor", "sort"}
+		return []string{"status", "access_profile_id", "group_id", "limit", "cursor", "sort"}
+	case "/api/v1/users/export":
+		return []string{"format", "fields"}
+	case "/api/v1/users/{id}/notes":
+		return []string{"limit"}
 	case "/api/v1/instances":
 		return []string{"status", "server_id", "enabled", "limit", "cursor", "sort"}
 	case "/api/v1/operations":
@@ -468,8 +650,38 @@ func openAPIQueryParams(path string) []string {
 		return []string{"user_id", "instance_id", "from", "to", "granularity", "format"}
 	case "/api/v1/accounting/gaps":
 		return []string{"status", "user_id", "instance_id", "limit"}
+	case "/api/v1/accounting/reconciliation":
+		return []string{"limit"}
 	case "/api/v1/instances/{id}/sessions":
 		return []string{"user_id"}
+	case "/api/v1/saved-views":
+		return []string{"resource"}
+	case "/api/v1/user-groups", "/api/v1/subscription-plans", "/api/v1/alert-rules", "/api/v1/operation-templates", "/api/v1/scheduled-jobs", "/api/v1/restore-operations":
+		return []string{"limit"}
+	case "/api/v1/dashboard":
+		return []string{"range", "from", "to"}
+	case "/api/v1/search":
+		return []string{"q", "limit"}
+	case "/api/v1/subscriptions/analytics":
+		return []string{"from", "to"}
+	case "/api/v1/subscriptions/forecast":
+		return []string{"user_id"}
+	case "/api/v1/analytics/traffic":
+		return []string{"from", "to", "granularity", "user_id", "instance_id", "server_id", "anomaly_ratio", "min_bytes"}
+	case "/api/v1/analytics/quota-forecast":
+		return []string{"user_id"}
+	case "/api/v1/monitoring/snapshot", "/api/v1/metrics/names":
+		return []string{"server_id"}
+	case "/api/v1/metrics/query":
+		return []string{"metrics", "metric", "server_id", "instance_id", "from", "to", "step", "step_seconds", "limit"}
+	case "/api/v1/alerts":
+		return []string{"status", "severity", "category", "include_dismissed", "limit", "cursor"}
+	case "/api/v1/scheduled-jobs/{id}/run":
+		return []string{"dry_run"}
+	case "/api/v1/backups":
+		return []string{"status", "scope", "limit"}
+	case "/api/v1/system/logs":
+		return []string{"level", "q", "from", "to", "limit", "offset"}
 	}
 	return nil
 }

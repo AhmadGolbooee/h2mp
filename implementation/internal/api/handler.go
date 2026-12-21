@@ -51,6 +51,7 @@ type Config struct {
 	PublicSubscriptionRateLimit  int
 	PublicSubscriptionRateWindow time.Duration
 	Logger                       logging.Logger
+	LogBuffer                    *logging.Buffer
 	Clock                        domain.Clock
 }
 
@@ -138,6 +139,9 @@ func New(svc *app.Service, cfg Config) (*Handler, error) {
 	}
 	if cfg.PublicSubscriptionRateWindow <= 0 {
 		cfg.PublicSubscriptionRateWindow = DefaultSubscriptionRateWindow
+	}
+	if cfg.LogBuffer == nil {
+		cfg.LogBuffer = logging.NewBuffer(500)
 	}
 	if cfg.Clock == nil {
 		cfg.Clock = domain.SystemClock{}
@@ -277,8 +281,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				h.writeProblem(sw, r, domain.NewError(domain.ProblemInternalError, "internal error"))
 			}
 		}
+		durationMS := time.Since(start).Milliseconds()
 		h.logger.Info("http_request", "request_id", requestID, "method", r.Method, "path", safeRequestPath(r.URL.Path),
-			"status", sw.status, "remote_ip", clientIP, "duration_ms", time.Since(start).Milliseconds())
+			"status", sw.status, "remote_ip", clientIP, "duration_ms", durationMS)
+		if h.cfg.LogBuffer != nil {
+			h.cfg.LogBuffer.Add("info", "http_request", map[string]any{
+				"request_id": requestID, "method": r.Method, "path": safeRequestPath(r.URL.Path),
+				"status": sw.status, "remote_ip": clientIP, "duration_ms": durationMS,
+			})
+		}
 	}()
 
 	if methodMayHaveBody(r.Method) && r.Body != nil {

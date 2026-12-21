@@ -741,12 +741,27 @@ func (s *Service) RenderSubscription(ctx context.Context, principal *Principal, 
 // requested format after all status/quota/gap checks. Errors intentionally do
 // not reveal whether a token exists.
 func (s *Service) DeliverSubscription(ctx context.Context, token, format, requestHost string) (SubscriptionRenderResult, error) {
+	return s.deliverSubscription(ctx, token, format, requestHost, "")
+}
+
+// DeliverSubscriptionQR renders the URI body for QR generation and records the
+// delivery under the "qr" analytics format.
+func (s *Service) DeliverSubscriptionQR(ctx context.Context, token, requestHost string) (SubscriptionRenderResult, error) {
+	return s.deliverSubscription(ctx, token, domain.SubscriptionFormatURI, requestHost, "qr")
+}
+
+func (s *Service) deliverSubscription(ctx context.Context, token, format, requestHost, statFormat string) (SubscriptionRenderResult, error) {
 	var result SubscriptionRenderResult
 	if len(token) > 128 || !subscriptionTokenPattern(token) {
 		return result, domain.NotFoundError("subscription not available")
 	}
 	hash := s.subscriptionTokenHash(token)
 	now := s.now()
+	statDenied := strings.ToLower(strings.TrimSpace(format))
+	if !domain.ValidDeliveryFormat(statDenied) {
+		statDenied = domain.SubscriptionFormatURI
+	}
+	var deliveryErr error
 	err := s.store.WithTx(ctx, func(tx store.Store) error {
 		sub, err := tx.Subscriptions().GetByTokenHash(ctx, hash)
 		if err != nil {
@@ -758,25 +773,40 @@ func (s *Service) DeliverSubscription(ctx context.Context, token, format, reques
 		if subtleCompare(sub.TokenHash, hash) != 1 {
 			return domain.NotFoundError("subscription not available")
 		}
-		if sub.Status != domain.SubscriptionActive || (sub.ExpiresAt != nil && !now.Before(*sub.ExpiresAt)) {
-			return domain.NotFoundError("subscription not available")
-		}
 		scope, err := domain.NewTenantScope(sub.TenantID)
 		if err != nil {
 			return err
+		}
+		if sub.Status != domain.SubscriptionActive || (sub.ExpiresAt != nil && !now.Before(*sub.ExpiresAt)) {
+			s.recordSubscriptionDelivery(ctx, tx, scope, sub.ID, statDenied, "denied", now)
+			deliveryErr = domain.NotFoundError("subscription not available")
+			return nil
 		}
 		result, err = s.renderSubscriptionTx(ctx, tx, scope, sub, format, requestHost, now)
 		if err != nil {
 			// Public delivery fails closed with a generic 404 for every
 			// eligibility/config/credential failure to avoid a state oracle.
-			return domain.NotFoundError("subscription not available")
+			s.recordSubscriptionDelivery(ctx, tx, scope, sub.ID, statDenied, "denied", now)
+			deliveryErr = domain.NotFoundError("subscription not available")
+			return nil
 		}
 		if err := tx.Subscriptions().IncrementFetch(ctx, scope, sub.ID, now); err != nil {
 			return err
 		}
+		successFormat := statFormat
+		if successFormat == "" {
+			successFormat = result.Format
+		}
+		s.recordSubscriptionDelivery(ctx, tx, scope, sub.ID, successFormat, "success", now)
 		return nil
 	})
-	return result, err
+	if err != nil {
+		return SubscriptionRenderResult{}, err
+	}
+	if deliveryErr != nil {
+		return SubscriptionRenderResult{}, deliveryErr
+	}
+	return result, nil
 }
 
 func subtleCompare(a, b string) int {

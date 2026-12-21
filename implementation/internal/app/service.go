@@ -13,6 +13,7 @@ import (
 	"h2mp.local/h2mp/internal/config"
 	"h2mp.local/h2mp/internal/crypto"
 	"h2mp.local/h2mp/internal/domain"
+	"h2mp.local/h2mp/internal/monitor"
 	"h2mp.local/h2mp/internal/ops"
 	"h2mp.local/h2mp/internal/store"
 )
@@ -166,6 +167,9 @@ type Config struct {
 	QuotaReservationRenew   time.Duration
 	AccountingSweepInterval time.Duration
 	AccountingOnlineFresh   time.Duration
+	// M9 local backup/restore directories (server-controlled, never user paths).
+	BackupDir  string
+	RestoreDir string
 }
 
 // DefaultConfig returns secure M2 defaults.
@@ -264,19 +268,20 @@ type Options struct {
 
 // Service is the M2 application service root.
 type Service struct {
-	store       store.Store
-	clock       domain.Clock
-	ids         domain.IDGenerator
-	cfg         Config
-	master      crypto.MasterKey
-	envelope    *crypto.EnvelopeCipher
-	tokenPepper []byte
-	cursorKey   []byte
-	dummyHash   string
-	version     string
-	opsEngine   *ops.Engine
-	authdState  *authdServiceState
-	authdCoord  AuthdCoordinator
+	store            store.Store
+	clock            domain.Clock
+	ids              domain.IDGenerator
+	cfg              Config
+	master           crypto.MasterKey
+	envelope         *crypto.EnvelopeCipher
+	tokenPepper      []byte
+	cursorKey        []byte
+	dummyHash        string
+	version          string
+	opsEngine        *ops.Engine
+	authdState       *authdServiceState
+	authdCoord       AuthdCoordinator
+	monitorCollector *monitor.Collector
 }
 
 // New validates dependencies and constructs Service; missing master key fails closed.
@@ -312,17 +317,18 @@ func New(opts Options) (*Service, error) {
 		return nil, fmt.Errorf("app: generate dummy password hash: %w", err)
 	}
 	svc := &Service{
-		store:       opts.Store,
-		clock:       opts.Clock,
-		ids:         opts.IDs,
-		cfg:         opts.Config,
-		master:      opts.MasterKey,
-		envelope:    crypto.NewEnvelopeCipher(opts.MasterKey),
-		tokenPepper: crypto.DeriveTokenPepper(opts.MasterKey),
-		cursorKey:   crypto.DeriveCursorKey(opts.MasterKey),
-		dummyHash:   dummyHash,
-		version:     opts.Version,
-		authdState:  newAuthdServiceState(),
+		store:            opts.Store,
+		clock:            opts.Clock,
+		ids:              opts.IDs,
+		cfg:              opts.Config,
+		master:           opts.MasterKey,
+		envelope:         crypto.NewEnvelopeCipher(opts.MasterKey),
+		tokenPepper:      crypto.DeriveTokenPepper(opts.MasterKey),
+		cursorKey:        crypto.DeriveCursorKey(opts.MasterKey),
+		dummyHash:        dummyHash,
+		version:          opts.Version,
+		authdState:       newAuthdServiceState(),
+		monitorCollector: &monitor.Collector{},
 	}
 	opsEngine, err := ops.New(ops.Options{
 		Store: opts.Store, Clock: opts.Clock, IDs: opts.IDs,

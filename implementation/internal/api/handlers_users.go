@@ -116,7 +116,7 @@ type rotateCredentialRequest struct {
 }
 
 func (h *Handler) handleListUsers(w http.ResponseWriter, r *http.Request) {
-	if err := rejectUnknownQuery(r, "limit", "cursor", "sort", "status", "access_profile_id"); err != nil {
+	if err := rejectUnknownQuery(r, "limit", "cursor", "sort", "status", "access_profile_id", "group_id"); err != nil {
 		h.writeProblem(w, r, err)
 		return
 	}
@@ -128,7 +128,7 @@ func (h *Handler) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	page, err := h.svc.ListUsersPage(r.Context(), principalFromContext(r.Context()), app.UserListInput{
 		PageInput: app.PageInput{Limit: limit, Cursor: q.Get("cursor"), Sort: q.Get("sort")},
-		Status:    q.Get("status"), AccessProfileID: q.Get("access_profile_id"),
+		Status:    q.Get("status"), AccessProfileID: q.Get("access_profile_id"), GroupID: q.Get("group_id"),
 	})
 	if err != nil {
 		h.writeProblem(w, r, err)

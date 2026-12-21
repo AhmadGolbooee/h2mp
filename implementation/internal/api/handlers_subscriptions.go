@@ -314,7 +314,7 @@ func (h *Handler) handlePublicSubscriptionQR(w http.ResponseWriter, r *http.Requ
 		}
 		size = v
 	}
-	result, err := h.svc.DeliverSubscription(r.Context(), pathParam(r, "token"), domain.SubscriptionFormatURI, r.Host)
+	result, err := h.svc.DeliverSubscriptionQR(r.Context(), pathParam(r, "token"), r.Host)
 	if err != nil {
 		h.writeProblem(w, r, domain.NotFoundError("subscription not available"))
 		return

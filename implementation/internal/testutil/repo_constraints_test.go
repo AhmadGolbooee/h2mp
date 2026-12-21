@@ -96,7 +96,14 @@ func TestM0RequiredLayout(t *testing.T) {
 				if name != "README.md" {
 					t.Fatalf("root migrations placeholder must contain only README.md, found %s", name)
 				}
-			case "web", "deploy":
+			case "web":
+				// M9 embeds the Vue 3 SPA toolchain under web/.
+				switch name {
+				case "README.md", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts", "vitest.config.ts", "eslint.config.js", "playwright.config.ts", "index.html", "src", "tests", "public", "node_modules", "go.mod", "test-results", "playwright-report":
+				default:
+					t.Fatalf("%s contains unexpected entry %s", dir, name)
+				}
+			case "deploy":
 				if name != "README.md" {
 					t.Fatalf("%s must contain only README.md, found %s", dir, name)
 				}
@@ -222,13 +229,13 @@ var m2RestrictedImports = map[string][]string{
 	"os/exec":   {"internal/helper/"},
 	"C":         nil,
 	"net":       {"internal/api/", "internal/server/", "internal/helper/", "internal/agentgw/", "internal/agent/", "internal/core/", "internal/authd/", "internal/cli/", "internal/app/", "internal/clientconfig/"},
-	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agent/", "internal/core/", "internal/authd/", "internal/helper/", "internal/cli/"},
+	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agent/", "internal/core/", "internal/authd/", "internal/helper/", "internal/cli/", "internal/web/"},
 	"net/netip": {"internal/api/", "internal/server/", "internal/helper/"},
 	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/", "internal/core/", "internal/authd/", "internal/agent/", "internal/cli/", "internal/clientconfig/"},
 	"net/rpc":   nil,
 	"net/smtp":  nil,
 	"os/signal": {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "cmd/h2mp-agent/", "cmd/h2mp-authd/"},
-	"syscall":   {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "cmd/h2mp-agent/", "cmd/h2mp-authd/", "internal/helper/"},
+	"syscall":   {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "cmd/h2mp-agent/", "cmd/h2mp-authd/", "internal/helper/", "internal/monitor/"},
 }
 
 func importAllowedInM2(importPath, rel string) bool {

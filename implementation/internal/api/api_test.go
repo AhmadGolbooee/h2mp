@@ -63,6 +63,8 @@ func newAPIEnv(t *testing.T, tune func(*api.Config, *app.Config)) *apiEnv {
 	appCfg.LockoutDuration = 10 * time.Minute
 	appCfg.RecoveryCodeCount = 4
 	appCfg.CursorTTL = time.Hour
+	appCfg.BackupDir = filepath.Join(t.TempDir(), "backups")
+	appCfg.RestoreDir = filepath.Join(t.TempDir(), "restore-workspace")
 	apiCfg := api.Config{Clock: clock, LoginRateLimit: 100, TOTPRateLimit: 100}
 	if tune != nil {
 		tune(&apiCfg, &appCfg)

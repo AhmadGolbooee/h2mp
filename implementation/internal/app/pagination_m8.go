@@ -19,6 +19,7 @@ type UserListInput struct {
 	PageInput
 	Status          string
 	AccessProfileID string
+	GroupID         string
 }
 
 type UserListPage struct {
@@ -140,6 +141,13 @@ func (s *Service) ListUsersPage(ctx context.Context, principal *Principal, input
 			return page, domain.ValidationError("access_profile_id", "invalid access profile id")
 		}
 		filter.AccessProfileID = &id
+	}
+	if raw := strings.TrimSpace(input.GroupID); raw != "" {
+		id, parseErr := domain.ParseID(raw)
+		if parseErr != nil {
+			return page, domain.ValidationError("group_id", "invalid group id")
+		}
+		filter.GroupID = &id
 	}
 	beforeTS, beforeID, err := s.decodePageCursor(input.Cursor, endpoint, sortName, principal, scope)
 	if err != nil {
