@@ -1,0 +1,207 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api, errorMessage } from '@/api/client'
+import type { ConfigMeta, InstanceView } from '@/api/types'
+import AppBadge from '@/components/ui/AppBadge.vue'
+import AppSkeleton from '@/components/ui/AppSkeleton.vue'
+import { useAuthStore } from '@/stores/auth'
+import { useUiStore } from '@/stores/ui'
+import { formatDateTime } from '@/utils/format'
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+const ui = useUiStore()
+const id = computed(() => String(route.params.id || ''))
+const view = ref<InstanceView | null>(null)
+const status = ref<any>(null)
+const activeConfig = ref<ConfigMeta | null>(null)
+const revisions = ref<ConfigMeta[]>([])
+const loading = ref(true)
+const error = ref('')
+const busy = ref(false)
+const configForm = ref({ listen: ':443', sni_guard: 'strict', sans: '', auth_type: 'http', password: '', traffic_stats_port: 29001 })
+const validation = ref<any>(null)
+const validationError = ref('')
+const lastOperation = ref<string>('')
+
+const instance = computed(() => view.value?.instance)
+const latestRevision = computed(() => revisions.value[0] || null)
+const configJson = computed(() => {
+  const sans = configForm.value.sans.split(',').map((s) => s.trim()).filter(Boolean)
+  const auth = configForm.value.auth_type === 'http' ? { type: 'http' } : { type: 'password', password: configForm.value.password }
+  return { listen: configForm.value.listen.trim(), tls: { sni_guard: configForm.value.sni_guard, sans }, auth, traffic_stats_port: Number(configForm.value.traffic_stats_port) }
+})
+
+async function load() {
+  loading.value = true; error.value = ''
+  try {
+    const [v, st, cfg] = await Promise.all([
+      api.get<InstanceView>(`/instances/${id.value}`),
+      api.get<any>(`/instances/${id.value}/status`),
+      api.get<{ instance_id: string; active?: ConfigMeta; revisions: ConfigMeta[] }>(`/instances/${id.value}/config/revisions`),
+    ])
+    view.value = v; status.value = st; activeConfig.value = cfg.active || null; revisions.value = cfg.revisions || []
+    const source = cfg.active || cfg.revisions?.[0]
+    if (source && !validation.value) {
+      const input: any = source.input || {}
+      configForm.value = {
+        listen: input.listen || ':443', sni_guard: input.tls?.sni_guard || 'strict', sans: (input.tls?.sans || []).join(', '),
+        auth_type: input.auth?.type === 'http' ? 'http' : 'password', password: '', traffic_stats_port: input.traffic_stats_port || 29001,
+      }
+    }
+  } catch (err) { error.value = errorMessage(err) } finally { loading.value = false }
+}
+async function runAction(actionName: string) {
+  if (actionName === 'stop' || actionName === 'restart') {
+    const ok = await ui.confirm({ title: `${actionName} instance`, message: `${actionName} ${instance.value?.name}?`, resource: instance.value?.name, impact: actionName === 'stop' ? 'Active tunnels are interrupted.' : 'Core restarts and active tunnels are interrupted.', danger: true, confirmLabel: actionName })
+    if (!ok) return
+  }
+  busy.value = true
+  try {
+    const result = await api.post<any>(`/instances/${id.value}/actions/${actionName}`)
+    lastOperation.value = result.operation_id || ''
+    ui.success(`Instance ${actionName} requested`, result.operation_id ? `Operation ${result.operation_id}` : undefined)
+    await load()
+  } catch (err) { ui.error('Action failed', errorMessage(err)) } finally { busy.value = false }
+}
+async function validateConfig() {
+  validationError.value = ''; validation.value = null
+  try {
+    validation.value = await api.post<any>(`/instances/${id.value}/config/validate`, configJson.value, { query: { against: 'active' } })
+  } catch (err) { validationError.value = errorMessage(err) }
+}
+async function saveConfig() {
+  validationError.value = ''
+  busy.value = true
+  try {
+    const meta = await api.put<any>(`/instances/${id.value}/config`, configJson.value)
+    ui.success('Config revision created', `Generation ${meta.generation} validated. Apply it to enqueue deployment.`)
+    validation.value = null
+    await load()
+  } catch (err) { validationError.value = errorMessage(err) } finally { busy.value = false }
+}
+async function applyGeneration(generation: number) {
+  const ok = await ui.confirm({ title: 'Apply config revision', message: `Apply generation ${generation} to ${instance.value?.name}?`, resource: instance.value?.name, impact: 'The Agent/helper will deploy the config, restart/verify the core and roll back on failure. Active tunnels may be interrupted.', confirmLabel: 'Apply config' })
+  if (!ok) return
+  busy.value = true
+  try {
+    const result = await api.post<any>(`/instances/${id.value}/config/apply`, { generation }, { headers: { 'Idempotency-Key': crypto.randomUUID() } })
+    lastOperation.value = result.operation_id || ''
+    ui.success('Apply enqueued', result.operation_id)
+    await load()
+  } catch (err) { ui.error('Apply failed', errorMessage(err)) } finally { busy.value = false }
+}
+async function rollbackTo(generation: number) {
+  const ok = await ui.confirm({ title: 'Rollback config', message: `Rollback ${instance.value?.name} to generation ${generation}?`, resource: instance.value?.name, impact: 'A new validated revision is created from the historical generation and its apply operation is enqueued. Existing live config is replaced on successful apply.', danger: true, confirmLabel: 'Rollback' })
+  if (!ok) return
+  busy.value = true
+  try {
+    const result = await api.post<any>(`/instances/${id.value}/config/rollback`, { generation }, { headers: { 'Idempotency-Key': crypto.randomUUID() } })
+    lastOperation.value = result.operation_id || ''
+    ui.success('Rollback enqueued', result.operation_id)
+    await load()
+  } catch (err) { ui.error('Rollback failed', errorMessage(err)) } finally { busy.value = false }
+}
+async function removeInstance() {
+  const ok = await ui.confirm({ title: 'Decommission instance', message: `Delete/decommission ${instance.value?.name}?`, resource: instance.value?.name, impact: 'Only stopped/failed instances can be decommissioned synchronously. Running instances return 409; stop first. Port allocation is released.', danger: true, confirmLabel: 'Decommission' })
+  if (!ok) return
+  try { await api.delete(`/instances/${id.value}`); ui.success('Instance decommissioned'); router.push('/instances') } catch (err) { ui.error('Decommission failed', errorMessage(err)) }
+}
+onMounted(load)
+</script>
+
+<template>
+  <div>
+    <div class="page-header">
+      <div><h1>{{ instance?.name || 'Instance' }}</h1><div class="page-subtitle">Configuration editor, validation/diff, revision history, apply/rollback and lifecycle.</div></div>
+      <div class="row">
+        <router-link to="/instances" class="btn">Back to instances</router-link>
+        <button v-if="auth.can('instance:operate')" type="button" class="btn" :disabled="busy" @click="runAction('start')">Start</button>
+        <button v-if="auth.can('instance:operate')" type="button" class="btn" :disabled="busy" @click="runAction('stop')">Stop</button>
+        <button v-if="auth.can('instance:operate')" type="button" class="btn" :disabled="busy" @click="runAction('restart')">Restart</button>
+        <button v-if="auth.can('instance:delete')" type="button" class="btn btn-danger" @click="removeInstance">Delete</button>
+      </div>
+    </div>
+    <div v-if="error" class="alert-banner danger mb-3">{{ error }}</div>
+    <AppSkeleton v-if="loading && !view" :rows="6" />
+    <template v-else-if="view && instance">
+      <div class="grid grid-4 mb-4">
+        <div class="card kpi-card"><div class="kpi-label">Status</div><div class="kpi-value"><AppBadge :status="instance.status" /></div><div class="kpi-meta">Enabled: {{ instance.enabled ? 'yes' : 'no' }}</div></div>
+        <div class="card kpi-card"><div class="kpi-label">Auth mode</div><div class="kpi-value small-title">{{ instance.auth_mode }}</div><div class="kpi-meta">Core version {{ instance.core_version_id.slice(0, 8) }}</div></div>
+        <div class="card kpi-card"><div class="kpi-label">Config drift</div><div class="kpi-value"><AppBadge :tone="status?.drift ? 'warning' : 'success'" :label="status?.drift ? 'Drift detected' : 'In sync'" /></div><div class="kpi-meta">Active gen {{ activeConfig?.generation ?? '—' }} · latest {{ latestRevision?.generation ?? '—' }}</div></div>
+        <div class="card kpi-card"><div class="kpi-label">Last operation</div><div class="kpi-value small-title mono">{{ lastOperation ? lastOperation.slice(0, 8) : '—' }}</div><div class="kpi-meta"><router-link to="/operations">Operation history →</router-link></div></div>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="card-header"><h2>Config editor</h2><span class="small muted">Secrets are never shown; enter password only when changing/saving password auth.</span></div>
+          <div class="card-body">
+            <div class="form-grid">
+              <div class="form-field"><label for="ic-listen">Listen address</label><input id="ic-listen" v-model="configForm.listen" class="input" /></div>
+              <div class="form-field"><label for="ic-stats">Traffic stats port</label><input id="ic-stats" v-model.number="configForm.traffic_stats_port" type="number" min="1024" max="65535" class="input" /></div>
+              <div class="form-field"><label for="ic-sni">SNI guard</label><select id="ic-sni" v-model="configForm.sni_guard" class="select"><option value="strict">strict</option><option value="permissive">permissive</option></select></div>
+              <div class="form-field"><label for="ic-sans">TLS SANs (comma separated)</label><input id="ic-sans" v-model="configForm.sans" class="input" /></div>
+              <div class="form-field"><label for="ic-auth">Auth mode</label><select id="ic-auth" v-model="configForm.auth_type" class="select"><option value="http">HTTP auth callback (platform managed)</option><option value="password">Static password</option></select></div>
+              <div v-if="configForm.auth_type === 'password'" class="form-field"><label for="ic-pass">Static password</label><input id="ic-pass" v-model="configForm.password" type="password" class="input" autocomplete="new-password" placeholder="Required when saving password auth" /></div>
+            </div>
+            <div v-if="validationError" class="alert-banner danger mt-3">{{ validationError }}</div>
+            <div class="row mt-3">
+              <button v-if="auth.can('instance:config:write')" type="button" class="btn" :disabled="busy" @click="validateConfig">Validate & diff</button>
+              <button v-if="auth.can('instance:config:write')" type="button" class="btn btn-primary" :disabled="busy" @click="saveConfig">Save as new revision</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>Validation / diff</h2></div>
+          <div class="card-body">
+            <div v-if="!validation" class="empty-state">Run “Validate & diff” to dry-run the config and compare with the active revision. Saving creates a validated revision; applying enqueues deployment.</div>
+            <template v-else>
+              <div class="row mb-2"><AppBadge :tone="validation.valid ? 'success' : 'danger'" :label="validation.valid ? 'Valid' : 'Invalid'" /><span class="small muted">Base generation {{ validation.base_generation }}</span></div>
+              <div v-if="!validation.diff || validation.diff.length === 0" class="small muted">No redacted differences from base revision.</div>
+              <div v-else class="table-wrap"><table class="table"><thead><tr><th>Path</th><th>From</th><th>To</th></tr></thead><tbody>
+                <tr v-for="d in validation.diff" :key="d.path"><td class="mono small">{{ d.path }}</td><td class="mono small">{{ JSON.stringify(d.from) }}</td><td class="mono small">{{ JSON.stringify(d.to) }}</td></tr>
+              </tbody></table></div>
+              <details class="mt-3"><summary class="small">Normalized redacted config</summary><pre class="code-block mt-2">{{ JSON.stringify(validation.normalized_config, null, 2) }}</pre></details>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mt-4">
+        <div class="card-header"><h2>Config revisions</h2><span class="small muted">Newest first · redacted metadata</span></div>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Generation</th><th>Status</th><th>Config SHA-256</th><th>Created</th><th>Applied</th><th>Actions</th></tr></thead><tbody>
+          <tr v-for="rev in revisions" :key="rev.id">
+            <td class="strong">{{ rev.generation }} <span v-if="activeConfig?.id === rev.id" class="tag">active</span></td>
+            <td><AppBadge :status="rev.status" /></td>
+            <td class="mono small">{{ rev.config_sha256.slice(0, 16) }}…</td>
+            <td class="small">{{ formatDateTime(rev.created_at) }}</td>
+            <td class="small">{{ formatDateTime(rev.applied_at) }}</td>
+            <td><div class="row gap-1">
+              <button v-if="auth.can('instance:operate') && auth.can('instance:config:write')" type="button" class="btn btn-sm btn-primary" :disabled="busy" @click="applyGeneration(rev.generation)">Apply</button>
+              <button v-if="auth.can('instance:operate') && auth.can('instance:config:write')" type="button" class="btn btn-sm" :disabled="busy" @click="rollbackTo(rev.generation)">Rollback to this</button>
+            </div></td>
+          </tr>
+          <tr v-if="revisions.length === 0"><td colspan="6" class="table-empty">No config revisions</td></tr>
+        </tbody></table></div>
+      </div>
+
+      <div class="card mt-4"><div class="card-header"><h2>Instance metadata</h2></div><div class="card-body">
+        <dl class="kv-list">
+          <dt>Instance ID</dt><dd class="mono">{{ instance.id }}</dd>
+          <dt>Server ID</dt><dd class="mono">{{ instance.server_id }}</dd>
+          <dt>Unit name</dt><dd class="mono">{{ instance.unit_name }}</dd>
+          <dt>Observed config SHA-256</dt><dd class="mono">{{ instance.observed_config_sha256 || '—' }}</dd>
+          <dt>Created / updated</dt><dd>{{ formatDateTime(instance.created_at) }} / {{ formatDateTime(instance.updated_at) }}</dd>
+          <dt>Certificate</dt><dd>{{ activeConfig?.certificate ? `${activeConfig.certificate.subject} · SANs ${(activeConfig.certificate.sans || []).join(', ')}` : '—' }}</dd>
+        </dl>
+      </div></div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.small-title { font-size: 16px; line-height: 1.3; }
+</style>

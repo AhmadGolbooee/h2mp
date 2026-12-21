@@ -1,0 +1,3 @@
+function u(c){const s=[];let n=[],e="",r=!1;for(let o=0;o<c.length;o++){const t=c[o];if(r){t==='"'?c[o+1]==='"'?(e+='"',o++):r=!1:e+=t;continue}if(t==='"'){r=!0;continue}if(t===","){n.push(e),e="";continue}if(t===`
+`||t==="\r"){t==="\r"&&c[o+1]===`
+`&&o++,n.push(e),e="",n.some(i=>i.trim()!=="")&&s.push(n),n=[];continue}e+=t}return n.push(e),n.some(o=>o.trim()!=="")&&s.push(n),s}function l(c){const s=u(c);if(s.length<2)return[];const n=s[0].map(e=>e.trim());return s.slice(1).map(e=>{const r={};return n.forEach((o,t)=>{r[o]=(e[t]||"").trim()}),r})}function f(c,s){const n=URL.createObjectURL(c),e=document.createElement("a");e.href=n,e.download=s,document.body.appendChild(e),e.click(),e.remove(),setTimeout(()=>URL.revokeObjectURL(n),1e3)}export{l as c,f as d};

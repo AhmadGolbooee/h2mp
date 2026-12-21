@@ -191,12 +191,14 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 			authdGID = &gid32
 		}
 	}
-	logger, err := logging.New(stderr, logging.Options{Level: *logLevel, Service: "h2mp-server", Version: Version})
+	logBuffer := logging.NewBuffer(500)
+	logger, err := logging.New(io.MultiWriter(stderr, logBuffer), logging.Options{Level: *logLevel, Service: "h2mp-server", Version: Version})
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
 		return 2
 	}
 	cfg := defaults
+	cfg.LogBuffer = logBuffer
 	cfg.ListenAddr = *listen
 	cfg.DBPath = *dbPath
 	cfg.MasterKeyPath = *masterKey

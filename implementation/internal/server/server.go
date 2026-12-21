@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	"h2mp.local/h2mp/internal/logging"
 	"h2mp.local/h2mp/internal/store"
 	"h2mp.local/h2mp/internal/store/sqlite"
+	"h2mp.local/h2mp/internal/web"
 )
 
 // Version is the M5 server version string.
@@ -38,6 +40,7 @@ type Config struct {
 	TLSKeyFile     string
 	Version        string
 	Logger         logging.Logger
+	LogBuffer      *logging.Buffer
 	Clock          domain.Clock
 	AppConfig      app.Config
 
@@ -167,6 +170,12 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	if appCfg.PasswordParams == (crypto.PasswordParams{}) {
 		appCfg = app.DefaultConfig()
 	}
+	if appCfg.BackupDir == "" {
+		appCfg.BackupDir = filepath.Join(filepath.Dir(cfg.DBPath), "backups")
+	}
+	if appCfg.RestoreDir == "" {
+		appCfg.RestoreDir = filepath.Join(filepath.Dir(cfg.DBPath), "restore-workspace")
+	}
 	svc, err := app.New(app.Options{
 		Store: st, Clock: cfg.Clock, MasterKey: master, Config: appCfg, Version: cfg.Version,
 	})
@@ -174,13 +183,14 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		_ = st.Close()
 		return nil, err
 	}
-	handler, err := api.New(svc, api.Config{
-		TrustedProxies: cfg.TrustedProxies, Logger: logger, Clock: cfg.Clock,
+	apiHandler, err := api.New(svc, api.Config{
+		TrustedProxies: cfg.TrustedProxies, Logger: logger, LogBuffer: cfg.LogBuffer, Clock: cfg.Clock,
 	})
 	if err != nil {
 		_ = st.Close()
 		return nil, err
 	}
+	handler := web.New(apiHandler)
 	var agentServer *agentgw.Server
 	if cfg.AgentSocketPath != "" {
 		if cfg.AgentAllowedUID == nil {
@@ -287,6 +297,34 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		}
 		go s.authdCoord.run(serveCtx, interval)
 	}
+	// M9 bounded automation: default alert rules/jobs, local metrics sampling,
+	// due scheduled jobs. All work is bounded per tick and stops with serveCtx.
+	if tenants, err := s.store.Tenants().List(serveCtx); err == nil {
+		for _, tenant := range tenants {
+			if tenant.Status == domain.TenantActive {
+				_ = s.svc.InitializeTenantAutomation(serveCtx, tenant.ID)
+			}
+		}
+	}
+	go func() {
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-serveCtx.Done():
+				return
+			case <-ticker.C:
+				callCtx, cancel := context.WithTimeout(serveCtx, 20*time.Second)
+				if _, err := s.svc.RunMonitoringTick(callCtx); err != nil && serveCtx.Err() == nil && s.cfg.Logger != nil {
+					s.cfg.Logger.Error("monitoring_tick_failed")
+				}
+				if _, err := s.svc.RunDueScheduledJobs(callCtx, "server"); err != nil && serveCtx.Err() == nil && s.cfg.Logger != nil {
+					s.cfg.Logger.Error("scheduled_jobs_tick_failed")
+				}
+				cancel()
+			}
+		}
+	}()
 	// M7 background accounting sweep (expiry/quota/reservation reconciliation).
 	go func() {
 		interval := s.cfg.AppConfig.AccountingSweepInterval

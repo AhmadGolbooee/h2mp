@@ -1,0 +1,201 @@
+export interface Administrator {
+  id: string
+  tenant_id: string
+  username: string
+  display_name: string
+  email?: string | null
+  status: string
+  totp_enabled: boolean
+  must_change_password?: boolean
+  last_login_at?: string | null
+  created_at?: string
+}
+
+export interface MeResponse {
+  administrator: Administrator
+  tenant: { id: string; slug: string; name: string; status: string }
+  roles: Array<{ id: string; name: string }>
+  permissions: string[]
+  must_change_password: boolean
+  totp_enabled: boolean
+}
+
+export interface PermissionInfo { code: string; description?: string; category?: string }
+export interface RoleInfo { id: string; name: string; description?: string; permissions?: string[]; builtin?: boolean; version?: number }
+export interface ListResponse<T> { items: T[]; next_cursor?: string }
+
+export interface DashboardPreference { administrator_id: string; dashboard: Record<string, any>; refresh_seconds: number; updated_at?: string }
+export interface SavedView {
+  id: string; resource: string; name: string; filters: Record<string, any>; sort: string; columns: string[]; page_size: number; is_default: boolean; created_at: string; updated_at: string
+}
+export interface DashboardSummary {
+  total_users: number; active_users: number; disabled_users: number
+  active_subscriptions: number; expiring_subscriptions: number
+  total_instances: number; running_instances: number; failed_instances: number
+  open_gaps: number; active_alerts: number; critical_alerts: number
+  total_bytes: number; tx_bytes: number; rx_bytes: number
+  upload_bytes_per_second: number; download_bytes_per_second: number
+  quota_exceeded_users: number; failed_operations: number
+}
+export interface TrafficPoint { bucket_start: string; tx_bytes: number; rx_bytes: number; total_bytes: number; average_bytes_per_second: number }
+export interface DashboardView {
+  range: string; from: string; to: string; generated_at: string
+  summary: DashboardSummary
+  comparison: { previous_total_bytes: number; delta_percent: number; previous_failed_operations: number }
+  instance_health: Record<string, number>
+  server_status?: string
+  traffic_series: TrafficPoint[]
+  recent_operations: OperationTask[]
+  failed_operations_list: OperationTask[]
+  recent_audit: AuditEvent[]
+  resource_metrics: Record<string, number>
+  metrics_unsupported: string[]
+  metrics_stale: boolean
+  last_collected_at?: string
+  alerts: Alert[]
+}
+
+export interface ClientUser {
+  id: string; username: string; display_name: string; status: string; expires_at?: string | null
+  access_profile_id: string; auth_policy_id?: string | null; notes?: string; tags?: string[]
+  last_auth_at?: string | null; created_at: string; updated_at: string; version: number; deleted_at?: string | null
+}
+export interface UserView extends ClientUser { credential?: CredentialInfo | null }
+export interface CredentialInfo { id: string; kind: string; status: string; version: number; rotated_at?: string; expires_at?: string | null }
+export interface UserGroup { id: string; name: string; description: string; created_at: string; updated_at: string; version: number }
+export interface UserNote { id: string; user_id: string; author_id: string; body: string; created_at: string; updated_at: string; version: number }
+export interface UserDetail {
+  user: UserView; groups: UserGroup[]; notes: UserNote[]
+  subscription?: Subscription | null; quotas: QuotaView[]; usage?: UserUsage | null
+  instance_ids: string[]; recent_operations: OperationTask[]; recent_audit: AuditEvent[]; online_sessions: OnlineSession[]
+}
+export interface AccessProfile {
+  id: string; name: string; description: string; client_template: Record<string, any>; subscription_formats: string[]; instance_ids: string[]; is_default: boolean; version: number; created_at: string; updated_at: string
+}
+export interface AuthPolicy { id: string; name: string; mode: string; fail_closed: boolean; priority: number; offline_snapshot_ttl_seconds: number; version: number }
+export interface QuotaView { id: string; subject_type: string; subject_id: string; period: string; limit_bytes: number; reset_anchor: string; action: string; enabled: boolean }
+export interface QuotaForecast {
+  quota_id: string; period: string; limit_bytes: number; used_bytes: number; reserved_bytes: number; remaining_bytes: number; action: string
+  average_bytes_per_day: number; estimated_days_remaining?: number; estimated_exhaustion_at?: string; exhausted: boolean; is_estimate: boolean; assumptions: string
+}
+export interface UserUsage { user_id: string; quotas: Array<Record<string, any>>; usage?: Record<string, number>; resets?: Array<Record<string, any>> }
+export interface OnlineSession { instance_id: string; user_id: string; online_count: number; observed_at: string; updated_at?: string }
+export interface Instance {
+  id: string; server_id: string; name: string; core_version_id: string; status: string; auth_mode: string; unit_name: string
+  enabled: boolean; active_config_id?: string | null; observed_config_sha256?: string | null; created_at: string; updated_at: string; version: number
+}
+export interface InstanceView { instance: Instance; config?: ConfigMeta | null }
+export interface ConfigMeta {
+  id: string
+  generation: number
+  status: string
+  config_sha256: string
+  certificate?: { subject?: string; sans?: string[]; fingerprint_sha256?: string }
+  input?: Record<string, any>
+  created_at: string
+  applied_at?: string | null
+  superseded_by?: string | null
+}
+export interface InstanceList { items: InstanceView[]; next_cursor?: string }
+export interface ServerInfo { server_id: string; tenant_id: string; name: string; kind: string; status: string; agent_id?: string; instance_ids: string[] }
+export interface ServerHealth { server_id: string; status: string; agent?: Record<string, any>; instance_count: number; running_count: number }
+export interface SystemHealth { status: string; version: string; bootstrapped: boolean; schema_version?: number; database: string; local_server?: ServerInfo }
+export interface SystemSettings {
+  monitoring_enabled: boolean; metrics_retention_days: number; alert_eval_interval_seconds: number
+  backup_retention_days: number; backup_schedule_cron: string; dashboard_refresh_seconds: number
+}
+export interface SystemInfo { version?: string; installation?: Record<string, any>; retention?: Record<string, any>; [key: string]: any }
+export interface ConfigTemplate { id: string; name: string; description: string; category: string; config: Record<string, any> }
+
+export interface Subscription {
+  id: string; user_id: string; access_profile_id: string; token_prefix: string; status: string; formats: string[]
+  expires_at?: string | null; last_fetched_at?: string | null; fetch_count: number; rotated_at?: string | null
+  created_at: string; updated_at: string; version: number
+}
+export interface SubscriptionSecret { subscription: Subscription; token?: string; url_path?: string; secret_shown?: boolean }
+export interface SubscriptionPlan {
+  id: string; name: string; description: string; access_profile_id: string; formats: string[]; expires_in_days?: number | null
+  quotas: Array<{ period: string; limit_bytes: number; reset_anchor: string; action: string; enabled: boolean }>; created_at: string; updated_at: string; version: number
+}
+export interface SubscriptionAnalytics {
+  from: string; to: string; total_deliveries: number; success: number; denied: number; by_format: Record<string, number>
+  series: Array<{ bucket_start: string; success: number; denied: number }>; active: number; revoked: number; expired_active: number
+  expiring_7d: number; expiring_30d: number; rotations: number; revocations: number
+}
+
+export interface OperationTask {
+  id: string; type: string; target_type: string; target_id: string; status: string; attempt: number; max_attempts: number
+  parameters?: Record<string, any>; result?: Record<string, any>; error_code?: string | null; error_message?: string | null
+  created_at: string; started_at?: string | null; completed_at?: string | null; deadline?: string | null
+}
+export interface OperationTemplate { id: string; name: string; description: string; operation_type: string; parameters: Record<string, any>; requires_confirmation: boolean; version: number }
+export interface ScheduledJob {
+  id: string; name: string; kind: string; schedule_cron: string; timezone: string; enabled: boolean; payload: Record<string, any>
+  next_run_at?: string | null; last_run_at?: string | null; last_status?: string | null; lease_owner?: string | null; lease_expires_at?: string | null; version: number
+}
+
+export interface AuditEvent {
+  id: string; ts: string; actor_type: string; actor_id?: string | null; action: string; resource_type: string; resource_id?: string | null
+  outcome: string; ip?: string | null; request_id?: string | null; metadata?: Record<string, any>; chain_seq?: number
+}
+export interface APIKey { id: string; name: string; prefix: string; scopes: string[]; expires_at?: string | null; last_used_at?: string | null; revoked_at?: string | null; created_at: string }
+
+export interface Alert {
+  id: string; rule_id: string; server_id?: string | null; instance_id?: string | null; fingerprint: string; severity: string; status: string
+  summary: string; details: Record<string, any>; starts_at: string; last_evaluated_at: string
+  acknowledged_by?: string | null; acknowledged_at?: string | null; silenced_until?: string | null; resolved_at?: string | null
+  read?: boolean; dismissed?: boolean
+}
+export interface AlertRule {
+  id: string; name: string; category: string; metric: string; comparator: string; threshold: number; window_seconds: number
+  evaluation_interval_seconds: number; cooldown_seconds: number; severity: string; enabled: boolean; params: Record<string, any>; version: number
+}
+
+export interface TrafficAnalyticsView {
+  from: string; to: string; granularity: string; total_tx_bytes: number; total_rx_bytes: number; total_bytes: number
+  upload_bytes: number; download_bytes: number; peak_bytes_per_second: number; average_bytes_per_second: number
+  current_upload_bytes_per_second: number; current_download_bytes_per_second: number
+  series: TrafficPoint[]
+  top_users: Array<{ id: string; name: string; total_bytes: number; tx_bytes: number; rx_bytes: number; share: number }>
+  top_instances: Array<{ id: string; name: string; total_bytes: number; tx_bytes: number; rx_bytes: number; share: number }>
+  server_comparison: Array<{ id: string; name: string; total_bytes: number; tx_bytes: number; rx_bytes: number; share: number }>
+  heatmap: Array<{ weekday: number; hour: number; total_bytes: number }>
+  forecast: { method: string; assumptions: string; observed_days: number; average_bytes_per_day: number; projected_monthly_bytes: number; is_estimate: boolean }
+  anomalies: Array<{ type: string; bucket: string; value_bytes: number; baseline_bytes: number; ratio: number; severity: string; evidence: string }>
+}
+
+export interface AccountingGap {
+  id: string; kind: string; detail: string; user_id?: string | null; instance_id?: string | null; status: string
+  start_at?: string | null; end_at?: string | null; created_at: string; resolved_at?: string | null; resolution?: string; evidence_sha256?: string
+}
+export interface ReconciliationView {
+  open_gaps: number; reconciled_gaps: number; gaps: AccountingGap[]
+  conflicts: Array<Record<string, any>>; checkpoints: Array<Record<string, any>>; note: string
+}
+
+export interface MonitoringSnapshot { ts: string; metrics: Record<string, number>; unsupported: string[]; duration_ms?: number; server_id?: string; stale: boolean }
+export interface MetricSeries { metric_name: string; points: Array<{ metric_name: string; ts: string; value: number; granularity: string }> }
+export interface MetricsQueryView { from: string; to: string; step_seconds: number; series: MetricSeries[]; stale: boolean; last_collected_at?: string }
+
+export interface Backup {
+  id: string; scope: string; status: string; storage: string; location: string; encryption: string; key_fingerprint: string
+  manifest_sha256: string; size_bytes: number; schema_version: number; platform_version: string; created_by?: string | null
+  created_at: string; verified_at?: string | null; expires_at?: string | null; failure_reason?: string | null
+}
+export interface RestoreOperation {
+  id: string; backup_id: string; status: string; plan: Record<string, any>; result: Record<string, any>
+  performed_by?: string | null; started_at?: string | null; completed_at?: string | null
+}
+export interface RestorePreview {
+  backup_id: string; scope: string; schema_version: number; current_schema_version: number; compatible: boolean
+  requires_recovery_key: boolean; key_verified: boolean; archive_hash_ok: boolean; size_bytes: number; impact: string; expires_at?: string
+}
+export interface RestoreResult { restore_id: string; backup_id: string; status: string; schema_version: number; integrity_ok: boolean; workspace_file?: string; live_cutover: boolean; note: string; completed_at: string }
+
+export interface SearchResult { query: string; items: Array<{ type: string; id: string; title: string; subtitle?: string; status?: string; resource_at?: string }> }
+export interface LogEntry { time: string; level: string; message: string; fields?: Record<string, any> }
+export interface SecurityDashboard {
+  admin_active: number; admin_total: number; api_keys_active: number
+  recent_failed_logins: AuditEvent[]; recent_sensitive_actions: AuditEvent[]
+  open_security_alerts: number; audit_chain_valid: boolean; audit_chain_error?: string; system_settings: SystemSettings
+}

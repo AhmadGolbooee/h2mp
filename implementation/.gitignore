@@ -11,3 +11,8 @@ coverage.*
 Thumbs.db
 .idea/
 .vscode/
+
+# M9 frontend toolchain and browser-test artifacts (the built SPA is embedded from internal/web/dist)
+web/node_modules/
+web/test-results/
+web/playwright-report/
