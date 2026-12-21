@@ -24,8 +24,13 @@ func TestHelp(t *testing.T) {
 		testutil.Require(t, strings.Contains(stdout, "version"), "help missing version command")
 		testutil.Require(t, strings.Contains(stdout, "help"), "help missing help command")
 		testutil.RequireEqual(t, stderr, "", "help stderr "+flag)
-		if strings.Contains(stdout, "server") || strings.Contains(stdout, "agent") || strings.Contains(stdout, "helper") {
-			t.Fatalf("M0 help must list only placeholder commands, got: %s", stdout)
+		// M8 CLI help documents the implemented command tree and deferred scope.
+		for _, command := range []string{"init", "status", "doctor", "auth", "server", "instance", "config", "user", "subscription", "operation", "audit", "apikey"} {
+			testutil.Require(t, strings.Contains(stdout, command), "help missing M8 command %s", command)
+		}
+		testutil.Require(t, strings.Contains(stdout, "Deferred"), "help missing deferred scope note")
+		for _, deferred := range []string{"cert", "firewall", "backup", "update", "job", "notify"} {
+			testutil.Require(t, strings.Contains(stdout, deferred), "help missing deferred command %s", deferred)
 		}
 	}
 }
