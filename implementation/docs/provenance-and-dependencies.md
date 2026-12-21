@@ -89,6 +89,26 @@ M9 adds no Go module. The embedded SPA is built with a separate `implementation/
 
 Frontend dependencies are dev/build-time except the four small runtime libraries above; no CDN/runtime external script is loaded. `package-lock.json` pins exact versions; `node_modules` and browser test artifacts are gitignored; the built `internal/web/dist` is committed for offline Go builds. Context/ADR constraint tests allow `internal/web/` HTTP imports and include the Go test-only `scripts/e2e-server` fixture without adding forbidden `os/exec`/shell/network-server imports to production packages. No GPL-3.0/unlicensed Phase 2 code was copied.
 
+## M10 dependency/usage update
+
+M10 adds **no Go module, no frontend package and no database driver**;
+`go.mod`/`go.sum` and `web/package.json`/`package-lock.json` are unchanged from
+M9.
+
+| Component | Dependency | Version/source | License | Justification / scope |
+|---|---|---|---|---|
+| ACME HTTP-01 client | `golang.org/x/crypto/acme` | already pinned via `golang.org/x/crypto v0.62.0` in `go.mod`/`go.sum`; resolved from the existing module cache | BSD-3-Clause | Official Go ACME client used only by `internal/acme/` for bounded HTTP-01 order/account/challenge/finalization; no new module/version, no `acme/autocert`, no DNS provider plugin or SDK. Import allowlist in `repo_constraints_test.go` adds only `internal/acme/`. |
+| Local ACME test CA | Go standard library (`crypto/x509`, `crypto/ecdsa`, `net/http/httptest`) | Go 1.26+ (validated 1.27.3) | BSD-3-Clause (Go) | Test-only disposable RFC 8555 HTTP-01 mock CA in `internal/acme/client_test.go` and `internal/api/m10_acme_mock_test.go`; never contacts a public CA and never performs production issuance. |
+| Server-side firewall/cert validation | Go standard library (`crypto/x509`, `net/netip`, `crypto/sha256`) | Go 1.26+ | BSD-3-Clause (Go) | Shared typed firewall model/compiler (`internal/network/`) and certificate bundle validation; no nftables library/shell binding. `net/netip` import allowlist adds `internal/domain/` and `internal/network/`; `net`/`net/http`/`net/url` allowlists add `internal/acme/`. |
+| Official Hysteria Core | unchanged pinned official binary | `v2.14.1` / commit `9e099131c474a699d2c310bab676d0d717c497f0`, SHA-256 `a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2` | upstream MIT + recorded notices | No source edits/upgrades/forks. M10 real hopping E2E uses the unmodified pinned Core server/client in isolated WSL2 network namespaces; the server keeps one base UDP port redirected by the restricted Helper table. |
+| Frontend M10 pages | existing M9 runtime/dev packages only | unchanged lockfile | MIT/Apache-2.0/MPL-2.0 as recorded for M9 | Certificates/Firewall/Ports/Hopping views use existing in-repo design system components; no new UI library or chart dependency. |
+| Linux test environment | nftables 1.0.9, systemd 255, PostgreSQL 16.2, WSL2 Ubuntu 24.04 | test-only host packages | distro packages | Disposable `unshare -n` network namespaces for root firewall and real pinned Core hopping tests; disposable PostgreSQL schema for dual-dialect contracts; not shipped/bundled. |
+
+M10 changes are additive; `internal/testutil/repo_constraints_test.go` remains
+the enforcement point for module/import allowlists. No GPL-3.0/unlicensed Phase
+2 code was copied. No production DNS provider credentials, production ACME
+commands or production certificates are used.
+
 M0 was stdlib-only; M1 added only the two persistence drivers and their transitive requirements. `internal/testutil/repo_constraints_test.go` enforces the module allowlist and restricts third-party imports to the corresponding adapter packages.
 
 ## Personal-use scope note

@@ -30,3 +30,16 @@ The Playwright config starts `go run ./scripts/e2e-server` from the implementati
 - `main.ts` waits for `router.isReady()` so the authenticated shell/polling never mounts on public routes.
 
 See `../docs/m9-frontend.md`, `../docs/m9-design-system.md` and `../../research/m9-evidence/README.md` for architecture/evidence.
+
+## M10 additions
+
+M10 adds four permission-aware pages on the same design system and API client:
+**Certificates** (`/certificates`), **Firewall** (`/firewall`), **Ports**
+(`/ports`) and **Port hopping** (`/hopping`). They use the real M10 APIs
+(certificate import/generate/verify/assign/ACME HTTP-01, managed `inet h2mp`
+rule plan/observe/apply/rollback, port allocation/check/release, hopping
+profile preview/apply/disable/rollback). There are no inert DNS-01/TLS/remote
+controls. `tests/e2e/m10-network.spec.ts` exercises these real flows against
+the local `scripts/e2e-server` fixture, including CSP/console hygiene and Axe
+WCAG A/AA checks. See `../docs/m10-frontend.md`, `../docs/api-m10.md` and
+`../../research/m10-evidence/README.md`.

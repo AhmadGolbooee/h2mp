@@ -52,3 +52,35 @@ M9 uses an **in-repo accessible design system** rather than a third-party Vue UI
 - Vitest component tests (`tests/unit/components.test.ts`) cover badge mapping, table loading/empty/selection/slots, pagination bounds, line chart empty/series/ARIA, modal focus/Escape/close emission, skeleton rows.
 - Playwright asserts no inline `[style]` elements, strict CSP header, keyboard palette/drawer/sidebar interactions, mobile navigation and Axe WCAG A/AA scans without serious/critical violations.
 - No third-party UI runtime is shipped; dependency provenance is recorded in `docs/provenance-and-dependencies.md`.
+
+## 7. M10 addendum (network management pages)
+
+M10 adds Certificates, Firewall, Ports and Port hopping views without changing
+the design-system decision or adding dependencies. They reuse `AppBadge`,
+`AppModal`, `AppSkeleton`, `AppConfirm` and toasts, and add no new component
+library:
+
+- **Permission-aware actions:** tables and toolbars use `auth.can(...)` to hide
+  write controls (`certificate:write`, `firewall:write` or
+  `instance:config:write`); read views remain available to Viewer/Auditor roles.
+  Backend authorization remains authoritative.
+- **Confirmation conventions:** apply/rollback/disable/release/delete/assign
+  actions require `AppConfirm` (or an explicit preview-then-confirm dialog for
+  certificate assignment) with impact text describing what changes on the host
+  and whether apply is still required.
+- **Honest state labels:** actual firewall state shows `actual_known=false`,
+  drift warnings, observation source/time and `unknown` port check status until
+  a live Agent/Helper operation succeeds. Failed operations are shown as
+  failed/error, never as applied/available.
+- **Secret handling:** write-only PEM key input uses a password field and is
+  cleared after submit; private keys, ACME account keys and tokens never appear
+  in tables, toasts, dialogs or URLs.
+- **Read-only technical preview:** the compiled `inet h2mp` script is rendered
+  as text; there is no raw nftables editor, shell/command field, fake DNS
+  provider control or remote-server toggle.
+- **Responsive/a11y:** summary cards collapse to single-column grids and tables
+  scroll inside `.table-wrap`; Playwright M10 E2E runs Axe WCAG A/AA checks on
+  the hopping page after the certificate/firewall/ports flows and requires no
+  serious/critical violations and no console/page errors.
+
+See `docs/m10-frontend.md` for page-by-page behavior and limitations.

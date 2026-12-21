@@ -121,3 +121,55 @@ Ledger table `schema_migrations(version, name, checksum, applied_at)` is created
 - **Tenant/authorization invariants:** every new repository method takes `domain.TenantScope` and filters `tenant_id`; cross-tenant get/update/delete returns 404 semantics. Preferences/saved views are additionally per-administrator. Delivery stats are per tenant/subscription/format/hour. No usage-edit or billing tables are introduced.
 - **Upgrade/backup/restore evidence:** SQLite `TestSQLiteM9MigrationUpgradeAndBackupRestore` migrates v7→v8, checks all ten tables, reruns migration (no-op), creates a `VACUUM INTO` backup, restores it into a fresh SQLite handle and verifies schema v8 + `PRAGMA integrity_check=ok` + M9 table presence. PostgreSQL `TestPostgresM9MigrationUpgradeFromM8` performs v7→v8 and table-presence/rerun checks. The full SQLite/PostgreSQL contract suites include `M9PlatformContracts`; the Linux WSL harness re-runs them against real PostgreSQL 16.2 and executes the full API/app/server/CLI/clientconfig regression tests.
 - **M9 limitations:** PostgreSQL physical backup/PITR and live cutover remain M11/M12; retention/disk-full stress is G-C19/G-D08; groups remain organizational only; no approval workflow (documented extension point); no external notification channels; no arbitrary job/command execution.
+
+## 8. M10 persistence addendum (migration 0009)
+
+- **Forward-only `0009_m10_network`** (same version/name in SQLite/PostgreSQL;
+  migrations 0001–0008 unchanged byte-for-byte):
+  - `certificates` add `origin` (`self_signed|imported|acme`), `last_verified_at`,
+    `renewal_status` (`none|pending|succeeded|failed`), `renewal_attempts`,
+    `renewal_next_at`, `key_algorithm`; index `(tenant_id, origin, status)`.
+    Existing public certificate material/key ciphertext columns and constraints
+    are retained.
+  - `firewall_rules` add `rule_group`, `description`, `priority`
+    (`1..1000`, default 100); index `(tenant_id, rule_group)`. The existing row
+    model remains the H2MP-owned desired state (`owner_tag=h2mp` enforced).
+  - `port_allocations` add `last_checked_at` and `check_status`
+    (`unknown|available|unavailable|unsupported`, default `unknown`). A DB row
+    is an allocation record, not proof of OS availability.
+  - New `acme_accounts` (tenant-scoped name/directory/email, encrypted account
+    key, status, last-used/timestamps, unique `(tenant_id, directory_url,
+    contact_email)`; metadata-only reads).
+  - New `hopping_profiles` (tenant/server/instance, UDP range, fixed/random
+    interval constraints, enabled/status/version, last error/applied time/
+    last snapshot, soft delete, unique name per instance, partial unique active
+    profile per instance where `enabled=1 AND deleted_at IS NULL`).
+  - New `firewall_state` (server primary key, tenant, table presence, actual/
+    desired SHA-256, observed time, source `none|apply|observe|rollback|
+    apply_failed`, last error). Actual state is only written from successful
+    Agent/Helper task results.
+- **Repository additions:** `Store` exposes `Certificates()`,
+  `ACMEAccounts()`, `Firewall()`, `FirewallStates()`, `PortInventory()` and
+  `Hopping()`. SQLite/PostgreSQL implement identical interfaces in
+  `internal/store/{sqlite,postgres}/network.go`, with shared
+  `storetest.M10NetworkContracts`.
+- **Tenant/authorization invariants:** every repository method takes
+  `domain.TenantScope` and filters `tenant_id`; cross-tenant get/update/delete
+  returns 404 semantics. Port range overlap checks run transactionally (SQLite
+  immediate transactions; PostgreSQL transaction-scoped advisory locks keyed by
+  protocol/server). Firewall state/profile reads are tenant-scoped; state rows
+  are only mutated by terminal network task processing inside the operation
+  completion transaction.
+- **Upgrade/backup/restore evidence:** SQLite
+  `TestSQLiteM10MigrationUpgradeAndBackupRestore` migrates v8→v9, verifies the
+  three new tables and certificate columns, reruns migration (no-op), creates a
+  `VACUUM INTO` backup, restores it into a fresh SQLite handle and verifies
+  schema v9 + `PRAGMA integrity_check=ok` + M10 table presence. PostgreSQL
+  `TestPostgresM10MigrationUpgradeFromM9` performs v8→v9 table/column/rerun
+  checks against PostgreSQL 16.2. The Linux WSL harness runs the full
+  SQLite/PostgreSQL contract suites including `M10NetworkContracts`.
+- **M10 limitations:** PostgreSQL physical backup/PITR and live cutover remain
+  M11/M12; remote Agent/multi-server state is not implemented (M12); certificate
+  CA revocation is not modeled; ACME DNS-01 credentials/provider tables are not
+  added (blocked by G-B16/OQ-19); actual firewall/port state is unknown until a
+  live Agent/Helper observation succeeds.

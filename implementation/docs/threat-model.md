@@ -1,4 +1,24 @@
-# Threat Model (M0 placeholder)
+# Threat Model
+
+## M10 network controls addendum
+
+- **Certificate/ACME key custody:** certificate private keys and ACME account
+  keys are envelope-encrypted with record AAD binding tenant/row; private key
+  input is write-only and never returned, logged or audited. ACME HTTP-01 uses
+  HTTPS directory validation (test-only loopback HTTP flag), bounded timeouts
+  and redacted errors; old working material is preserved on renewal failure.
+- **Privilege separation:** control plane, Agent and authd remain unprivileged;
+  only the peercred-verified Helper can touch `inet h2mp`, snapshots or port
+  probes. No raw nftables, shell, arbitrary path/unit/URL or generic command
+  surface is exposed. Managed firewall rules exclude `drop` to prevent lockout;
+  apply/rollback require explicit confirmation and snapshot/rollback on failure.
+- **Tenant isolation and RBAC:** M10 repositories filter `tenant_id`; API tests
+  cover cross-tenant 404s and Viewer/owner permission boundaries. Port check is
+  a local bounded bind probe (no remote scan). Port allocation rows are not
+  treated as proof of availability; failed probes keep `unknown`.
+- **Honest partial scope:** DNS-01 provider automation is blocked (G-B16/OQ-19)
+  and has no fake controls; panel TLS runtime/ACME and M12 remote execution are
+  out of scope; public CA issuance is not verified by automated tests. (M0 placeholder)
 
 - This is a placeholder reference; the full H2MP threat model and control mapping live in the approved Phase 3/4 documents:
   - `architecture/security-architecture.md` (trust boundaries, T1–T11 controls, auth/session/RBAC, secrets, TLS, firewall, backup, updates, audit);

@@ -1,0 +1,1 @@
+gofmt -l . produced no output (exit 0): PASS

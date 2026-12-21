@@ -45,8 +45,10 @@ Closed error codes: `bad_frame`, `frame_too_large`, `bad_json`, `bad_request`,
 | `service.start/stop/restart/reload/status` | `{instance}` | derived `h2mp-instance@<instance>.service`; fixed absolute `systemctl`; timeout; post-action state verification |
 | `firewall.snapshot` | `{}` | snapshot of `inet h2mp` only; root-only snapshot file |
 | `firewall.plan` | `{rules}` | compile typed H2MP table rules; no mutation |
-| `firewall.apply` | `{rules}` | auto-snapshot, atomic `nft -f`, verify, rollback on failure |
-| `firewall.rollback` | `{snapshot_id}` | restore only the H2MP table snapshot |
+| `firewall.apply` | `{rules}` | auto-snapshot, atomic `nft -f`, verify, rollback on failure; returns `plan_sha256`, `snapshot_id`, `present`, `after_sha256` (digest of observed table content) |
+| `firewall.observe` | `{}` | read-only observation of `inet h2mp`; returns `present`, `sha256`, `observed_at` |
+| `firewall.rollback` | `{snapshot_id}` | restore only the digest-verified H2MP table snapshot; returns `restored`, `present`, restored `sha256` |
+| `network.ports.check` | `{protocol:"tcp|udp", ports:[1..65535]}` | bounded (1–64 unique) local bind probe; returns per-port `available`/`unavailable`/`unsupported`; never a remote scan |
 | `diagnostics.read` | `{topic:"helper"}` | bounded helper limits/version; no free-form file read |
 
 Instance IDs are lowercase alphanumeric/hyphen, max 32 chars. Units are derived,
@@ -64,13 +66,28 @@ rejected. Writes use a root dir-fd, `O_NOFOLLOW`, `O_CREAT|O_EXCL` temp file,
 - `priority` `-400..400`;
 - `policy` `accept|drop`;
 - at most 128 rules per chain: `protocol` `tcp|udp`, destination port `1..65535`,
-  optional source/destination CIDR, action `accept|drop|dnat`; DNAT only in
-  `nat/prerouting` and only to loopback (`127/8`/`::1`) targets.
+  optional inclusive destination port range `destination_port_end`
+  (`>= destination_port`), optional source/destination CIDR, action
+  `accept|drop|dnat|redirect`.
+- `redirect` is only valid in `nat/prerouting` and requires
+  `redirect_to_port` `1..65535`; it emits a local `redirect to :<port>` rule
+  used for Hysteria 2 port hopping and managed listeners.
+- `dnat` is only valid in `nat/prerouting`, cannot also set
+  `redirect_to_port`, and must target a loopback `host:port`
+  (`127/8`/`::1`).
+- `accept`/`drop` cannot set redirect/DNAT targets. The control plane's managed
+  M10 rule model further restricts itself to `accept|redirect` with no drop
+  rules, but the Helper typed model remains the closed M3 superset for
+  compatibility.
 
 Only `inet h2mp` is deleted/created; no global flush, other table names, includes,
 or resolver changes are representable. Snapshots store only the H2MP table
 content (or absence), are root-owned `0600`, and rollback is table-only.
-Unrelated IPv4/IPv6 tables are never touched.
+Unrelated IPv4/IPv6 tables are never touched. Apply verifies the resulting table
+presence/content and reports the observed digest; rollback restores the exact
+snapshot and reports the restored digest. The port-check operation uses only
+`net.Listen` on the requested local protocol/port and does not scan remote
+hosts or open long-lived listeners.
 
 ## 5. Limits and lifecycle
 
@@ -96,8 +113,9 @@ M11/G-B17/G-D03, not M3.
 
 - M3 validates Ubuntu 24.04/WSL2 root systemd 255 + nftables 1.0.9 only; Debian/
   RHEL/ARM distro matrix remains future.
-- Full firewall feature/API integration is M10; this is the dedicated-table
-  foundation.
+- Full firewall feature/API integration and port hopping are M10; the Helper
+  still exposes only the closed typed `inet h2mp` foundation and never raw
+  nftables.
 - Full installer/update, Agent, Hysteria core, authd, backup and M4+ operations
   are not implemented in M3.
 - No secrets are accepted or stored by M3 file operations other than caller-
