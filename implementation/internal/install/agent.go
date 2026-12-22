@@ -821,6 +821,7 @@ func UninstallAgent(opts Options) error {
 	for _, path := range []string{
 		filepath.Join(opts.RuntimeRoot, "helper.sock"),
 		filepath.Join(opts.AuthdRuntimeRoot, "control.sock"),
+		filepath.Join(opts.AuthdRuntimeRoot, "ca.pem"),
 		filepath.Join(opts.AgentRuntimeRoot, "accounting.sock"),
 	} {
 		_ = os.Remove(path)

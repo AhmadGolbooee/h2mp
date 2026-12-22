@@ -242,9 +242,21 @@ func TestAgentOnlyInstallUpgradeRollbackAndUninstall(t *testing.T) {
 	if !strings.Contains(string(bin), "1.0.0-m12") || strings.Contains(string(bin), "1.0.0-m12.1") {
 		t.Fatalf("rollback did not restore old binary: %q", bin)
 	}
+	// Runtime authd publishes its public CA in the runtime directory; uninstall
+	// must not leave that runtime asset/directory behind.
+	runtimeCA := filepath.Join(opts.AuthdRuntimeRoot, "ca.pem")
+	if err := os.MkdirAll(opts.AuthdRuntimeRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(runtimeCA, []byte("public runtime CA"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	// Default uninstall removes application but preserves config/token/state.
 	if err := UninstallAgent(opts); err != nil {
 		t.Fatalf("uninstall agent: %v", err)
+	}
+	if _, err := os.Stat(runtimeCA); !os.IsNotExist(err) {
+		t.Fatalf("uninstall left runtime CA: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(opts.BinaryRoot, "h2mp-agent")); !os.IsNotExist(err) {
 		t.Fatalf("agent binary not removed: %v", err)
