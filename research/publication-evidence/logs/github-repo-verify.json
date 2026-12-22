@@ -66,8 +66,8 @@
   "releases_url": "https://api.github.com/repos/AhmadGolbooee/h2mp/releases{/id}",
   "deployments_url": "https://api.github.com/repos/AhmadGolbooee/h2mp/deployments",
   "created_at": "2026-12-22T01:52:26Z",
-  "updated_at": "2026-12-22T02:01:20Z",
-  "pushed_at": "2026-12-22T01:56:25Z",
+  "updated_at": "2026-12-22T02:01:22Z",
+  "pushed_at": "2026-12-22T02:08:50Z",
   "git_url": "git://github.com/AhmadGolbooee/h2mp.git",
   "ssh_url": "git@github.com:AhmadGolbooee/h2mp.git",
   "clone_url": "https://github.com/AhmadGolbooee/h2mp.git",
@@ -109,6 +109,7 @@
     "triage": true,
     "pull": true
   },
+  "temp_clone_token": "",
   "allow_squash_merge": true,
   "allow_merge_commit": true,
   "allow_rebase_merge": true,

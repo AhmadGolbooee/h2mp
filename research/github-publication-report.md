@@ -218,10 +218,12 @@ On top of rewritten M11 history (all author/committer
   commit/tag target for rebuilt `v1.0.0-m11` release)
 - `011d9b86520e2b13a93052fe839b48d1a5557c4c` — post-rewrite release evidence,
   deployment test report, logs, documentation addenda
-- Final publication report/evidence commit (`research/github-publication-report.md`,
-  `research/publication-evidence/README.md`, public-download wrapper update and
-  final logs) plus optional hash-record follow-up commit — see `git log` / final
-  response; tag `v1.0.0-m11` remains fixed at source commit `88eaf67`.
+- `f3ffabd8ac88901d19047601d84697b9e893e3c1` — final publication report/evidence,
+  public-download wrapper support, README/deployment visibility updates and
+  final verification logs (remote `master` verified at this commit with GitHub
+  author login `AhmadGolbooee`; repository Public; 10 release assets verified)
+- Final hash-record follow-up commit records this publication state on `master`;
+  tag `v1.0.0-m11` remains fixed at source commit `88eaf677b912970e1abe0bd20bc9f1850ad5d64e`.
 
 **Scope confirmation:** GitHub publication, identity migration, M11 release
 rebuild/publication, deployment scripts/docs, disposable testing, reports and

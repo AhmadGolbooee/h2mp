@@ -103,3 +103,9 @@ deployment wrappers, `.gitignore`, evidence and tests:
 - Full output: `research/publication-evidence/logs/secret-scan-prepublication.log`.
 - **Conclusion: still no actual secret in project tree or reachable history;
   safe to publish.**
+
+Final post-publication scan log:
+`research/publication-evidence/logs/secret-scan-final.log` (working tree plus
+all reachable history through final publication evidence; 0 actual secret
+values/key seeds/tokens; only documented placeholder pattern hits and public
+release keys).
