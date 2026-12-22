@@ -61,7 +61,8 @@ or any later milestone.
   `/run/h2mp-authd` (`0755`, CA public cert/control socket only); CP socket
   `/run/h2mp/authd.sock`; internal authd control socket
   `/run/h2mp-authd/control.sock` (`0660`, group `h2mp`, peercred restricted to
-  the CP UID configured by `--control-allowed-user h2mp`).
+  configured allowed UID(s) via repeatable `--control-allowed-user` (`h2mp` for
+  the standalone CP and `h2mp-agent` for remote Agent state push).
 - Independence: authd does not import/embed Agent or helper execution code,
   does not require the Agent process, and loads persisted listener/snapshot
   state from its private state directory on restart. Stopping/restarting the
@@ -196,7 +197,7 @@ Verified from pinned source (`repositories/apernet-hysteria` commit
 The file must be a regular non-symlink owner-only (`0600`) file readable by
 the `h2mp-authd` service user (e.g. owned `h2mp-authd:h2mp`, mode `0600`;
 parent directory traversable by that user). Production unit passes
-`--control-allowed-user h2mp`; the CP server unit passes
+`--control-allowed-user h2mp --control-allowed-user h2mp-agent`; the CP server unit passes
 `--authd-socket /run/h2mp/authd.sock --authd-allowed-user h2mp-authd
 --authd-control-socket /run/h2mp-authd/control.sock`.
 

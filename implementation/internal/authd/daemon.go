@@ -36,19 +36,20 @@ var (
 type Options struct {
 	Logger            logging.Logger
 	ClockNow          func() time.Time
-	Monotonic         func() time.Duration
-	ControlAllowedUID *uint32
-	PeerCred          func(net.Conn) (uint32, uint32, error)
+	Monotonic            func() time.Duration
+	ControlAllowedUID    *uint32
+	ControlAllowedUIDs   []uint32
+	PeerCred             func(net.Conn) (uint32, uint32, error)
 }
 
 // Daemon is the independent unprivileged h2mp-authd service.
 type Daemon struct {
 	cfg               Config
 	logger            logging.Logger
-	nowFn             func() time.Time
-	monoFn            func() time.Duration
-	controlAllowedUID uint32
-	peerCred          func(net.Conn) (uint32, uint32, error)
+	nowFn              func() time.Time
+	monoFn             func() time.Duration
+	controlAllowedUIDs map[uint32]struct{}
+	peerCred           func(net.Conn) (uint32, uint32, error)
 	pki               *PKI
 	audit             *auditQueue
 	cp                *cpClient
@@ -117,9 +118,16 @@ func New(cfg Config, opts Options) (*Daemon, error) {
 			return nil, err
 		}
 	}
-	allowedUID := currentEUID()
-	if opts.ControlAllowedUID != nil {
-		allowedUID = *opts.ControlAllowedUID
+	allowedUIDs := make(map[uint32]struct{})
+	for _, uid := range opts.ControlAllowedUIDs {
+		allowedUIDs[uid] = struct{}{}
+	}
+	if len(allowedUIDs) == 0 {
+		allowedUID := currentEUID()
+		if opts.ControlAllowedUID != nil {
+			allowedUID = *opts.ControlAllowedUID
+		}
+		allowedUIDs[allowedUID] = struct{}{}
 	}
 	peerCred := opts.PeerCred
 	if peerCred == nil {
@@ -151,7 +159,7 @@ func New(cfg Config, opts Options) (*Daemon, error) {
 	}
 	return &Daemon{
 		cfg: cfg, logger: logger, nowFn: opts.ClockNow, monoFn: opts.Monotonic,
-		controlAllowedUID: allowedUID, peerCred: peerCred, pki: pki, audit: audit, cp: cp,
+		controlAllowedUIDs: allowedUIDs, peerCred: peerCred, pki: pki, audit: audit, cp: cp,
 		offline: offline, agentAccounting: agentAccounting,
 		instances: make(map[string]*instanceRuntime),
 		stopAudit: make(chan struct{}), auditDone: make(chan struct{}),
@@ -412,7 +420,8 @@ func (d *Daemon) controlPeerAllowed(conn net.Conn) bool {
 	if err != nil {
 		return false
 	}
-	return uid == d.controlAllowedUID
+	_, ok := d.controlAllowedUIDs[uid]
+	return ok
 }
 
 // ServeHTTP serves the local CP control endpoints over the protected Unix socket.
