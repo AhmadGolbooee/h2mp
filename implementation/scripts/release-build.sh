@@ -16,12 +16,12 @@ if [ -z "$KEY" ] || [ ! -f "$KEY" ]; then
   exit 1
 fi
 COMMIT=$(git rev-parse HEAD)
-if [ -n "$(git status --porcelain)" ] && [ "$ALLOW_DIRTY" != "1" ]; then
+if [ -n "$(git status --porcelain -- .)" ] && [ "$ALLOW_DIRTY" != "1" ]; then
   echo "working tree is dirty; commit changes or set H2MP_ALLOW_DIRTY=1" >&2
   exit 1
 fi
 DIRTY="false"
-[ -n "$(git status --porcelain)" ] && DIRTY="true"
+[ -n "$(git status --porcelain -- .)" ] && DIRTY="true"
 BUILD_DATE="${H2MP_BUILD_DATE:-}"
 if [ -z "$BUILD_DATE" ]; then
   if [ -n "${SOURCE_DATE_EPOCH:-}" ]; then
