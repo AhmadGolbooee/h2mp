@@ -406,7 +406,7 @@ Implementation commits on top of M10 final `5688f99`:
 restore/CLI/health/harness), `51cf6ff`/`d00ba3a` (release dirty-check scope),
 `b1343db`/`3ab5465`/`b49c7c7`/`9b69e50` (Linux orchestrator fixes),
 `ce7b6e8` (POSIX install fixture modes), `36cb17a` (API E2E workdir), plus
-docs/evidence/completion commit and hash-record follow-up. Final clean release
+docs/evidence/completion commit `be974d5` and hash-record follow-up. Final clean release
 artifact was built from `d00ba3a` (`dirty:false`); later commits are test
 harness/evidence/docs only and do not change release binaries (the release
 manifest commit field remains `d00ba3a`).
