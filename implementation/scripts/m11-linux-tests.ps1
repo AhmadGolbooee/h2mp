@@ -32,7 +32,7 @@ function Invoke-WslLog([string]$label, [string]$command, [switch]$AllowFailure) 
     $log = Join-Path $EvidenceDir ($label + '.log')
     $wslLog = To-WslPath $log
     Write-Host "== $label =="
-    $full = "( " + $command + " ) > '" + $wslLog + "' 2>&1; echo RC=`$? >> '" + $wslLog + "'"
+    $full = "( " + $command + " ) > '" + $wslLog + "' 2>&1 && echo RC=0 >> '" + $wslLog + "' || echo RC=1 >> '" + $wslLog + "'"
     & wsl -u root bash -lc $full 2>$null | Out-Null
     $text = Get-Content -Raw $log -ErrorAction SilentlyContinue
     $m = [regex]::Match($text, 'RC=(\d+)\s*$')
@@ -107,7 +107,7 @@ try {
     if (-not $SkipBrowser) {
         Write-Host "== Playwright against installed panel (M9+M10 pages, CSP/Axe) =="
         $relayScript = To-WslPath (Join-Path $repo 'research\m11-evidence\wsl_tcp_relay.py')
-        Invoke-WslLog 'start-panel-relay' "nohup python3 '$relayScript' 0.0.0.0 18080 127.0.0.1 8080 >/var/tmp/m11-relay.log 2>&1 & echo `$! > /var/tmp/m11-relay.pid; sleep 1; cat /var/tmp/m11-relay.log"
+        Invoke-WslLog 'start-panel-relay' "nohup python3 '$relayScript' 0.0.0.0 18080 127.0.0.1 8080 >/var/tmp/m11-relay.log 2>&1 & sleep 1; cat /var/tmp/m11-relay.log"
         $relayStarted = $true
         $web = Join-Path $root 'web'
         Push-Location $web
@@ -129,7 +129,7 @@ try {
     }
 } finally {
     if ($relayStarted) {
-        & wsl -u root bash -lc 'if [ -f /var/tmp/m11-relay.pid ]; then kill $(cat /var/tmp/m11-relay.pid) 2>/dev/null || true; rm -f /var/tmp/m11-relay.pid; fi' 2>$null
+        & wsl -u root bash -lc 'pkill -f wsl_tcp_relay.py 2>/dev/null || true; rm -f /var/tmp/m11-relay.pid' 2>$null
     }
 }
 
