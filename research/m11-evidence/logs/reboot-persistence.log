@@ -1,0 +1,18 @@
+
+===== Reboot verification (after WSL shut down/relaunched) =====
+boot_id=4a94f0b7-01a1-428b-83b2-a18b2bd1e682 uptime=6.19
+PASS: post-reboot unit active: h2mp-authd.service
+PASS: post-reboot unit enabled: h2mp-authd.service
+PASS: post-reboot unit active: h2mp-server.service
+PASS: post-reboot unit enabled: h2mp-server.service
+PASS: post-reboot unit active: h2mp-helper.service
+PASS: post-reboot unit enabled: h2mp-helper.service
+PASS: post-reboot unit active: h2mp-agent.service
+PASS: post-reboot unit enabled: h2mp-agent.service
+PASS: post-reboot unit active: h2mp-instance@e2e-node.service
+PASS: post-reboot unit enabled: h2mp-instance@e2e-node.service
+PASS: post-reboot health status=ok authd=ok local_agent=online
+PASS: real pinned Core client echo (reboot)
+PASS: reboot persistence verification
+M11 POST-REBOOT: PASS
+RC=0

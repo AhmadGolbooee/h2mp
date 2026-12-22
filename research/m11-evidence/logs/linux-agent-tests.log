@@ -1,0 +1,77 @@
+=== RUN   TestAgentAccountingManagerPollsCoreUploadsAndPreservesOutageWAL
+--- PASS: TestAgentAccountingManagerPollsCoreUploadsAndPreservesOutageWAL (0.04s)
+=== RUN   TestAccountingWALDeltasResetReplayAndPersistence
+--- PASS: TestAccountingWALDeltasResetReplayAndPersistence (0.01s)
+=== RUN   TestAccountingWALInitialNonzeroGapAndOverflowBackpressure
+--- PASS: TestAccountingWALInitialNonzeroGapAndOverflowBackpressure (0.01s)
+=== RUN   TestAccountingWALCorruptQuarantinePreservesEvidence
+--- PASS: TestAccountingWALCorruptQuarantinePreservesEvidence (0.00s)
+=== RUN   TestHTTPClientPollDecodesDeepFirewallParameters
+--- PASS: TestHTTPClientPollDecodesDeepFirewallParameters (0.00s)
+=== RUN   TestM10ExecuteNetworkTasksThroughTypedHelper
+--- PASS: TestM10ExecuteNetworkTasksThroughTypedHelper (0.01s)
+=== RUN   TestCoreConfigApplyPreconditionAndRollbackOutcomes
+--- PASS: TestCoreConfigApplyPreconditionAndRollbackOutcomes (0.02s)
+=== RUN   TestCoreLifecycleStopStatusAndHelperProtocolMismatch
+--- PASS: TestCoreLifecycleStopStatusAndHelperProtocolMismatch (0.00s)
+=== RUN   TestRuntimeEchoEndToEndJournalAuditStatusAndNoSecretLeak
+--- PASS: TestRuntimeEchoEndToEndJournalAuditStatusAndNoSecretLeak (0.03s)
+=== RUN   TestRuntimeHelperPingDiagnosticsAndUnauthorizedOps
+--- PASS: TestRuntimeHelperPingDiagnosticsAndUnauthorizedOps (0.05s)
+=== RUN   TestRuntimeReportsHelperTimeout
+--- PASS: TestRuntimeReportsHelperTimeout (0.03s)
+=== RUN   TestRuntimeCrashRecoveryFailClosedAndCompletedReplay
+--- PASS: TestRuntimeCrashRecoveryFailClosedAndCompletedReplay (0.04s)
+=== RUN   TestRuntimeCPBackoffMalformedResponseAndRecovery
+--- PASS: TestRuntimeCPBackoffMalformedResponseAndRecovery (0.07s)
+=== RUN   TestRuntimePreconditionAndDeadlineFailures
+--- PASS: TestRuntimePreconditionAndDeadlineFailures (0.03s)
+=== RUN   TestRuntimeCorruptStateFailsClosedBeforeCP
+--- PASS: TestRuntimeCorruptStateFailsClosedBeforeCP (0.00s)
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/timeout-error
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/unavailable
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-timeout
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-permission
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-invalid
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-unknown
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-id
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-ok-error
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-ping-result
+=== RUN   TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-diag-result
+--- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/timeout-error (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/unavailable (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-timeout (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-permission (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-invalid (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/rpc-unknown (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-id (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-ok-error (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-ping-result (0.00s)
+    --- PASS: TestExecuteTaskHelperFailureClassificationAndReconnect/malformed-diag-result (0.00s)
+=== RUN   TestConfigStrictValidationAndLoading
+--- PASS: TestConfigStrictValidationAndLoading (0.00s)
+=== RUN   TestIdentityRoundTripAndValidation
+--- PASS: TestIdentityRoundTripAndValidation (0.00s)
+=== RUN   TestJournalRecoveryReplayFailClosedAndPersistence
+--- PASS: TestJournalRecoveryReplayFailClosedAndPersistence (0.02s)
+=== RUN   TestJournalPrunesCompletedAndBoundsCapacity
+--- PASS: TestJournalPrunesCompletedAndBoundsCapacity (0.01s)
+=== RUN   TestAuditBufferBoundedPersistenceAndValidation
+--- PASS: TestAuditBufferBoundedPersistenceAndValidation (0.45s)
+=== RUN   TestStateCacheIntegrityBoundsAndPersistence
+--- PASS: TestStateCacheIntegrityBoundsAndPersistence (0.00s)
+PASS
+=== RUN   TestAgentAccountingTargetsAndUsageEndpoint
+--- PASS: TestAgentAccountingTargetsAndUsageEndpoint (0.16s)
+=== RUN   TestHeartbeatBootstrapAuthLimitsAndReplay
+--- PASS: TestHeartbeatBootstrapAuthLimitsAndReplay (0.13s)
+=== RUN   TestPollAckResultFlowAndReplayConflict
+--- PASS: TestPollAckResultFlowAndReplayConflict (0.18s)
+=== RUN   TestDesiredStateEndpointAuthBoundsAndNoReplayPersistence
+--- PASS: TestDesiredStateEndpointAuthBoundsAndNoReplayPersistence (0.11s)
+=== RUN   TestPollConcurrencyLimit
+--- PASS: TestPollConcurrencyLimit (1.16s)
+PASS
+RC=0

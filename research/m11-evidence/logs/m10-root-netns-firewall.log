@@ -1,0 +1,4 @@
+=== RUN   TestM10RootFirewallPortRangePreservesUnrelated
+--- PASS: TestM10RootFirewallPortRangePreservesUnrelated (0.39s)
+PASS
+RC=0
