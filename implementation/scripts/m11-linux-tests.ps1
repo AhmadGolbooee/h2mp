@@ -32,7 +32,7 @@ function Invoke-WslLog([string]$label, [string]$command, [switch]$AllowFailure) 
     $log = Join-Path $EvidenceDir ($label + '.log')
     $wslLog = To-WslPath $log
     Write-Host "== $label =="
-    $full = $command + " > '" + $wslLog + "' 2>&1; echo RC=`$? >> '" + $wslLog + "'"
+    $full = "( " + $command + " ) > '" + $wslLog + "' 2>&1; echo RC=`$? >> '" + $wslLog + "'"
     & wsl -u root bash -lc $full 2>$null | Out-Null
     $text = Get-Content -Raw $log -ErrorAction SilentlyContinue
     $m = [regex]::Match($text, 'RC=(\d+)\s*$')
