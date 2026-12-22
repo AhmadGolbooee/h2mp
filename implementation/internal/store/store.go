@@ -43,6 +43,8 @@ type Store interface {
 	Audit() AuditRepository
 	Tasks() OperationTaskRepository
 	Assignments() AgentAssignmentRepository
+	Servers() ServerRepository
+	AgentCredentials() AgentCredentialRepository
 	LocalAgents() LocalAgentRepository
 	CoreVersions() CoreVersionRepository
 	Instances() InstanceRepository
@@ -203,7 +205,12 @@ type OperationTaskRepository interface {
 	List(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.OperationTask, error)
 	Query(ctx context.Context, scope domain.TenantScope, filter OperationTaskFilter) ([]domain.OperationTask, error)
 	// Claim leases up to limit queued tasks (or tasks whose lease expired).
+	// The legacy method is global; Agent-facing code must use ClaimForServer.
 	Claim(ctx context.Context, worker string, limit int, leaseDuration time.Duration) ([]domain.OperationTask, error)
+	// ClaimForServer leases only tenant/server-bound tasks for the owning
+	// Agent. unassigned includes legacy tasks with a NULL server_id for the
+	// local standalone server only.
+	ClaimForServer(ctx context.Context, scope domain.TenantScope, serverID domain.ID, worker string, limit int, leaseDuration time.Duration, unassigned bool) ([]domain.OperationTask, error)
 	// SetStatus transitions a task to a new status using the domain state machine.
 	SetStatus(ctx context.Context, scope domain.TenantScope, id domain.ID, status domain.OperationTaskStatus) (domain.OperationTask, error)
 	// Finish sets a terminal status after validating the state transition.
@@ -219,11 +226,39 @@ type AgentAssignmentRepository interface {
 	ListByTask(ctx context.Context, scope domain.TenantScope, taskID domain.ID) ([]domain.AgentAssignment, error)
 }
 
+// ServerRepository manages tenant-scoped local/remote node records.
+type ServerRepository interface {
+	Create(ctx context.Context, scope domain.TenantScope, server domain.Server) error
+	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.Server, error)
+	GetByName(ctx context.Context, scope domain.TenantScope, name string) (domain.Server, error)
+	List(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.Server, error)
+	Update(ctx context.Context, scope domain.TenantScope, server domain.Server) error
+}
+
+// AgentCredentialRepository manages one-time enrollment tokens and issued
+// mTLS client-certificate metadata for remote Agents. Private keys never enter
+// this repository.
+type AgentCredentialRepository interface {
+	CreateEnrollmentToken(ctx context.Context, scope domain.TenantScope, cred domain.ServerCredential) error
+	GetByTokenHash(ctx context.Context, tokenHash string) (domain.ServerCredential, error)
+	ConsumeEnrollmentToken(ctx context.Context, scope domain.TenantScope, id domain.ID, usedAt time.Time) (bool, error)
+	GetByID(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.ServerCredential, error)
+	GetByFingerprint(ctx context.Context, scope domain.TenantScope, fingerprintSHA256 string) (domain.ServerCredential, error)
+	ListByServer(ctx context.Context, scope domain.TenantScope, serverID domain.ID) ([]domain.ServerCredential, error)
+	CreateClientCertificate(ctx context.Context, scope domain.TenantScope, cred domain.ServerCredential) error
+	MarkUsed(ctx context.Context, scope domain.TenantScope, id domain.ID, usedAt time.Time) error
+	SetExpiry(ctx context.Context, scope domain.TenantScope, id domain.ID, expiresAt time.Time) error
+	Revoke(ctx context.Context, scope domain.TenantScope, id domain.ID, revokedAt time.Time, reason string) error
+	RevokeAllForServer(ctx context.Context, scope domain.TenantScope, serverID domain.ID, revokedAt time.Time, reason string) (int64, error)
+	CreateAgent(ctx context.Context, scope domain.TenantScope, serverID, agentID domain.ID, protocolVersion, agentVersion, osName, arch string, capabilities []string, at time.Time) (domain.LocalAgent, error)
+}
+
 // LocalAgentRepository manages the Mode A local Server/ServerAgent identity.
 type LocalAgentRepository interface {
 	EnsureLocalAgent(ctx context.Context, scope domain.TenantScope, serverName, protocolVersion, agentVersion, osName, arch string, capabilities []string) (domain.LocalAgent, error)
 	GetLocalAgent(ctx context.Context, scope domain.TenantScope) (domain.LocalAgent, error)
 	GetAgent(ctx context.Context, scope domain.TenantScope, agentID domain.ID) (domain.LocalAgent, error)
+	GetAgentByServerID(ctx context.Context, scope domain.TenantScope, serverID domain.ID) (domain.LocalAgent, error)
 	UpdateAgentHeartbeat(ctx context.Context, scope domain.TenantScope, agentID domain.ID, at time.Time, protocolVersion, agentVersion, osName, arch string, capabilities []string, clockOffset *int64, bufferDepth int64, status string) error
 }
 

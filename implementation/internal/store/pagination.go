@@ -34,6 +34,7 @@ type OperationTaskFilter struct {
 	Status    *domain.OperationTaskStatus
 	Type      *string
 	TargetID  *string
+	ServerID  *domain.ID
 	BeforeTS  *time.Time
 	BeforeID  *domain.ID
 	Ascending bool

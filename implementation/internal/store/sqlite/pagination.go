@@ -139,6 +139,10 @@ func (r taskRepo) Query(ctx context.Context, scope domain.TenantScope, filter st
 		query += ` AND target_id = ?`
 		args = append(args, *filter.TargetID)
 	}
+	if filter.ServerID != nil {
+		query += ` AND server_id = ?`
+		args = append(args, string(*filter.ServerID))
+	}
 	if filter.BeforeTS != nil && filter.BeforeID != nil {
 		ts := formatTS(*filter.BeforeTS)
 		if filter.Ascending {

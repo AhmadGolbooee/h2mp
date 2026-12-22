@@ -859,6 +859,27 @@ func (s *Service) BuildAccountingTargets(ctx context.Context, scope domain.Tenan
 		}
 		return resp, err
 	}
+	return s.buildAccountingTargetsForServer(ctx, scope, local.ServerID)
+}
+
+// BuildAccountingTargetsForAgent serves only instances belonging to the
+// authenticated remote Agent's node.
+func (s *Service) BuildAccountingTargetsForAgent(ctx context.Context, scope domain.TenantScope, identity domain.LocalAgent) (agentproto.AccountingTargetsResponse, error) {
+	if err := scope.Validate(); err != nil {
+		return agentproto.AccountingTargetsResponse{}, err
+	}
+	if identity.TenantID != scope.TenantID || identity.ServerID == "" {
+		return agentproto.AccountingTargetsResponse{}, domain.NewError(agentproto.ProblemPermissionDenied, "agent identity mismatch")
+	}
+	server, err := s.store.Servers().Get(ctx, scope, identity.ServerID)
+	if err != nil || server.Kind != domain.ServerKindRemote || server.Status == domain.ServerRevoked || server.RevokedAt != nil {
+		return agentproto.AccountingTargetsResponse{}, domain.NewError(agentproto.ProblemPermissionDenied, "node is not active")
+	}
+	return s.buildAccountingTargetsForServer(ctx, scope, identity.ServerID)
+}
+
+func (s *Service) buildAccountingTargetsForServer(ctx context.Context, scope domain.TenantScope, serverID domain.ID) (agentproto.AccountingTargetsResponse, error) {
+	var resp agentproto.AccountingTargetsResponse
 	instances, err := s.store.Instances().List(ctx, scope, 1000)
 	if err != nil {
 		return resp, err
@@ -866,7 +887,7 @@ func (s *Service) BuildAccountingTargets(ctx context.Context, scope domain.Tenan
 	now := s.now()
 	targets := make([]agentproto.AccountingTarget, 0, len(instances))
 	for _, inst := range instances {
-		if inst.TenantID != scope.TenantID || inst.ServerID != local.ServerID || inst.Status == domain.InstanceDecommissioned {
+		if inst.TenantID != scope.TenantID || inst.ServerID != serverID || inst.Status == domain.InstanceDecommissioned {
 			continue
 		}
 		revs, err := s.store.Configurations().ListByInstance(ctx, scope, inst.ID)

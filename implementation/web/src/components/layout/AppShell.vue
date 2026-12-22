@@ -34,6 +34,7 @@ const navSections: NavSection[] = [
   {
     label: 'Infrastructure',
     items: [
+      { label: 'Servers & agents', to: '/servers', icon: 'monitor', permission: 'server:read' },
       { label: 'Instances', to: '/instances', icon: 'instances', permission: 'instance:read' },
       { label: 'Certificates', to: '/certificates', icon: 'shield', permission: 'certificate:read' },
       { label: 'Firewall', to: '/firewall', icon: 'shield', permission: 'firewall:read' },
@@ -120,6 +121,7 @@ const commands = computed<Command[]>(() => {
     { label: 'Create user', icon: 'users', run: () => router.push({ path: '/users', query: { new: '1' } }), permission: 'user:write', keywords: 'new client' },
     { label: 'Create subscription', icon: 'subscription', run: () => router.push({ path: '/subscriptions', query: { new: '1' } }), permission: 'subscription:write', keywords: 'token' },
     { label: 'Open subscription plans', icon: 'plans', run: () => router.push('/plans'), permission: 'subscription:read' },
+    { label: 'Open servers & agents', icon: 'monitor', run: () => router.push('/servers'), permission: 'server:read', keywords: 'nodes enrollment agents' },
     { label: 'Open instances', icon: 'instances', run: () => router.push('/instances'), permission: 'instance:read' },
     { label: 'View traffic analytics', icon: 'analytics', run: () => router.push('/analytics'), permission: 'usage:read', keywords: 'traffic usage' },
     { label: 'Open accounting reconciliation', icon: 'accounting', run: () => router.push('/reconciliation'), permission: 'usage:read', keywords: 'gaps conflicts' },

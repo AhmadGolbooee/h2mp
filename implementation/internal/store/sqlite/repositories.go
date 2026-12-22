@@ -1276,6 +1276,15 @@ func (r localAgentRepo) GetAgent(ctx context.Context, scope domain.TenantScope, 
 	return scanLocalAgent(row)
 }
 
+func (r localAgentRepo) GetAgentByServerID(ctx context.Context, scope domain.TenantScope, serverID domain.ID) (domain.LocalAgent, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.LocalAgent{}, err
+	}
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+localAgentColumns+` FROM servers s JOIN server_agents a ON a.server_id = s.id AND a.tenant_id = s.tenant_id
+		WHERE s.tenant_id = ? AND s.id = ?`, string(scope.TenantID), string(serverID))
+	return scanLocalAgent(row)
+}
+
 func (r localAgentRepo) UpdateAgentHeartbeat(ctx context.Context, scope domain.TenantScope, agentID domain.ID, at time.Time, protocolVersion, agentVersion, osName, arch string, capabilities []string, clockOffset *int64, bufferDepth int64, status string) error {
 	if err := scope.Validate(); err != nil {
 		return err
@@ -2127,6 +2136,55 @@ func (r taskRepo) Claim(ctx context.Context, worker string, limit int, leaseDura
 		)
 		RETURNING `+taskColumns,
 		worker, formatTS(leaseUntil), formatTS(now), formatTS(now), limit)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var claimed []domain.OperationTask
+	for rows.Next() {
+		task, scanErr := scanTask(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		claimed = append(claimed, task)
+	}
+	return claimed, rows.Err()
+}
+
+func (r taskRepo) ClaimForServer(ctx context.Context, scope domain.TenantScope, serverID domain.ID, worker string, limit int, leaseDuration time.Duration, unassigned bool) ([]domain.OperationTask, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(worker) == "" {
+		return nil, domain.ValidationError("worker", "must not be empty")
+	}
+	if limit <= 0 {
+		limit = 1
+	}
+	if leaseDuration <= 0 {
+		return nil, domain.ValidationError("lease_duration", "must be positive")
+	}
+	now := r.s.now()
+	leaseUntil := now.Add(leaseDuration)
+	serverClause := "server_id = ?"
+	args := []any{string(scope.TenantID), string(serverID)}
+	if unassigned {
+		serverClause = "(server_id = ? OR server_id IS NULL)"
+	}
+	query := `UPDATE operation_tasks
+		SET status = 'leased', lease_owner = ?, lease_expires_at = ?, attempt = attempt + 1, started_at = COALESCE(started_at, ?)
+		WHERE id IN (
+			SELECT id FROM operation_tasks
+			WHERE tenant_id = ? AND ` + serverClause + `
+			  AND (status = 'queued' OR (status IN ('leased', 'dispatched') AND lease_expires_at IS NOT NULL AND lease_expires_at < ?))
+			  AND attempt < max_attempts
+			ORDER BY created_at ASC, id ASC
+			LIMIT ?
+		)
+		RETURNING ` + taskColumns
+	args = append([]any{worker, formatTS(leaseUntil), formatTS(now)}, args...)
+	args = append(args, formatTS(now), limit)
+	rows, err := r.s.q().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, store.MapError(err)
 	}

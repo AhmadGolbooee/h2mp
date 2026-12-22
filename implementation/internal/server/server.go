@@ -5,6 +5,7 @@ package server
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -17,12 +18,14 @@ import (
 	"time"
 
 	"h2mp.local/h2mp/internal/agentgw"
+	"h2mp.local/h2mp/internal/agentremote"
 	"h2mp.local/h2mp/internal/api"
 	"h2mp.local/h2mp/internal/app"
 	"h2mp.local/h2mp/internal/crypto"
 	"h2mp.local/h2mp/internal/domain"
 	"h2mp.local/h2mp/internal/logging"
 	"h2mp.local/h2mp/internal/store"
+	"h2mp.local/h2mp/internal/store/postgres"
 	"h2mp.local/h2mp/internal/store/sqlite"
 	buildversion "h2mp.local/h2mp/internal/version"
 	"h2mp.local/h2mp/internal/web"
@@ -34,6 +37,8 @@ var Version = buildversion.Build().Version
 // Config configures the HTTP server.
 type Config struct {
 	ListenAddr     string
+	DBDriver       string // sqlite (default) or postgres
+	PostgresDSN    string // secret; supplied from a 0600 file or environment, never logged
 	DBPath         string
 	MasterKeyPath  string
 	TrustedProxies []netip.Prefix
@@ -53,6 +58,12 @@ type Config struct {
 	AgentTenantSlug string
 	AgentServerName string
 	AgentMaxPolls   int
+
+	// M12 remote mTLS Agent gateway (disabled when AgentListenAddr is empty).
+	AgentListenAddr      string
+	AgentCADir           string
+	AgentCertificateTTL  time.Duration
+	AgentRotationOverlap time.Duration
 
 	// M6 authd local integration (optional; disabled when paths are empty).
 	AuthdSocketPath    string
@@ -81,14 +92,18 @@ func DefaultConfig() Config {
 	}
 }
 
-// Server owns the SQLite store, application service and HTTP server.
+// Server owns the persistence store, application service and HTTP servers.
 type Server struct {
 	cfg           Config
-	store         *sqlite.Store
+	store         *sqlite.Store // SQLite handle retained for Mode A compatibility; nil in PostgreSQL mode.
+	data          store.Store
+	dbDriver      string
 	svc           *app.Service
 	handler       http.Handler
 	httpServer    *http.Server
 	agent         *agentgw.Server
+	remoteAgent   *agentremote.Gateway
+	remoteTLS     *tls.Config
 	authdInternal *authdInternalServer
 	authdCoord    *authdCoordinator
 	authdSyncStop chan struct{}
@@ -159,43 +174,65 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 			return nil, err
 		}
 	}
-	st, err := sqlite.Open(ctx, cfg.DBPath, store.Options{Clock: cfg.Clock, Version: cfg.Version})
-	if err != nil {
-		return nil, fmt.Errorf("server: open database: %w", err)
+	driver := strings.ToLower(strings.TrimSpace(cfg.DBDriver))
+	if driver == "" {
+		driver = "sqlite"
 	}
-	if _, err := st.Migrate(ctx, 0); err != nil {
-		_ = st.Close()
-		return nil, fmt.Errorf("server: migrate database: %w", err)
+	if driver != "sqlite" && driver != "postgres" {
+		return nil, errors.New("server: db driver must be sqlite or postgres")
+	}
+	var st *sqlite.Store
+	var data store.Store
+	if driver == "postgres" {
+		if strings.TrimSpace(cfg.PostgresDSN) == "" {
+			return nil, errors.New("server: PostgreSQL DSN is required for postgres driver")
+		}
+		pg, openErr := postgres.Open(ctx, cfg.PostgresDSN, store.Options{Clock: cfg.Clock, Version: cfg.Version})
+		if openErr != nil {
+			return nil, fmt.Errorf("server: open postgres database: %w", openErr)
+		}
+		data = pg
+	} else {
+		sqliteStore, openErr := sqlite.Open(ctx, cfg.DBPath, store.Options{Clock: cfg.Clock, Version: cfg.Version})
+		if openErr != nil {
+			return nil, fmt.Errorf("server: open database: %w", openErr)
+		}
+		st = sqliteStore
+		data = sqliteStore
+	}
+	if _, migrateErr := data.Migrate(ctx, 0); migrateErr != nil {
+		_ = data.Close()
+		return nil, fmt.Errorf("server: migrate database: %w", migrateErr)
 	}
 	appCfg := cfg.AppConfig
 	if appCfg.PasswordParams == (crypto.PasswordParams{}) {
 		appCfg = app.DefaultConfig()
 	}
-	if appCfg.BackupDir == "" {
+	if appCfg.BackupDir == "" && driver == "sqlite" {
 		appCfg.BackupDir = filepath.Join(filepath.Dir(cfg.DBPath), "backups")
 	}
-	if appCfg.RestoreDir == "" {
+	if appCfg.RestoreDir == "" && driver == "sqlite" {
 		appCfg.RestoreDir = filepath.Join(filepath.Dir(cfg.DBPath), "restore-workspace")
 	}
 	svc, err := app.New(app.Options{
-		Store: st, Clock: cfg.Clock, MasterKey: master, Config: appCfg, Version: cfg.Version,
+		Store: data, Clock: cfg.Clock, MasterKey: master, Config: appCfg, Version: cfg.Version,
 	})
 	if err != nil {
-		_ = st.Close()
+		_ = data.Close()
 		return nil, err
 	}
 	apiHandler, err := api.New(svc, api.Config{
 		TrustedProxies: cfg.TrustedProxies, Logger: logger, LogBuffer: cfg.LogBuffer, Clock: cfg.Clock,
 	})
 	if err != nil {
-		_ = st.Close()
+		_ = data.Close()
 		return nil, err
 	}
 	handler := web.New(apiHandler)
 	var agentServer *agentgw.Server
 	if cfg.AgentSocketPath != "" {
 		if cfg.AgentAllowedUID == nil {
-			_ = st.Close()
+			_ = data.Close()
 			return nil, errors.New("server: agent socket requires an allowed peer UID")
 		}
 		if cfg.AgentTenantSlug == "" {
@@ -207,13 +244,13 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		agentServer, err = agentgw.NewServer(agentgw.Config{
 			SocketPath: cfg.AgentSocketPath, SocketMode: cfg.AgentSocketMode,
 			AllowedUID: *cfg.AgentAllowedUID, AllowedGID: cfg.AgentAllowedGID,
-			Store: st, Engine: svc.Ops(), Clock: cfg.Clock, IDs: svc.IDs(),
+			Store: data, Engine: svc.Ops(), Clock: cfg.Clock, IDs: svc.IDs(),
 			TenantSlug: cfg.AgentTenantSlug, ServerName: cfg.AgentServerName,
 			MaxPollsPerAgent: cfg.AgentMaxPolls, DesiredState: svc,
 			AccountingTargets: svc, Usage: svc, Logger: logger,
 		})
 		if err != nil {
-			_ = st.Close()
+			_ = data.Close()
 			return nil, err
 		}
 	}
@@ -224,7 +261,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 			if agentServer != nil {
 				_ = agentServer.Close()
 			}
-			_ = st.Close()
+			_ = data.Close()
 			return nil, err
 		}
 	}
@@ -232,6 +269,54 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	if cfg.AuthdControlSocket != "" {
 		authdCoord = newAuthdCoordinator(cfg.AuthdControlSocket, svc, logger, 2*time.Second)
 		svc.SetAuthdCoordinator(authdCoord)
+	}
+	var remoteAgent *agentremote.Gateway
+	var remoteTLS *tls.Config
+	if strings.TrimSpace(cfg.AgentListenAddr) != "" {
+		if strings.TrimSpace(cfg.AgentCADir) == "" {
+			if agentServer != nil {
+				_ = agentServer.Close()
+			}
+			_ = data.Close()
+			return nil, errors.New("server: remote Agent listener requires --agent-ca-dir")
+		}
+		if cfg.TLSCertFile == "" || cfg.TLSKeyFile == "" {
+			if agentServer != nil {
+				_ = agentServer.Close()
+			}
+			_ = data.Close()
+			return nil, errors.New("server: remote Agent listener requires TLS certificate and key")
+		}
+		ca, caErr := agentremote.LoadOrCreateCA(cfg.AgentCADir)
+		if caErr != nil {
+			if agentServer != nil {
+				_ = agentServer.Close()
+			}
+			_ = data.Close()
+			return nil, caErr
+		}
+		pair, pairErr := tls.LoadX509KeyPair(cfg.TLSCertFile, cfg.TLSKeyFile)
+		if pairErr != nil {
+			if agentServer != nil {
+				_ = agentServer.Close()
+			}
+			_ = data.Close()
+			return nil, fmt.Errorf("server: load Agent gateway TLS certificate: %w", pairErr)
+		}
+		remoteTLS = &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12, ClientAuth: tls.RequestClientCert}
+		remoteAgent, err = agentremote.NewGateway(agentremote.Config{
+			Store: data, Engine: svc.Ops(), Clock: cfg.Clock, IDs: svc.IDs(), CA: ca,
+			HashToken: svc.HashEnrollmentToken, DesiredState: svc, AccountingTargets: svc,
+			Usage: svc, AuthdState: svc, Logger: logger, MaxPollsPerAgent: cfg.AgentMaxPolls,
+			CertificateTTL: cfg.AgentCertificateTTL, RotationOverlap: cfg.AgentRotationOverlap,
+		})
+		if err != nil {
+			if agentServer != nil {
+				_ = agentServer.Close()
+			}
+			_ = data.Close()
+			return nil, err
+		}
 	}
 	httpSrv := &http.Server{
 		Addr:              cfg.ListenAddr,
@@ -242,7 +327,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
-	return &Server{cfg: cfg, store: st, svc: svc, handler: handler, httpServer: httpSrv, agent: agentServer, authdInternal: authdInternal, authdCoord: authdCoord}, nil
+	return &Server{cfg: cfg, store: st, data: data, dbDriver: driver, svc: svc, handler: handler, httpServer: httpSrv, agent: agentServer, remoteAgent: remoteAgent, remoteTLS: remoteTLS, authdInternal: authdInternal, authdCoord: authdCoord}, nil
 }
 
 // Handler returns the API HTTP handler.
@@ -251,8 +336,11 @@ func (s *Server) Handler() http.Handler { return s.handler }
 // Service returns the application service.
 func (s *Server) Service() *app.Service { return s.svc }
 
-// Store returns the SQLite store.
+// Store returns the SQLite store for Mode A compatibility (nil in postgres mode).
 func (s *Server) Store() *sqlite.Store { return s.store }
+
+// DataStore returns the active persistence store (SQLite or PostgreSQL).
+func (s *Server) DataStore() store.Store { return s.data }
 
 // AgentServer returns the optional Mode A local Agent adapter (nil when disabled).
 func (s *Server) AgentServer() *agentgw.Server { return s.agent }
@@ -269,10 +357,10 @@ func (s *Server) Close() error {
 	if s.agent != nil {
 		_ = s.agent.Close()
 	}
-	if s.store == nil {
+	if s.data == nil {
 		return nil
 	}
-	return s.store.Close()
+	return s.data.Close()
 }
 
 // Serve serves on ln (and the optional local Agent socket) until ctx is
@@ -300,7 +388,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}
 	// M9 bounded automation: default alert rules/jobs, local metrics sampling,
 	// due scheduled jobs. All work is bounded per tick and stops with serveCtx.
-	if tenants, err := s.store.Tenants().List(serveCtx); err == nil {
+	if tenants, err := s.data.Tenants().List(serveCtx); err == nil {
 		for _, tenant := range tenants {
 			if tenant.Status == domain.TenantActive {
 				_ = s.svc.InitializeTenantAutomation(serveCtx, tenant.ID)
@@ -347,6 +435,28 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 			}
 		}
 	}()
+	var remoteHTTP *http.Server
+	var remoteErrCh chan error
+	if s.remoteAgent != nil {
+		agentLn, listenErr := net.Listen("tcp", s.cfg.AgentListenAddr)
+		if listenErr != nil {
+			return fmt.Errorf("server: listen remote Agent gateway %s: %w", s.cfg.AgentListenAddr, listenErr)
+		}
+		tlsLn := tls.NewListener(agentLn, s.remoteTLS)
+		remoteHTTP = &http.Server{
+			Handler: s.remoteAgent, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
+			WriteTimeout: 35 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 1 << 20,
+		}
+		remoteErrCh = make(chan error, 1)
+		go func() {
+			err := remoteHTTP.Serve(tlsLn)
+			if errors.Is(err, http.ErrServerClosed) || errors.Is(err, net.ErrClosed) {
+				err = nil
+			}
+			remoteErrCh <- err
+		}()
+		s.cfg.Logger.Info("agentgw_remote_started", "listen", s.cfg.AgentListenAddr)
+	}
 	errCh := make(chan error, 1)
 	go func() {
 		var err error
@@ -363,7 +473,15 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	shutdownHTTP := func() error {
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer shutdownCancel()
-		return s.httpServer.Shutdown(shutdownCtx)
+		mainErr := s.httpServer.Shutdown(shutdownCtx)
+		if remoteHTTP != nil {
+			remoteCtx, remoteCancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer remoteCancel()
+			if remoteErr := remoteHTTP.Shutdown(remoteCtx); remoteErr != nil && mainErr == nil {
+				mainErr = remoteErr
+			}
+		}
+		return mainErr
 	}
 	waitAgent := func() error {
 		if agentErrCh == nil {
@@ -371,30 +489,33 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		}
 		return <-agentErrCh
 	}
+	waitRemote := func() error {
+		if remoteErrCh == nil {
+			return nil
+		}
+		return <-remoteErrCh
+	}
 	select {
 	case err := <-errCh:
 		cancel()
 		agentErr := waitAgent()
+		remoteErr := waitRemote()
 		if err == nil {
 			err = agentErr
 		}
+		if err == nil {
+			err = remoteErr
+		}
 		return err
-	case agentErr := <-agentErrCh:
-		agentErrCh = nil
-		shutdownErr := shutdownHTTP()
-		serveErr := <-errCh
-		if agentErr != nil {
-			return agentErr
-		}
-		if shutdownErr != nil {
-			return shutdownErr
-		}
-		return serveErr
-	case <-ctx.Done():
-		shutdownErr := shutdownHTTP()
-		serveErr := <-errCh
+	case remoteErr := <-remoteErrCh:
+		remoteErrCh = nil
 		cancel()
+		shutdownErr := shutdownHTTP()
+		serveErr := <-errCh
 		agentErr := waitAgent()
+		if remoteErr != nil {
+			return remoteErr
+		}
 		if shutdownErr != nil {
 			return shutdownErr
 		}
@@ -402,6 +523,37 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 			return serveErr
 		}
 		return agentErr
+	case agentErr := <-agentErrCh:
+		agentErrCh = nil
+		shutdownErr := shutdownHTTP()
+		serveErr := <-errCh
+		remoteErr := waitRemote()
+		if agentErr != nil {
+			return agentErr
+		}
+		if shutdownErr != nil {
+			return shutdownErr
+		}
+		if serveErr != nil {
+			return serveErr
+		}
+		return remoteErr
+	case <-ctx.Done():
+		shutdownErr := shutdownHTTP()
+		serveErr := <-errCh
+		cancel()
+		agentErr := waitAgent()
+		remoteErr := waitRemote()
+		if shutdownErr != nil {
+			return shutdownErr
+		}
+		if serveErr != nil {
+			return serveErr
+		}
+		if agentErr != nil {
+			return agentErr
+		}
+		return remoteErr
 	}
 }
 
@@ -416,6 +568,8 @@ func (s *Server) Run(ctx context.Context) error {
 
 // BootstrapConfig configures local-only first-run bootstrap.
 type BootstrapConfig struct {
+	Driver           string
+	PostgresDSN      string
 	DBPath           string
 	MasterKeyPath    string
 	TenantSlug       string
@@ -446,9 +600,28 @@ func Bootstrap(ctx context.Context, cfg BootstrapConfig) (app.BootstrapResult, e
 	if err != nil {
 		return result, fmt.Errorf("bootstrap: load master key: %w", err)
 	}
-	st, err := sqlite.Open(ctx, cfg.DBPath, store.Options{Clock: cfg.Clock, Version: cfg.Version})
-	if err != nil {
-		return result, fmt.Errorf("bootstrap: open database: %w", err)
+	driver := strings.ToLower(strings.TrimSpace(cfg.Driver))
+	if driver == "" {
+		driver = "sqlite"
+	}
+	var st store.Store
+	if driver == "postgres" {
+		if strings.TrimSpace(cfg.PostgresDSN) == "" {
+			return result, errors.New("bootstrap: PostgreSQL DSN is required")
+		}
+		pg, openErr := postgres.Open(ctx, cfg.PostgresDSN, store.Options{Clock: cfg.Clock, Version: cfg.Version})
+		if openErr != nil {
+			return result, fmt.Errorf("bootstrap: open postgres database: %w", openErr)
+		}
+		st = pg
+	} else if driver == "sqlite" {
+		sqliteStore, openErr := sqlite.Open(ctx, cfg.DBPath, store.Options{Clock: cfg.Clock, Version: cfg.Version})
+		if openErr != nil {
+			return result, fmt.Errorf("bootstrap: open database: %w", openErr)
+		}
+		st = sqliteStore
+	} else {
+		return result, errors.New("bootstrap: db driver must be sqlite or postgres")
 	}
 	defer st.Close()
 	if _, err := st.Migrate(ctx, 0); err != nil {

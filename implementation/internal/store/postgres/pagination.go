@@ -147,6 +147,11 @@ func (r taskRepo) Query(ctx context.Context, scope domain.TenantScope, filter st
 		idx++
 		args = append(args, *filter.TargetID)
 	}
+	if filter.ServerID != nil {
+		query += ` AND server_id = $` + itoa(idx)
+		idx++
+		args = append(args, string(*filter.ServerID))
+	}
 	if filter.BeforeTS != nil && filter.BeforeID != nil {
 		if filter.Ascending {
 			query += ` AND (created_at > $` + itoa(idx) + ` OR (created_at = $` + itoa(idx+1) + ` AND id > $` + itoa(idx+2) + `))`

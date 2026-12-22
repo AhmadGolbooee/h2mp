@@ -65,12 +65,44 @@ func parseTrustedProxies(raw string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
+func readSecretFile(path string, max int) (string, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		return "", errors.New("secret file must be a regular non-symlink file")
+	}
+	if os.PathSeparator != '\\' && info.Mode().Perm()&0o077 != 0 {
+		return "", errors.New("secret file mode must not grant group/world access")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, int64(max)+1))
+	if err != nil {
+		return "", err
+	}
+	if len(data) > max {
+		return "", errors.New("secret file exceeds limit")
+	}
+	value := strings.TrimSpace(string(data))
+	if value == "" {
+		return "", errors.New("secret file is empty")
+	}
+	return value, nil
+}
+
 func runServe(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	defaults := DefaultConfig()
 	listen := fs.String("listen", defaults.ListenAddr, "listen address (loopback default)")
+	dbDriver := fs.String("db-driver", "sqlite", "database driver: sqlite or postgres")
 	dbPath := fs.String("db", defaults.DBPath, "SQLite database path")
+	postgresDSNFile := fs.String("postgres-dsn-file", "", "0600 file containing the PostgreSQL DSN (never passed in argv)")
 	masterKey := fs.String("master-key", defaults.MasterKeyPath, "master key file path (must already exist)")
 	trustedProxies := fs.String("trusted-proxy", "", "comma-separated CIDRs allowed to supply X-Forwarded-For (disabled by default)")
 	tlsCert := fs.String("tls-cert", "", "TLS certificate file (required for non-loopback listeners)")
@@ -82,7 +114,11 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	agentAllowedGID := fs.String("agent-allowed-gid", "", "optional numeric OS GID allowed to connect to the local Agent socket")
 	agentTenantSlug := fs.String("agent-tenant-slug", "default", "local Mode A tenant slug")
 	agentServerName := fs.String("agent-server-name", "local", "local Mode A server name")
-	agentMaxPolls := fs.Int("agent-max-polls", 2, "maximum concurrent long-polls per local Agent")
+	agentMaxPolls := fs.Int("agent-max-polls", 2, "maximum concurrent long-polls per Agent")
+	agentListen := fs.String("agent-listen", "", "remote Agent mTLS HTTPS listen address (disabled when empty)")
+	agentCADir := fs.String("agent-ca-dir", "", "directory for the separate Agent client-certificate CA (0600 key)")
+	agentCertTTL := fs.Duration("agent-cert-ttl", 30*24*time.Hour, "remote Agent client certificate lifetime")
+	agentRotationOverlap := fs.Duration("agent-rotation-overlap", 24*time.Hour, "old Agent certificate overlap after rotation")
 	authdSocket := fs.String("authd-socket", "", "Mode A authd internal Unix socket path (disabled when empty)")
 	authdSocketMode := fs.String("authd-socket-mode", "0660", "authd internal socket mode (0600 or 0660)")
 	authdAllowedUser := fs.String("authd-allowed-user", "", "OS user allowed to connect to the authd internal socket")
@@ -200,7 +236,16 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	cfg := defaults
 	cfg.LogBuffer = logBuffer
 	cfg.ListenAddr = *listen
+	cfg.DBDriver = strings.ToLower(strings.TrimSpace(*dbDriver))
 	cfg.DBPath = *dbPath
+	if strings.TrimSpace(*postgresDSNFile) != "" {
+		dsn, readErr := readSecretFile(*postgresDSNFile, 8*1024)
+		if readErr != nil {
+			_, _ = fmt.Fprintf(stderr, "error: read postgres dsn file: %v\n", readErr)
+			return 2
+		}
+		cfg.PostgresDSN = dsn
+	}
 	cfg.MasterKeyPath = *masterKey
 	cfg.TrustedProxies = proxies
 	cfg.TLSCertFile = *tlsCert
@@ -212,6 +257,10 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	cfg.AgentTenantSlug = *agentTenantSlug
 	cfg.AgentServerName = *agentServerName
 	cfg.AgentMaxPolls = *agentMaxPolls
+	cfg.AgentListenAddr = strings.TrimSpace(*agentListen)
+	cfg.AgentCADir = strings.TrimSpace(*agentCADir)
+	cfg.AgentCertificateTTL = *agentCertTTL
+	cfg.AgentRotationOverlap = *agentRotationOverlap
 	cfg.AuthdSocketPath = strings.TrimSpace(*authdSocket)
 	cfg.AuthdSocketMode = authdMode
 	cfg.AuthdAllowedUID = authdUID
@@ -227,7 +276,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer func() { _ = srv.Close() }()
-	logger.Info("server_started", "listen", cfg.ListenAddr, "tls", cfg.TLSCertFile != "", "db_path", cfg.DBPath, "agent_socket_enabled", cfg.AgentSocketPath != "")
+	logger.Info("server_started", "listen", cfg.ListenAddr, "tls", cfg.TLSCertFile != "", "db_driver", cfg.DBDriver, "agent_socket_enabled", cfg.AgentSocketPath != "", "remote_agent_enabled", cfg.AgentListenAddr != "")
 	if err := srv.Run(ctx); err != nil {
 		logger.Error("server_stopped", "error", err.Error())
 		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
@@ -266,7 +315,9 @@ func runKeygen(args []string, stdout, stderr io.Writer) int {
 func runBootstrap(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("bootstrap", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	dbDriver := fs.String("db-driver", "sqlite", "database driver: sqlite or postgres")
 	dbPath := fs.String("db", DefaultConfig().DBPath, "SQLite database path")
+	postgresDSNFile := fs.String("postgres-dsn-file", "", "0600 file containing the PostgreSQL DSN")
 	masterKey := fs.String("master-key", crypto.DefaultMasterKeyPath, "master key file path (must already exist)")
 	tenantSlug := fs.String("tenant-slug", "default", "default tenant slug")
 	tenantName := fs.String("tenant-name", "", "tenant display name")
@@ -277,9 +328,19 @@ func runBootstrap(args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	dsn := ""
+	if strings.TrimSpace(*postgresDSNFile) != "" {
+		value, readErr := readSecretFile(*postgresDSNFile, 8*1024)
+		if readErr != nil {
+			_, _ = fmt.Fprintf(stderr, "error: read postgres dsn file: %v\n", readErr)
+			return 2
+		}
+		dsn = value
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	result, err := Bootstrap(ctx, BootstrapConfig{
+		Driver: strings.ToLower(strings.TrimSpace(*dbDriver)), PostgresDSN: dsn,
 		DBPath: *dbPath, MasterKeyPath: *masterKey, TenantSlug: *tenantSlug, TenantName: *tenantName,
 		AdminUsername: *username, AdminDisplayName: *displayName, AdminEmail: *email, InstanceName: *instanceName,
 	})

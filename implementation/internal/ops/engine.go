@@ -472,6 +472,10 @@ func (e *Engine) Poll(ctx context.Context, scope domain.TenantScope, identity do
 func (e *Engine) pollOnce(ctx context.Context, scope domain.TenantScope, identity domain.LocalAgent, maxItems int) ([]agentproto.Assignment, error) {
 	var out []agentproto.Assignment
 	now := e.now()
+	includeUnassigned := false
+	if srv, err := e.store.Servers().Get(ctx, scope, identity.ServerID); err == nil && srv.Kind == domain.ServerKindLocal {
+		includeUnassigned = true
+	}
 	// Re-deliver running assignments whose lease expired to the same agent so a
 	// restarted Agent can re-report its journaled result without re-execution.
 	tasks, err := e.store.Tasks().List(ctx, scope, 200)
@@ -482,6 +486,12 @@ func (e *Engine) pollOnce(ctx context.Context, scope domain.TenantScope, identit
 	for _, task := range tasks {
 		if len(out) >= maxItems {
 			break
+		}
+		if task.ServerID != nil && *task.ServerID != identity.ServerID {
+			continue
+		}
+		if task.ServerID == nil && !includeUnassigned {
+			continue
 		}
 		if task.Status != domain.TaskRunning || task.LeaseOwner == nil || *task.LeaseOwner != owner || task.LeaseExpiresAt == nil || !now.After(*task.LeaseExpiresAt) {
 			continue
@@ -496,7 +506,7 @@ func (e *Engine) pollOnce(ctx context.Context, scope domain.TenantScope, identit
 		return out, nil
 	}
 	remaining := maxItems - len(out)
-	claimed, err := e.store.Tasks().Claim(ctx, owner, remaining, e.leaseDuration)
+	claimed, err := e.store.Tasks().ClaimForServer(ctx, scope, identity.ServerID, owner, remaining, e.leaseDuration, includeUnassigned)
 	if err != nil {
 		return nil, err
 	}
@@ -560,6 +570,9 @@ func (e *Engine) verifyLease(ctx context.Context, tx store.Store, scope domain.T
 	task, err := tx.Tasks().Get(ctx, scope, taskID)
 	if err != nil {
 		return task, domain.AgentAssignment{}, domain.NewError(domain.ProblemNotFound, "task not found")
+	}
+	if task.ServerID != nil && *task.ServerID != identity.ServerID {
+		return task, domain.AgentAssignment{}, domain.NewError(agentproto.ProblemLeaseMismatch, "task belongs to another server")
 	}
 	if task.LeaseOwner == nil || *task.LeaseOwner != leaseOwner(identity.AgentID) {
 		return task, domain.AgentAssignment{}, domain.NewError(agentproto.ProblemLeaseMismatch, "task is not leased to this agent")

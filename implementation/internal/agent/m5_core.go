@@ -320,6 +320,9 @@ func (rt *Runtime) executeCoreConfigApply(ctx context.Context, a agentproto.Assi
 	if err != nil {
 		return failureOutcome(agentproto.ErrorClassValidation, "invalid_parameters", "invalid config apply parameters")
 	}
+	if err := rt.syncAuthdBeforeApply(ctx); err != nil {
+		return failureOutcome(agentproto.ErrorClassTransient, "authd_unavailable", "local authd policy sync failed")
+	}
 	target, fetchOut := rt.fetchDesiredState(ctx, client, params.InstanceID, params.Generation)
 	if !fetchOut.success() {
 		return fetchOut

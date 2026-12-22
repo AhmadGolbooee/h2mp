@@ -25,7 +25,7 @@ func TestM10OpenAPIRequestSchemasAndSecretRedaction(t *testing.T) {
 	if err := json.Unmarshal(body, &spec); err != nil {
 		t.Fatal(err)
 	}
-	if spec.Info.Version != "1.0.0-m10" {
+	if spec.Info.Version != "1.0.0-m12" {
 		t.Fatalf("openapi version=%q", spec.Info.Version)
 	}
 	required := []string{

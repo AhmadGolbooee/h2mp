@@ -508,14 +508,17 @@ func runAuthChangePassword(ctx *commandContext, args []string) error {
 
 func runServer(ctx *commandContext, args []string) error {
 	if len(args) == 0 {
-		return usageErr("server requires a subcommand: list, show, health, agent")
+		return usageErr("server requires a subcommand: list, add, show, health, agent, token, revoke, remove, operations")
 	}
 	action := args[0]
-	if action == "add" {
-		return usageErr("remote server add is deferred to M12 and not implemented in M8")
-	}
 	fs := newFlagSet(ctx, "server "+action)
 	id := fs.String("id", "", "server id")
+	name := fs.String("name", "", "remote server name")
+	location := fs.String("location", "", "remote server location")
+	tags := fs.String("tags", "", "comma-separated tags")
+	ttl := fs.Int("ttl-seconds", 900, "enrollment token TTL (60-86400 seconds)")
+	reason := fs.String("reason", "", "revocation/decommission reason token")
+	limit := fs.Int("limit", 100, "operation history limit")
 	if err := parseFlags(fs, args[1:]); err != nil {
 		return err
 	}
@@ -530,6 +533,18 @@ func runServer(ctx *commandContext, args []string) error {
 	switch action {
 	case "list", "ls":
 		resp, err = client.request(http.MethodGet, "/api/v1/servers", nil, nil, nil)
+	case "add":
+		if strings.TrimSpace(*name) == "" {
+			return usageErr("--name is required")
+		}
+		body := map[string]any{"name": strings.TrimSpace(*name)}
+		if strings.TrimSpace(*location) != "" {
+			body["location"] = strings.TrimSpace(*location)
+		}
+		if values := splitCSV(*tags); len(values) > 0 {
+			body["tags"] = values
+		}
+		resp, err = client.request(http.MethodPost, "/api/v1/servers", nil, body, nil)
 	case "show", "get":
 		if strings.TrimSpace(*id) == "" {
 			return usageErr("--id is required")
@@ -545,8 +560,44 @@ func runServer(ctx *commandContext, args []string) error {
 			return usageErr("--id is required")
 		}
 		resp, err = client.request(http.MethodGet, "/api/v1/servers/"+url.PathEscape(strings.TrimSpace(*id))+"/agent", nil, nil, nil)
+	case "token":
+		if strings.TrimSpace(*id) == "" {
+			return usageErr("--id is required")
+		}
+		resp, err = client.request(http.MethodPost, "/api/v1/servers/"+url.PathEscape(strings.TrimSpace(*id))+"/enrollment-tokens", nil, map[string]any{"ttl_seconds": *ttl}, nil)
+	case "revoke":
+		if strings.TrimSpace(*id) == "" {
+			return usageErr("--id is required")
+		}
+		if err := ctx.confirm("Revoke all Agent credentials for server " + strings.TrimSpace(*id) + "?"); err != nil {
+			return err
+		}
+		body := map[string]any{}
+		if strings.TrimSpace(*reason) != "" {
+			body["reason"] = strings.TrimSpace(*reason)
+		}
+		resp, err = client.request(http.MethodPost, "/api/v1/servers/"+url.PathEscape(strings.TrimSpace(*id))+"/agent/revoke", nil, body, nil)
+	case "remove", "delete":
+		if strings.TrimSpace(*id) == "" {
+			return usageErr("--id is required")
+		}
+		if err := ctx.confirm("Decommission remote server " + strings.TrimSpace(*id) + " and revoke credentials?"); err != nil {
+			return err
+		}
+		body := map[string]any{}
+		if strings.TrimSpace(*reason) != "" {
+			body["reason"] = strings.TrimSpace(*reason)
+		}
+		resp, err = client.request(http.MethodDelete, "/api/v1/servers/"+url.PathEscape(strings.TrimSpace(*id)), nil, body, nil)
+	case "operations":
+		if strings.TrimSpace(*id) == "" {
+			return usageErr("--id is required")
+		}
+		q := queryValues()
+		q.Set("limit", strconv.Itoa(*limit))
+		resp, err = client.request(http.MethodGet, "/api/v1/servers/"+url.PathEscape(strings.TrimSpace(*id))+"/operations", q, nil, nil)
 	case "help", "-h", "--help":
-		_, _ = fmt.Fprintln(ctx.stdout, "Usage: h2mp server list|show --id <id>|health --id <id>|agent --id <id>")
+		_, _ = fmt.Fprintln(ctx.stdout, "Usage: h2mp server list|add --name <name>|show --id <id>|health --id <id>|agent --id <id>|token --id <id> [--ttl-seconds N]|revoke --id <id>|remove --id <id>|operations --id <id>")
 		return nil
 	default:
 		return usageErr("unknown server subcommand %q", action)

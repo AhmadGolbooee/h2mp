@@ -61,8 +61,13 @@ Request integrity headers:
 - Error responses are closed-code `application/problem+json` bodies without
   internal details.
 
-Remote mTLS enrollment/certificate rotation (G-B11) and proxy long-poll
-fallback (G-B12) are documented design baselines only; they remain M12 work.
+**M12 update:** remote Mode B transport is implemented in
+`internal/agentremote` and `internal/agent/remote_client.go` with one-way-TLS
+one-time enrollment, a separate Agent CA, per-Agent mTLS client certificates,
+certificate rotation/overlap/revocation, request replay protection, bounded
+long-polling and server-scoped task/accounting/desired-state/authd delivery.
+See `docs/centralized-agent.md` and `docs/deployment/centralized-server.md`.
+The Mode A local Unix-socket path described above remains unchanged.
 
 ## 3. Closed M4 task registry
 

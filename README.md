@@ -1,10 +1,17 @@
 # H2MP — Hysteria 2 Management Platform
 
-**Current release:** `1.0.0-m11.1` (Standalone / Mode A; M11 patch fixing Agent helper-socket reconnect after idle timeout).
+**Latest published release:** `1.0.0-m11.1` (Standalone / Mode A; M11 patch fixing Agent helper-socket reconnect after idle timeout).
 Repository: <https://github.com/AhmadGolbooee/h2mp> (**Public**, published by the owner on 2026-12-22).
 Release: `v1.0.0-m11.1`.
 Detailed standalone deployment guide:
 [`docs/deployment/standalone-server.md`](docs/deployment/standalone-server.md).
+
+**M12 development (Centralized / Mode B):** remote Agents, per-Agent mTLS
+enrollment, PostgreSQL control-plane profile, multi-server operations and the
+Servers & agents panel are implemented on `master` as development changes (no
+new production release has been published). See
+[`docs/deployment/centralized-server.md`](docs/deployment/centralized-server.md)
+and [`research/m12-completion-report.md`](research/m12-completion-report.md).
 
 ## 1. Overview
 

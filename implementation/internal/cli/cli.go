@@ -21,7 +21,7 @@ Commands:
   status       Show authenticated system health summary
   doctor       Run redacted local/remote configuration checks
   auth         login | logout | me | change-password
-  server       list | show | health | agent
+  server       list | add | show | health | agent | token | revoke | remove | operations
   instance     list | create | show | delete | start | stop | restart | status
   config       show | validate | diff | rollback | apply
   user         list | show | create | update | enable | disable | delete | rotate-credential | kick
@@ -35,7 +35,7 @@ Commands:
   update       verify --bundle --public-key | status | apply (use h2mp-helper upgrade)
 
 Deferred (not implemented in M11):
-  cert, firewall, job, notify, remote server add, generated SDK/M9 CLI parity (F-14)
+  cert, firewall, job, notify, generated SDK/M9 CLI parity (F-14)
 
 Global options:
   --context <name>       Context name (env H2MP_CONTEXT, default "default")

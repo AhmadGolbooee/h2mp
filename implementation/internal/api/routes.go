@@ -136,15 +136,25 @@ func (h *Handler) registerRoutes() {
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/audit-events/verify", Handler: h.handleVerifyAudit, Auth: authAny, Permission: "audit:read",
 		Documented: true, OperationID: "verifyAuditChain", Summary: "Verify tenant audit chain", Tags: []string{"audit"}})
 
-	// M8 local server/agent read-only view (remote management remains M12).
+	// M8 local server view plus M12 centralized node management.
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers", Handler: h.handleListServers, Auth: authAny, Permission: "server:read",
-		Documented: true, OperationID: "listServers", Summary: "List local server identity", Tags: []string{"servers"}})
+		Documented: true, OperationID: "listServers", Summary: "List local and remote servers", Tags: []string{"servers"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/servers", Handler: h.handleCreateRemoteServer, Auth: authAny, Permission: "server:write",
+		JSONBody: true, Documented: true, OperationID: "createServer", Summary: "Create a remote server record", Tags: []string{"servers"}, RequestBody: "CreateRemoteServerRequest", SuccessStatus: http.StatusCreated})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers/{id}", Handler: h.handleGetServer, Auth: authAny, Permission: "server:read",
-		Documented: true, OperationID: "getServer", Summary: "Get local server identity", Tags: []string{"servers"}})
+		Documented: true, OperationID: "getServer", Summary: "Get server details", Tags: []string{"servers"}})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/servers/{id}", Handler: h.handleDecommissionServer, Auth: authAny, Permission: "server:delete",
+		JSONBody: true, Documented: true, OperationID: "decommissionServer", Summary: "Decommission a remote server and revoke credentials", Tags: []string{"servers"}, RequestBody: "RevokeServerRequest"})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers/{id}/health", Handler: h.handleGetServerHealth, Auth: authAny, Permission: "server:read",
-		Documented: true, OperationID: "getServerHealth", Summary: "Get local server/agent health summary", Tags: []string{"servers"}})
+		Documented: true, OperationID: "getServerHealth", Summary: "Get server/agent health summary", Tags: []string{"servers"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers/{id}/agent", Handler: h.handleGetServerAgent, Auth: authAny, Permission: "server:read",
-		Documented: true, OperationID: "getServerAgent", Summary: "Get local Agent metadata/capabilities", Tags: []string{"servers"}})
+		Documented: true, OperationID: "getServerAgent", Summary: "Get Agent metadata/capabilities", Tags: []string{"servers"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/servers/{id}/enrollment-tokens", Handler: h.handleCreateEnrollmentToken, Auth: authAny, Permission: "enrollment:create",
+		JSONBody: true, Documented: true, OperationID: "createServerEnrollmentToken", Summary: "Create one-time remote Agent enrollment token", Tags: []string{"servers"}, RequestBody: "EnrollmentTokenRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/servers/{id}/agent/revoke", Handler: h.handleRevokeServerAgent, Auth: authAny, Permission: "server:write",
+		JSONBody: true, Documented: true, OperationID: "revokeServerAgent", Summary: "Revoke remote server Agent credentials", Tags: []string{"servers"}, RequestBody: "RevokeServerRequest"})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers/{id}/operations", Handler: h.handleListServerOperations, Auth: authAny, Permission: "server:read",
+		Documented: true, OperationID: "listServerOperations", Summary: "List operations for a server", Tags: []string{"servers"}})
 
 	// M5 local Hysteria core instances, typed config and lifecycle.
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/meta/core-versions", Handler: h.handleListCoreVersions, Auth: authAny,
@@ -502,8 +512,8 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 		OpenAPI: "3.1.0",
 		Info: map[string]any{
 			"title":       "H2MP Control Plane API",
-			"version":     "1.0.0-m10",
-			"description": "H2MP control plane API: identity/RBAC/audit (M2), operations/Agent (M4), instances/core lifecycle (M5), client users/profiles/policies (M6), accounting/quota/sessions (M7), subscriptions/client config delivery/CLI support (M8), extended platform (M9), certificates/ACME HTTP-01, firewall plan/apply/rollback/drift, port inventory/allocation/checks, and Hysteria 2 hopping profiles (M10). All changes are additive; secrets, private keys and recovery material are redacted from published schemas.",
+			"version":     "1.0.0-m12",
+			"description": "H2MP control plane API: identity/RBAC/audit (M2), operations/Agent (M4), instances/core lifecycle (M5), client users/profiles/policies (M6), accounting/quota/sessions (M7), subscriptions/client config delivery/CLI support (M8), extended platform (M9), certificates/ACME HTTP-01, firewall plan/apply/rollback/drift, port inventory/allocation/checks, Hysteria 2 hopping profiles (M10), and centralized remote node/enrollment management (M12). All changes are additive; secrets, private keys, enrollment tokens and recovery material are redacted from published schemas.",
 		},
 		Paths: make(map[string]map[string]any),
 		Components: map[string]any{
@@ -521,6 +531,35 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 						"detail": map[string]any{"type": "string"}, "instance": map[string]any{"type": "string"},
 						"request_id": map[string]any{"type": "string"},
 						"errors":     map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+					},
+				},
+				"CreateRemoteServerRequest": map[string]any{
+					"type": "object", "required": []string{"name"},
+					"properties": map[string]any{
+						"name":     map[string]any{"type": "string", "maxLength": 128},
+						"location": map[string]any{"type": "string", "maxLength": 128},
+						"tags":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					},
+				},
+				"EnrollmentTokenRequest": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"ttl_seconds": map[string]any{"type": "integer", "minimum": 60, "maximum": 86400, "default": 900},
+					},
+				},
+				"EnrollmentTokenResponse": map[string]any{
+					"type": "object", "required": []string{"server_id", "token", "expires_at"},
+					"properties": map[string]any{
+						"server_id":   map[string]any{"type": "string"},
+						"token":       map[string]any{"type": "string", "description": "One-time enrollment token; only returned on creation"},
+						"expires_at":  map[string]any{"type": "string", "format": "date-time"},
+						"ttl_seconds": map[string]any{"type": "integer"},
+					},
+				},
+				"RevokeServerRequest": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"reason": map[string]any{"type": "string", "maxLength": 64, "description": "Audit reason token [a-z0-9_-]"},
 					},
 				},
 				"SubscriptionSecretEnvelope": map[string]any{

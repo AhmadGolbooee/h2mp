@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -37,8 +38,11 @@ const (
 	DefaultMaxBackoff     = 60
 )
 
-// Config is the strict JSON Agent configuration. It contains no secrets.
+// Config is the strict JSON Agent configuration. It contains no secrets;
+// remote enrollment tokens and TLS private keys live in separate 0600 files
+// whose paths are referenced here.
 type Config struct {
+	Mode                     string  `json:"mode,omitempty"` // local (default) or remote
 	ServerSocket             string  `json:"server_socket"`
 	HelperSocket             string  `json:"helper_socket"`
 	StateDir                 string  `json:"state_dir"`
@@ -51,11 +55,20 @@ type Config struct {
 	AccountingSocket         string  `json:"accounting_socket,omitempty"`
 	AccountingAllowedUID     *uint32 `json:"accounting_allowed_uid,omitempty"`
 	AccountingAllowedGID     *uint32 `json:"accounting_allowed_gid,omitempty"`
+	// Mode B remote transport fields (all disabled in local Mode A).
+	ControlPlaneURL          string `json:"control_plane_url,omitempty"`
+	TLSCAFile                string `json:"tls_ca_file,omitempty"`
+	TLSCertFile              string `json:"tls_cert_file,omitempty"`
+	TLSKeyFile               string `json:"tls_key_file,omitempty"`
+	EnrollmentTokenFile      string `json:"enrollment_token_file,omitempty"`
+	AuthdControlSocket       string `json:"authd_control_socket,omitempty"`
+	AuthdSyncIntervalSeconds int    `json:"authd_sync_interval_s,omitempty"`
 }
 
 // DefaultConfig returns secure Mode A defaults.
 func DefaultConfig() Config {
 	return Config{
+		Mode:                     "local",
 		ServerSocket:             DefaultServerSocket,
 		HelperSocket:             DefaultHelperSocket,
 		StateDir:                 DefaultStateDir,
@@ -65,7 +78,30 @@ func DefaultConfig() Config {
 		PollWaitSeconds:          DefaultPollWait,
 		MaxBackoffSeconds:        DefaultMaxBackoff,
 		LogLevel:                 "info",
+		AuthdSyncIntervalSeconds: 15,
 	}
+}
+
+// EffectiveMode returns "local" for the backward-compatible empty value.
+func (c Config) EffectiveMode() string {
+	if strings.TrimSpace(c.Mode) == "" {
+		return "local"
+	}
+	return strings.ToLower(strings.TrimSpace(c.Mode))
+}
+
+// IsRemote reports whether the Agent uses outbound mTLS HTTPS transport.
+func (c Config) IsRemote() bool { return c.EffectiveMode() == "remote" }
+
+func validateHTTPSURL(raw string) error {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("control_plane_url must be an https URL without credentials/query/fragment")
+	}
+	if u.Path != "" && u.Path != "/" {
+		return errors.New("control_plane_url must not contain a path")
+	}
+	return nil
 }
 
 func validateAbsolutePath(field, value string, maxLen int) error {
@@ -97,8 +133,18 @@ func validateAbsolutePath(field, value string, maxLen int) error {
 
 // Validate checks config bounds and closed enums.
 func (c Config) Validate() error {
-	if err := validateAbsolutePath("server_socket", c.ServerSocket, 256); err != nil {
-		return err
+	mode := c.EffectiveMode()
+	if mode != "local" && mode != "remote" {
+		return errors.New("mode: must be local or remote")
+	}
+	if mode == "local" {
+		if err := validateAbsolutePath("server_socket", c.ServerSocket, 256); err != nil {
+			return err
+		}
+	} else if c.ServerSocket != "" {
+		if err := validateAbsolutePath("server_socket", c.ServerSocket, 256); err != nil {
+			return err
+		}
 	}
 	if err := validateAbsolutePath("helper_socket", c.HelperSocket, 256); err != nil {
 		return err
@@ -106,8 +152,44 @@ func (c Config) Validate() error {
 	if err := validateAbsolutePath("state_dir", c.StateDir, 256); err != nil {
 		return err
 	}
-	if c.ServerSocket == c.HelperSocket {
+	if c.ServerSocket != "" && c.ServerSocket == c.HelperSocket {
 		return errors.New("server_socket and helper_socket must differ")
+	}
+	if mode == "remote" {
+		if err := validateHTTPSURL(c.ControlPlaneURL); err != nil {
+			return err
+		}
+		if err := validateAbsolutePath("tls_ca_file", c.TLSCAFile, 512); err != nil {
+			return err
+		}
+		if err := validateAbsolutePath("tls_cert_file", c.TLSCertFile, 512); err != nil {
+			return err
+		}
+		if err := validateAbsolutePath("tls_key_file", c.TLSKeyFile, 512); err != nil {
+			return err
+		}
+		if c.TLSCAFile == c.TLSCertFile || c.TLSCAFile == c.TLSKeyFile || c.TLSCertFile == c.TLSKeyFile {
+			return errors.New("remote TLS CA/cert/key files must differ")
+		}
+		if c.EnrollmentTokenFile != "" {
+			if err := validateAbsolutePath("enrollment_token_file", c.EnrollmentTokenFile, 512); err != nil {
+				return err
+			}
+		}
+		if c.AuthdControlSocket != "" {
+			if err := validateAbsolutePath("authd_control_socket", c.AuthdControlSocket, 256); err != nil {
+				return err
+			}
+			if c.AuthdSyncIntervalSeconds != 0 && (c.AuthdSyncIntervalSeconds < 5 || c.AuthdSyncIntervalSeconds > 3600) {
+				return errors.New("authd_sync_interval_s: must be between 5 and 3600")
+			}
+		} else if c.AuthdSyncIntervalSeconds != 0 && (c.AuthdSyncIntervalSeconds < 5 || c.AuthdSyncIntervalSeconds > 3600) {
+			return errors.New("authd_sync_interval_s: must be between 5 and 3600")
+		}
+	} else {
+		if c.ControlPlaneURL != "" || c.TLSCAFile != "" || c.TLSCertFile != "" || c.TLSKeyFile != "" || c.EnrollmentTokenFile != "" {
+			return errors.New("remote transport fields are not allowed in local mode")
+		}
 	}
 	if c.StateDir == "/" || c.StateDir == "\\" || filepath.Dir(c.StateDir) == c.StateDir || path.Dir(c.StateDir) == c.StateDir {
 		return errors.New("state_dir: refusing filesystem root")

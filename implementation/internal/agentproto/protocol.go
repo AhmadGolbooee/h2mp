@@ -71,6 +71,9 @@ const (
 	ProblemDuplicateResult      = "duplicate_result_conflict"
 	ProblemTaskTerminal         = "task_terminal"
 	ProblemReplay               = "replay_conflict"
+	ProblemInvalidEnrollment    = "invalid_enrollment"
+	ProblemCertRevoked          = "certificate_revoked"
+	ProblemServerRevoked        = "server_revoked"
 	ProblemProtocolMismatch     = "protocol_version_unsupported"
 	ProblemPayloadTooLarge      = "payload_too_large"
 	ProblemTooManyPolls         = "too_many_polls"
@@ -94,6 +97,51 @@ type HostInfo struct {
 type BufferInfo struct {
 	UsagePendingEvents int `json:"usage_pending_events,omitempty"`
 	AuditPending       int `json:"audit_pending,omitempty"`
+}
+
+// EnrollRequest is the one-time remote Agent enrollment request (POST /agent/v1/enroll).
+// The enrollment token is sent only over TLS and is never persisted in plaintext.
+type EnrollRequest struct {
+	ProtocolVersion string    `json:"protocol_version"`
+	EnrollmentToken string    `json:"enrollment_token"`
+	CSR             string    `json:"csr"`
+	AgentVersion    string    `json:"agent_version"`
+	OS              string    `json:"os,omitempty"`
+	Arch            string    `json:"arch,omitempty"`
+	Hostname        string    `json:"hostname,omitempty"`
+	Capabilities    []string  `json:"capabilities,omitempty"`
+	Nonce           string    `json:"nonce"`
+	Timestamp       time.Time `json:"timestamp"`
+}
+
+// EnrollResponse is returned by POST /agent/v1/enroll.
+type EnrollResponse struct {
+	AgentID                  string    `json:"agent_id"`
+	ServerID                 string    `json:"server_id"`
+	TenantID                 string    `json:"tenant_id,omitempty"`
+	CertificatePEM           string    `json:"certificate_pem"`
+	CABundlePEM              string    `json:"ca_bundle_pem"`
+	CertificateExpiresAt     time.Time `json:"certificate_expires_at"`
+	ProtocolVersion          string    `json:"protocol_version"`
+	HeartbeatIntervalSeconds int       `json:"heartbeat_interval_s"`
+	PollTimeoutSeconds       int       `json:"poll_timeout_s"`
+	MaxPollItems             int       `json:"max_poll_items"`
+}
+
+// RotateCredentialRequest is the mTLS-authenticated Agent certificate rotation request.
+type RotateCredentialRequest struct {
+	CSR       string    `json:"csr"`
+	Nonce     string    `json:"nonce,omitempty"`
+	Timestamp time.Time `json:"timestamp"`
+}
+
+// RotateCredentialResponse returns the replacement certificate. The old
+// certificate remains valid only until OverlapUntil (or its prior expiry).
+type RotateCredentialResponse struct {
+	CertificatePEM       string    `json:"certificate_pem"`
+	CABundlePEM          string    `json:"ca_bundle_pem"`
+	CertificateExpiresAt time.Time `json:"certificate_expires_at"`
+	OverlapUntil         time.Time `json:"overlap_until"`
 }
 
 // HeartbeatRequest is the POST /agent/v1/heartbeat body.

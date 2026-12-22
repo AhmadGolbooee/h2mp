@@ -10,6 +10,7 @@ const routes = [
   { path: '/subscriptions', name: 'subscriptions', component: () => import('@/views/SubscriptionsView.vue'), meta: { title: 'Subscriptions', section: 'Access', permission: 'subscription:read' } },
   { path: '/subscriptions/:id', name: 'subscription-detail', component: () => import('@/views/SubscriptionDetailView.vue'), meta: { title: 'Subscription detail', section: 'Access', permission: 'subscription:read' } },
   { path: '/plans', name: 'plans', component: () => import('@/views/PlansView.vue'), meta: { title: 'Subscription plans', section: 'Access', permission: 'subscription:read' } },
+  { path: '/servers', name: 'servers', component: () => import('@/views/ServersView.vue'), meta: { title: 'Servers & agents', section: 'Infrastructure', permission: 'server:read' } },
   { path: '/instances', name: 'instances', component: () => import('@/views/InstancesView.vue'), meta: { title: 'Instances', section: 'Infrastructure', permission: 'instance:read' } },
   { path: '/instances/:id', name: 'instance-detail', component: () => import('@/views/InstanceDetailView.vue'), meta: { title: 'Instance detail', section: 'Infrastructure', permission: 'instance:read' } },
   { path: '/certificates', name: 'certificates', component: () => import('@/views/CertificatesView.vue'), meta: { title: 'Certificates', section: 'Infrastructure', permission: 'certificate:read' } },

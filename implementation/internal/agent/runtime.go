@@ -64,6 +64,7 @@ type Runtime struct {
 	coreHealthTimeout   time.Duration
 	coreHealthPoll      time.Duration
 	accounting          *accountingManager
+	authdSync           *authdSyncer
 	accountingMaxEvents int
 	accountingMaxBytes  int
 	accountingMaxGaps   int
@@ -91,7 +92,11 @@ func NewRuntime(opts Options) (*Runtime, error) {
 	client := opts.Client
 	if client == nil {
 		var err error
-		client, err = NewHTTPClient(opts.Config.ServerSocket, time.Duration(opts.Config.RequestTimeoutSeconds)*time.Second, opts.Clock, opts.IDs)
+		if opts.Config.IsRemote() {
+			client, err = NewRemoteHTTPClient(opts.Config, time.Duration(opts.Config.RequestTimeoutSeconds)*time.Second, opts.Clock, opts.IDs)
+		} else {
+			client, err = NewHTTPClient(opts.Config.ServerSocket, time.Duration(opts.Config.RequestTimeoutSeconds)*time.Second, opts.Clock, opts.IDs)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -286,6 +291,10 @@ func (rt *Runtime) Run(ctx context.Context) error {
 		return accErr
 	}
 	rt.accounting = accounting
+	if rt.cfg.IsRemote() && strings.TrimSpace(rt.cfg.AuthdControlSocket) != "" {
+		rt.authdSync = newAuthdSyncer(rt, rt.cfg.AuthdControlSocket, time.Duration(rt.cfg.AuthdSyncIntervalSeconds)*time.Second)
+		go rt.authdSync.run(ctx)
+	}
 	accCtx, accCancel := context.WithCancel(ctx)
 	accDone := make(chan struct{})
 	go func() {
@@ -304,7 +313,8 @@ func (rt *Runtime) Run(ctx context.Context) error {
 	rt.recordAudit(LocalAuditEvent{Event: "agent.started", Outcome: "success"})
 	rt.writeStatus()
 	rt.logger.Info("agent_started", "version", Version, "protocol", agentproto.ProtocolVersion,
-		"state_dir", rt.cfg.StateDir, "server_socket", rt.cfg.ServerSocket, "helper_socket", rt.cfg.HelperSocket)
+		"mode", rt.cfg.EffectiveMode(), "state_dir", rt.cfg.StateDir, "server_socket", rt.cfg.ServerSocket,
+		"helper_socket", rt.cfg.HelperSocket)
 
 	backoff := rt.backoffBase
 	forceHeartbeat := false

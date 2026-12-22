@@ -69,15 +69,26 @@ func (s *Service) CreateInstance(ctx context.Context, principal *Principal, inpu
 	if err := domain.ValidateInstanceName(input.Name); err != nil {
 		return view, err
 	}
-	local, err := s.store.LocalAgents().GetLocalAgent(ctx, scope)
-	if err != nil {
-		return view, domain.ConflictError("local server/agent identity is not established")
-	}
+	var serverID domain.ID
 	if input.ServerID != nil && strings.TrimSpace(*input.ServerID) != "" {
-		id, parseErr := domain.ParseID(*input.ServerID)
-		if parseErr != nil || id != local.ServerID {
-			return view, domain.ValidationError("server_id", "only the local server is supported in M5")
+		id, parseErr := domain.ParseID(strings.TrimSpace(*input.ServerID))
+		if parseErr != nil {
+			return view, domain.ValidationError("server_id", "invalid server id")
 		}
+		serverRow, getErr := s.store.Servers().Get(ctx, scope, id)
+		if getErr != nil {
+			return view, getErr
+		}
+		if serverRow.Status == domain.ServerRevoked || serverRow.RevokedAt != nil || serverRow.DecommissionedAt != nil {
+			return view, domain.ConflictError("server is not active")
+		}
+		serverID = id
+	} else {
+		local, localErr := s.store.LocalAgents().GetLocalAgent(ctx, scope)
+		if localErr != nil {
+			return view, domain.ConflictError("local server/agent identity is not established")
+		}
+		serverID = local.ServerID
 	}
 	version, err := s.ensurePinnedCoreVersion(ctx)
 	if err != nil {
@@ -97,7 +108,7 @@ func (s *Service) CreateInstance(ctx context.Context, principal *Principal, inpu
 	}
 	createdBy := principalAdministratorID(principal)
 	instance := domain.HysteriaInstance{
-		ID: instanceID, TenantID: scope.TenantID, ServerID: local.ServerID, Name: input.Name,
+		ID: instanceID, TenantID: scope.TenantID, ServerID: serverID, Name: input.Name,
 		CoreVersionID: version.ID, Status: domain.InstanceStopped, AuthMode: authModeFor(input.Config.Auth.Type),
 		UnitName: "h2mp-instance@" + input.Name + ".service", Enabled: true,
 		CreatedAt: now, UpdatedAt: now, Version: 1,
@@ -107,7 +118,7 @@ func (s *Service) CreateInstance(ctx context.Context, principal *Principal, inpu
 		if err := tx.Instances().Create(ctx, scope, instance); err != nil {
 			return err
 		}
-		prepared, err := s.prepareInstanceConfigTx(ctx, tx, scope, local.ServerID, instanceID, input.Config, nil, now)
+		prepared, err := s.prepareInstanceConfigTx(ctx, tx, scope, serverID, instanceID, input.Config, nil, now)
 		if err != nil {
 			return err
 		}
@@ -422,8 +433,11 @@ func (s *Service) ApplyInstanceConfig(ctx context.Context, principal *Principal,
 		return zero, err
 	}
 	if targetDoc.Input.Auth.Type == "http" && s.authdCoord != nil {
-		if err := s.authdCoord.EnsureInstance(ctx, string(id)); err != nil {
-			return zero, domain.NewError(domain.ProblemServiceUnavailable, "authentication daemon is not ready for instance")
+		server, serverErr := s.store.Servers().Get(ctx, scope, instance.ServerID)
+		if serverErr == nil && server.Kind == domain.ServerKindLocal {
+			if err := s.authdCoord.EnsureInstance(ctx, string(id)); err != nil {
+				return zero, domain.NewError(domain.ProblemServiceUnavailable, "authentication daemon is not ready for instance")
+			}
 		}
 	}
 	var prevGen int64
@@ -542,6 +556,20 @@ func (s *Service) InstanceAction(ctx context.Context, principal *Principal, id d
 
 // DesiredState serves bounded config/cert material to the authenticated local Agent.
 func (s *Service) DesiredState(ctx context.Context, scope domain.TenantScope, instanceID domain.ID, generation int64) (agentproto.DesiredStateResponse, error) {
+	return s.desiredState(ctx, scope, nil, instanceID, generation)
+}
+
+// DesiredStateForAgent enforces that a remote Agent can only fetch desired
+// state for an instance bound to its own node.
+func (s *Service) DesiredStateForAgent(ctx context.Context, scope domain.TenantScope, identity domain.LocalAgent, instanceID domain.ID, generation int64) (agentproto.DesiredStateResponse, error) {
+	if identity.ServerID == "" || identity.TenantID != scope.TenantID {
+		return agentproto.DesiredStateResponse{}, domain.NewError(agentproto.ProblemPermissionDenied, "agent identity mismatch")
+	}
+	serverID := identity.ServerID
+	return s.desiredState(ctx, scope, &serverID, instanceID, generation)
+}
+
+func (s *Service) desiredState(ctx context.Context, scope domain.TenantScope, expectedServer *domain.ID, instanceID domain.ID, generation int64) (agentproto.DesiredStateResponse, error) {
 	var zero agentproto.DesiredStateResponse
 	if err := scope.Validate(); err != nil {
 		return zero, err
@@ -549,6 +577,9 @@ func (s *Service) DesiredState(ctx context.Context, scope domain.TenantScope, in
 	instance, err := s.store.Instances().Get(ctx, scope, instanceID)
 	if err != nil {
 		return zero, domain.NewError(agentproto.ProblemUnknownTask, "instance not found")
+	}
+	if expectedServer != nil && instance.ServerID != *expectedServer {
+		return zero, domain.NewError(agentproto.ProblemNotFound, "instance not found")
 	}
 	var cfg domain.ServerConfiguration
 	if generation == 0 {

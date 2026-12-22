@@ -121,3 +121,19 @@ The owner explicitly expanded M9 before implementation (`research/m9-preflight-r
 | Backup/restore | PASS local SQLite isolated restore; PARTIAL DR | Encrypted manual/scheduled SQLite control-plane backup, verify, preview and isolated workspace restore with integrity/schema checks; live cutover/PostgreSQL/node DR remains M11/M12 (F-03). |
 
 M10 (ACME/certificates/firewall/port hopping), M12 (remote mTLS Agent/multi-server) and M13 (final hardening) are not authorized or implemented at M9.
+
+## 8. M12 evidence reconciliation (Centralized Mode B)
+
+Statuses are evidence-based for the M12 development implementation. M13
+hardening/release gates (D/E) remain outside this authorization.
+
+| Gate | M12 status | Evidence / residual scope |
+|---|---|---|
+| G-B10 | PASS | Canonical `/agent/v1` DTOs reused unchanged for remote mTLS; enrollment, headers, timestamp skew, strict JSON, request-hash replay store and cross-Agent isolation tested in `internal/agentremote/remote_integration_test.go`; `research/m12-evidence/go-tests.log`. |
+| G-B11 | PASS | Separate P-256 Agent CA (`0600`), CSR validation, tenant/server/Agent-bound client certificates, 30-day default/max 90-day TTL, rotation overlap (default 24h), immediate DB revocation checks per request, key file `0600`; rotation/revocation/replay tests pass. TPM/OS keystore is optional and not implemented. |
+| G-B12 | PARTIAL | Bounded 25s long-poll, max 2 concurrent polls/Agent, bounded poll items, Agent exponential backoff/retry and timeout error classification tested. An explicit external HTTP proxy long-poll timeout test and load benchmark remain NOT VERIFIED (G-D05/M13). |
+| G-C06 | PASS (Go matrix, in-process) | Real HTTPS/mTLS gateway tests cover one-time enrollment, duplicate/replayed/expired tokens, wrong CA, tamper/stale/replay requests, two independent Agents, per-server task isolation, lease reclaim, rotation overlap, immediate revocation, desired-state/accounting/authd scoping and remote runtime task execution. Full VM process/chaos scale testing remains M13. |
+| G-C08 | PASS | Dual-dialect migration `0010_m12_remote` upgrade from v9, fresh schema v10, checksum/rollback/newer-schema, PostgreSQL contract suite, least-privilege `roles.sql` and centralized PostgreSQL server profile tested with real PostgreSQL 16.2 (`research/m12-evidence/postgres-tests.log`). |
+| G-C14 | PARTIAL | Remote usage upload dedupe and cross-node ownership/scoping, scoped signed authd state fetch and Agent push to authd control socket tested; existing M7 WAL/reservation/TTL/clock tests remain baseline. Full multi-node CP outage/reconnect/authd TTL E2E on real nodes is NOT VERIFIED in M12. |
+| Remote backup/update lifecycle | NOT VERIFIED / DEFERRED | Existing Mode A backup/update lifecycle is retained; Agent-mediated remote backup/update waves and PostgreSQL in-app PITR are not implemented/verified in M12 and are documented as remaining M12/M13 gaps. |
+| M12 P2/P3 acceptance backlog | DEFERRED | CORE-08/09/13/14, AUTH-05 HWID, PANEL-07 portal, PANEL-13 Telegram, PANEL-17 locale expansion, PANEL-18 legacy import, OPS-05 container images were not part of the authorized centralized baseline implementation and remain NOT VERIFIED/deferred; no mock-only claims are made. |

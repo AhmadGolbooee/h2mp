@@ -205,7 +205,7 @@ func TestM8CLIInitLocalBootstrapSecretFDFirst(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open init database: %v", err)
 	}
-	if v, err := st.SchemaVersion(ctx); err != nil || v != 9 {
+	if v, err := st.SchemaVersion(ctx); err != nil || v != 10 {
 		_ = st.Close()
 		t.Fatalf("init schema version=%d err=%v", v, err)
 	}

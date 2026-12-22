@@ -1705,6 +1705,19 @@ func buildSnapshotUsers(users []domain.ClientUser, creds map[domain.ID][]domain.
 // BuildAuthdState builds the signed per-instance authd state (snapshots +
 // listener configuration) for all local HTTP-auth instances.
 func (s *Service) BuildAuthdState(ctx context.Context) (authd.AuthdState, error) {
+	return s.buildAuthdState(ctx, nil)
+}
+
+// BuildAuthdStateForServer builds the signed offline policy state restricted
+// to one node. Each Agent can only fetch its own node's state.
+func (s *Service) BuildAuthdStateForServer(ctx context.Context, serverID domain.ID) (authd.AuthdState, error) {
+	if serverID == "" {
+		return authd.AuthdState{}, domain.ValidationError("server_id", "is required")
+	}
+	return s.buildAuthdState(ctx, &serverID)
+}
+
+func (s *Service) buildAuthdState(ctx context.Context, serverID *domain.ID) (authd.AuthdState, error) {
 	var state authd.AuthdState
 	instances, err := s.store.Instances().ListAll(ctx, 5000)
 	if err != nil {
@@ -1753,6 +1766,9 @@ func (s *Service) BuildAuthdState(ctx context.Context) (authd.AuthdState, error)
 	var outInstances []authd.AuthdInstanceState
 	for _, inst := range instances {
 		if inst.Status == domain.InstanceDecommissioned {
+			continue
+		}
+		if serverID != nil && inst.ServerID != *serverID {
 			continue
 		}
 		scope, err := domain.NewTenantScope(inst.TenantID)
