@@ -248,7 +248,8 @@ def main():
     if len(sys.argv) != 8:
         fail("usage: m11_api_e2e.py BASE URL_INSTANCE_ID INSTANCE_NAME USER_ID USER_SECRET_FILE CERT_PATH OWNER_PASSWORD_FILE | echo-only SECRET_FILE CERT_PATH LABEL WORKDIR")
     base, instance_id, instance_name, user_id, user_secret_file, cert_path, owner_pw_file = sys.argv[1:8]
-    workdir = os.path.dirname(os.path.abspath(__file__))
+    workdir = os.environ.get("H2MP_M11_WORKDIR", "/var/tmp/m11-e2e")
+    os.makedirs(workdir, exist_ok=True)
     owner_pw = open(owner_pw_file, "r", encoding="utf-8").read().strip()
     user_secret = open(user_secret_file, "r", encoding="utf-8").read().strip()
     client = APIClient(base)
