@@ -457,7 +457,19 @@ func TestPollConcurrencyLimit(t *testing.T) {
 			results <- rec.Code
 		}(reqIDs[i])
 	}
-	time.Sleep(100 * time.Millisecond)
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		e.srv.pollMu.Lock()
+		active := e.srv.activePoll[e.agentID]
+		e.srv.pollMu.Unlock()
+		if active == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("first two polls did not become active: active=%d", active)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	third := e.do(http.MethodPost, "/agent/v1/channel/poll", body, headers{reqID: e.nextReqID(), agentID: e.agentID})
 	if third.Code != http.StatusTooManyRequests || decodeProblem(t, third).Code != agentproto.ProblemTooManyPolls {
 		t.Fatalf("third poll not limited: %d %s", third.Code, third.Body.String())
