@@ -1,0 +1,4 @@
+gofmt -l . output:
+gofmt_rc=0
+go vet ./... output:
+vet_rc=0
