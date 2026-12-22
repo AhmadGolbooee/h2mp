@@ -197,6 +197,22 @@ func (r *Runner) applyOne(ctx context.Context, db Queryer, migration Migration) 
 }
 
 func (r *Runner) ensureLedger(ctx context.Context, db Queryer) error {
+	// A least-privilege runtime role has DML but no CREATE privilege. It must be
+	// able to start against an already-migrated database, so check for the
+	// ledger before issuing DDL; fresh databases still create it here.
+	var exists int
+	var check string
+	if r.Dialect == DialectPostgres {
+		check = `SELECT CASE WHEN to_regclass('schema_migrations') IS NULL THEN 0 ELSE 1 END`
+	} else {
+		check = `SELECT CASE WHEN EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations') THEN 1 ELSE 0 END`
+	}
+	if err := db.QueryRowContext(ctx, check).Scan(&exists); err != nil {
+		return err
+	}
+	if exists != 0 {
+		return nil
+	}
 	var statement string
 	if r.Dialect == DialectPostgres {
 		statement = `CREATE TABLE IF NOT EXISTS schema_migrations (

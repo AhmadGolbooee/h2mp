@@ -182,7 +182,9 @@ or helper call.
    verifies identity and runtime poll limits.
 2. Flush journaled completed results not yet acknowledged.
 3. Long-poll assignments, validate the entire response shape and bounds before
-   executing anything.
+   executing anything. A transient poll timeout/transport failure switches the
+   next polls to short-poll fallback (`wait_seconds=0`) with exponential backoff;
+   a successful poll restores the configured long-poll wait.
 4. Per assignment: inspect journal recovery; validate identity binding, target,
    closed type/parameters/preconditions/deadline; persist validated; ack;
    persist executing; execute via fixed helper RPC mapping or local echo;

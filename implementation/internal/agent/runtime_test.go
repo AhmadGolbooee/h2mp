@@ -529,6 +529,52 @@ func TestRuntimeCPBackoffMalformedResponseAndRecovery(t *testing.T) {
 	}
 }
 
+func TestRuntimeFallsBackToShortPollAfterTimeoutAndRecovers(t *testing.T) {
+	cfg := validTestConfig(t)
+	cfg.PollWaitSeconds = 2
+	cp := newFakeCP(t)
+	cp.hbFn = func(call int, agentID string, req agentproto.HeartbeatRequest) (agentproto.HeartbeatResponse, error) {
+		return agentproto.HeartbeatResponse{
+			ServerTime: time.Now().UTC(), NextHeartbeatSeconds: 15, ProtocolVersion: agentproto.ProtocolVersion,
+			AgentID: cp.agentID, ServerID: cp.serverID, TenantID: cp.tenantID,
+			Config: &agentproto.RuntimeConfig{PollTimeoutSeconds: 2, MaxPollItems: 4},
+		}, nil
+	}
+	var mu sync.Mutex
+	var waits []int
+	cp.pollFn = func(call int, req agentproto.PollRequest) (agentproto.PollResponse, error) {
+		mu.Lock()
+		waits = append(waits, req.WaitSeconds)
+		mu.Unlock()
+		if call == 1 {
+			return agentproto.PollResponse{}, context.DeadlineExceeded
+		}
+		return agentproto.PollResponse{Assignments: []agentproto.Assignment{}, ServerTime: time.Now().UTC()}, nil
+	}
+	cancel, done := startTestRuntime(t, cfg, cp, func(string, time.Duration) (HelperCaller, error) { return &fakeHelper{}, nil }, &bytes.Buffer{})
+	waitFor(t, 3*time.Second, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(waits) >= 3
+	}, "long poll, short poll fallback and long poll recovery")
+	stopTestRuntime(t, cancel, done)
+	mu.Lock()
+	got := append([]int(nil), waits...)
+	mu.Unlock()
+	if len(got) < 3 || got[0] != 2 || got[1] != 0 || got[2] != 2 {
+		t.Fatalf("poll waits=%v want first long=2, fallback short=0, recovery long=2", got)
+	}
+	auditData, err := os.ReadFile(filepath.Join(cfg.StateDir, "audit-buffer.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"cp.poll_failed", "cp.poll_short_fallback"} {
+		if !strings.Contains(string(auditData), want) {
+			t.Fatalf("audit missing %s: %s", want, auditData)
+		}
+	}
+}
+
 func TestRuntimePreconditionAndDeadlineFailures(t *testing.T) {
 	cfg := validTestConfig(t)
 	cp := newFakeCP(t)

@@ -59,6 +59,7 @@ type Runtime struct {
 	sequence            int64
 	hbInterval          time.Duration
 	pollWait            time.Duration
+	shortPoll           bool
 	serverMaxItems      int
 	statusPath          string
 	coreHealthTimeout   time.Duration
@@ -382,6 +383,14 @@ func (rt *Runtime) Run(ctx context.Context) error {
 			rt.setState("degraded", code)
 			rt.recordAudit(LocalAuditEvent{Event: "cp.poll_failed", Outcome: "failure", Code: code})
 			rt.logger.Error("agent_poll_failed", "code", code)
+			// Proxies/load balancers may terminate long polls. Transient poll
+			// failures enter short-poll mode until a poll succeeds; the next
+			// successful poll restores the configured long-poll wait.
+			if isTransientCPError(pollErr) && !rt.shortPoll {
+				rt.shortPoll = true
+				rt.recordAudit(LocalAuditEvent{Event: "cp.poll_short_fallback", Outcome: "success", Code: code})
+				rt.logger.Info("agent_poll_short_fallback", "code", code)
+			}
 			forceHeartbeat = true
 			if !rt.sleep(ctx, backoff) {
 				break
@@ -403,6 +412,7 @@ func (rt *Runtime) Run(ctx context.Context) error {
 			continue
 		}
 		backoff = rt.backoffBase
+		rt.shortPoll = false
 		rt.setState("running", "")
 		now = rt.now()
 		rt.lastPoll = &now
@@ -505,6 +515,9 @@ func (rt *Runtime) applyHeartbeat(resp agentproto.HeartbeatResponse) error {
 
 func (rt *Runtime) poll(ctx context.Context) (agentproto.PollResponse, error) {
 	waitSeconds := int(rt.pollWait / time.Second)
+	if rt.shortPoll {
+		waitSeconds = 0
+	}
 	timeout := time.Duration(waitSeconds)*time.Second + time.Duration(rt.cfg.RequestTimeoutSeconds)*time.Second
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

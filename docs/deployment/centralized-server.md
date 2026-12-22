@@ -40,12 +40,13 @@ Administrator ── HTTPS /api/v1 (TLS) ── Central h2mp-server + PostgreSQL
 
 ### 2.1 Database preparation
 
-Create a least-privilege migration role and runtime role using the template
-`implementation/internal/store/postgres/roles.sql`. Supply real credentials
-from a secret manager or psql variables; do not put them in shell history,
-project files or logs. Run migrations with the migration role, then apply the
-runtime grants. The runtime role is DML-only and has `UPDATE`/`DELETE`/`TRUNCATE`
-revoked on `audit_events`.
+Create a least-privilege migration role and runtime role using the idempotent
+template `implementation/internal/store/postgres/roles.sql`. Supply real
+credentials from a secret manager or psql variables; do not put them in shell
+history, project files or logs. Run the template once before migrations to
+create the roles, run migrations/bootstrap with the migration role, then run
+the template again to apply runtime grants to the migrated tables. The runtime
+role is DML-only and has `UPDATE`/`DELETE`/`TRUNCATE` revoked on `audit_events`.
 
 Use TLS for PostgreSQL when the database is network-separated (`sslmode=verify-full`
 with a trusted CA). The DSN can contain credentials, so pass it to the server
@@ -133,8 +134,14 @@ sudo /usr/local/lib/h2mp/h2mp-server serve \
   rejected as `replay_conflict`.
 - Poll concurrency is bounded per Agent (default 2), long-poll wait is capped
   at 25 seconds, and polling returns at most the configured bounded item count.
+  Heartbeats default to 15 seconds with a 90-second stale/offline threshold.
   Network failures/timeouts use Agent exponential backoff and are safe to retry
   because task delivery uses durable leases and idempotent result handling.
+- If a proxy/load balancer terminates or times out a long poll, the Agent treats
+  the interruption as transient, enters **short-poll fallback** (`wait_seconds=0`)
+  with exponential backoff while continuing heartbeats, and restores the
+  configured long-poll wait after a successful poll. This is covered by the
+  M12 proxy-fallback integration test.
 
 ## 4. Remote Agent configuration and enrollment
 
