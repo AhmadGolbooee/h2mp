@@ -28,15 +28,20 @@ func writeTestBundle(t *testing.T, dir string, mutate func(*release.BundleManife
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+		fileMode := os.FileMode(0o644)
+		modeText := "0644"
+		if strings.HasPrefix(rel, "bin/") || strings.HasPrefix(rel, "core/") {
+			fileMode = 0o755
+			modeText = "0755"
+		}
+		if err := os.WriteFile(full, []byte(content), fileMode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(full, fileMode); err != nil {
 			t.Fatal(err)
 		}
 		sum := sha256.Sum256([]byte(content))
-		mode := "0644"
-		if strings.HasPrefix(rel, "bin/") || strings.HasPrefix(rel, "core/") {
-			mode = "0755"
-		}
-		return release.BundleArtifact{Path: rel, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(content)), Mode: mode}
+		return release.BundleArtifact{Path: rel, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(content)), Mode: modeText}
 	}
 	var artifacts []release.BundleArtifact
 	for _, name := range requiredBinaries {
