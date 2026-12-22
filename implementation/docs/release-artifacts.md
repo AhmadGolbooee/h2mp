@@ -1,0 +1,111 @@
+# Release Artifacts and Reproducible Builds (M11)
+
+## Layout
+
+A release bundle is a deterministic directory and matching tar.gz:
+
+```
+h2mp-<version>-linux-amd64/
+  bin/{h2mp,h2mp-server,h2mp-agent,h2mp-helper,h2mp-authd}   # static linux/amd64, 0755
+  core/hysteria-linux-amd64                                  # pinned official Core v2.14.1, 0755
+  units/{h2mp-helper,h2mp-server,h2mp-agent,h2mp-authd,h2mp-instance@}.service  # 0644
+  manifest.json                                              # canonical signed bundle manifest (format_version 1)
+  manifest.sig                                               # detached hex Ed25519 signature (newline terminated)
+  public.key                                                 # matching public key (convenience only; do NOT trust blindly)
+  SHA256SUMS                                                 # manifest/signature/artifact digests
+  sbom.json                                                  # module inventory + Core identity (h2mp-sbom-v1)
+  docs/BUILD-INFO.txt                                        # version/commit/date/Core + `go version -m` inventory
+  docs/DEPENDENCY-INVENTORY.md                               # provenance/dependency policy snapshot
+  docs/RELEASE-NOTES.md                                      # release notes snapshot
+```
+
+No private keys, dev server assets, source maps, `node_modules`, test
+credentials or test-only binaries are included. `manifest.sig` is computed
+over the canonical (sorted-key, sorted-artifact) manifest bytes using Ed25519;
+the manifest freezes version, commit, build date (RFC3339), channel
+`standalone`, OS/arch, `min_version`, Core version/commit/SHA-256/size and
+every artifact path/hash/size/mode. M0's single-artifact `Manifest` type is
+preserved separately.
+
+## Build
+
+Prerequisites: Go 1.27.3 toolchain, pinned Core binary built reproducibly from
+commit `9e099131c474a699d2c310bab676d0d717c497f0` (SHA-256
+`a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2`, size
+25313440; `scripts/build-core.ps1`/`.sh` builds it if missing), Node/npm only
+if rebuilding the committed embedded SPA (`internal/web/dist`).
+
+PowerShell (Windows build host):
+
+```powershell
+$env:H2MP_RELEASE_SIGNING_KEY_FILE = 'C:\path\to\release-signing.key' # 0600-equivalent restricted key; never commit
+$env:H2MP_RELEASE_VERSION = '1.0.0-m11'
+$env:H2MP_MIN_VERSION = '1.0.0-m10'
+$env:H2MP_BUILD_DATE = '2026-12-22T00:00:00Z' # or SOURCE_DATE_EPOCH; defaults to git commit time
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\release-build.ps1
+```
+
+POSIX shell: `scripts/release-build.sh` with the same environment variables.
+Build steps:
+
+- fixed ldflags `-s -w -X h2mp.local/h2mp/internal/version.{Version,Commit,Date,Dirty}`
+  with `-trimpath -buildvcs=false`, `CGO_ENABLED=0`, `GOOS=linux`,
+  `GOARCH=amd64`, `GOTOOLCHAIN=local`;
+- Core hash/size verification and pinned copy;
+- unit templates copied from `internal/helper/units`;
+- `docs/BUILD-INFO.txt` normalizes output paths so it is independent of the
+  bundle output directory; `sbom.json` uses LF UTF-8 with no BOM;
+- signing via `scripts/release-tool sign` and independent verification via
+  `release-tool verify` against the public key next to the private key;
+- deterministic tar.gz built by Go stdlib (`archive/tar` + gzip with fixed
+  mtime from build date, sorted entries, fixed owner/modes).
+
+`release-tool` (Go stdlib only; never installed at runtime) supports:
+
+```bash
+go run ./scripts/release-tool keygen --out-dir <dir>       # disposable/test/ephemeral keypair
+go run ./scripts/release-tool sign --dir <bundle> --version <v> --commit <sha> \
+  --build-date <RFC3339> --min-version <v> --key-file <key>
+go run ./scripts/release-tool verify --dir <bundle> --public-key <pub> [--json]
+go run ./scripts/release-tool archive --dir <bundle> --out <tar.gz> --mtime <unix>
+```
+
+The private signing key is a 32-byte Ed25519 seed hex file with mode `0600`
+(`WriteSigningKeyFile`); the public key is 64 hex chars. Signing is
+deterministic. Never commit or log the private key. For release evidence a
+disposable test keypair outside the repository is used; production key
+generation/custody/ceremony is G-D10/M13.
+
+## Reproducibility
+
+Build twice into separate clean output directories with identical
+version/commit/build date and compare SHA-256 of every artifact, `manifest.json`,
+`manifest.sig` and tar.gz. M11 evidence shows identical manifest and tar hashes
+across two builds once `docs/BUILD-INFO.txt` path normalization was fixed.
+
+Note: Go toolchain/module cache determinism requires the same Go version and
+pinned module versions; the `Dirty` ldflag is fixed to `false` for release
+builds (do not build releases from a dirty tree).
+
+## Verification and trust
+
+- `release-tool verify --dir <bundle> --public-key <trusted-pub>` checks
+  canonical manifest/signature, artifact hashes/sizes/modes, no undeclared
+  runtime files/symlinks and required layout/Core pin.
+- `h2mp update verify --bundle <dir> --public-key <pub>` performs the same
+  non-root verification through the CLI.
+- `h2mp-helper install|upgrade --bundle <dir> --public-key <trusted-pub>`
+  repeats verification and additionally validates platform, metadata/version,
+  unit hardening content and pinned Core `version`/commit output before any
+  host mutation.
+- `sha256sum -c SHA256SUMS` can be run inside the extracted bundle as an
+  independent digest check.
+- The installer never trusts `<bundle>/public.key` implicitly; the operator
+  supplies `--public-key`.
+
+## Evidence artifacts under `research/m11-evidence/release/`
+
+Small text/JSON evidence (manifest, signature, public key, SHA256SUMS, sbom,
+release notes, build info, reproducibility hash comparison) is committed;
+binaries, tar.gz and private keys are not committed. Full logs live under
+`research/m11-evidence/logs/`.
