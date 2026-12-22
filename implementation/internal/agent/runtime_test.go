@@ -673,3 +673,21 @@ func TestExecuteTaskHelperFailureClassificationAndReconnect(t *testing.T) {
 		t.Fatalf("dial failure outcome: %+v", out)
 	}
 }
+
+func TestHelperSessionUsesFreshConnectionPerCall(t *testing.T) {
+	factoryCalls := 0
+	session := newHelperSession("/tmp/unused.sock", time.Second, func(string, time.Duration) (HelperCaller, error) {
+		factoryCalls++
+		return &fakeHelper{}, nil
+	})
+	for attempt := 1; attempt <= 2; attempt++ {
+		if out := executeTask(context.Background(), session, testID(t), attempt, ops.TaskTestHelperPing, `{}`); !out.success() {
+			t.Fatalf("call %d failed: %+v", attempt, out)
+		}
+	}
+	// The helper server closes idle connections; a cached connection must not
+	// be reused by a later task after the helper has already dropped it.
+	if factoryCalls != 2 {
+		t.Fatalf("factory calls=%d want 2 (fresh connection per helper call)", factoryCalls)
+	}
+}

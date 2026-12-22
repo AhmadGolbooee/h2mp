@@ -1,8 +1,8 @@
 # H2MP — Hysteria 2 Management Platform
 
-**Current release:** `1.0.0-m11` (Standalone / Mode A).
+**Current release:** `1.0.0-m11.1` (Standalone / Mode A; M11 patch fixing Agent helper-socket reconnect after idle timeout).
 Repository: <https://github.com/AhmadGolbooee/h2mp> (**Public**, published by the owner on 2026-12-22).
-Release: `v1.0.0-m11`.
+Release: `v1.0.0-m11.1`.
 Detailed standalone deployment guide:
 [`docs/deployment/standalone-server.md`](docs/deployment/standalone-server.md).
 
@@ -167,11 +167,11 @@ sudo bash scripts/install-server.sh --secret-output /root/h2mp-first-run-secret
   manual verified download):
 
   ```bash
-  sudo bash scripts/install-server.sh --archive /path/to/h2mp-1.0.0-m11-linux-amd64.tar.gz
+  sudo bash scripts/install-server.sh --archive /path/to/h2mp-1.0.0-m11.1-linux-amd64.tar.gz
   ```
 
 The script detects OS/architecture/systemd/nftables/dependencies/disk space,
-downloads the approved `v1.0.0-m11` release asset (or uses `--archive`), verifies
+downloads the approved `v1.0.0-m11.1` release asset (or uses `--archive`), verifies
 the Ed25519 manifest signature with the pinned public key, verifies every
 artifact hash/size/mode, Core pin, version and embedded SPA/build metadata, then
 runs the approved signed-bundle `h2mp-helper install` lifecycle. It never uses
@@ -360,7 +360,7 @@ sudo h2mp --yes --output json restore \
 # Upgrade (verifies signature/assets/Core; creates encrypted pre-upgrade backup)
 sudo bash scripts/upgrade-server.sh
 # Or with a pre-downloaded signed archive:
-sudo bash scripts/upgrade-server.sh --archive /path/to/h2mp-1.0.0-m11-linux-amd64.tar.gz
+sudo bash scripts/upgrade-server.sh --archive /path/to/h2mp-1.0.0-m11.1-linux-amd64.tar.gz
 
 # Explicit break-glass rollback (uses pre-upgrade backup + snapshot; requires confirm)
 sudo bash scripts/upgrade-server.sh --rollback \
@@ -381,14 +381,14 @@ Detailed runbooks: [`implementation/docs/service-lifecycle.md`](implementation/d
 ## 7. Troubleshooting
 
 - **Signature/verification errors** (`VERIFY_FAILED`, `invalid manifest
-  signature`, hash/mode/size/Core mismatch): use the approved release asset for `v1.0.0-m11`; do not trust
+  signature`, hash/mode/size/Core mismatch): use the approved release asset for `v1.0.0-m11.1`; do not trust
   `public.key` from the bundle implicitly.
   Verify with `sudo bash scripts/install-server.sh --verify-only --archive ...`.
 - **Unsupported platform/architecture/distribution/systemd/nftables**:
   installers fail closed with the detected values; M11 validates Ubuntu 24.04
   amd64 WSL2 with systemd 255/nftables 1.0.9 only.
 - **Release download 401/403/404**: the release must be non-draft with tag
-  `v1.0.0-m11`; for a private fork/mirror the read-only token is missing,
+  `v1.0.0-m11.1`; for a private fork/mirror the read-only token is missing,
   expired, or lacks `Contents: Read` for the target repository. Never substitute
   a write token. Public downloads need no token.
 - **Service startup failure**: `sudo systemctl status <unit>` and
@@ -457,8 +457,9 @@ More: [`implementation/docs/troubleshooting.md`](implementation/docs/troubleshoo
 
 ## 9. Release Signature and Verification Material
 
-- **Release:** `v1.0.0-m11`, rebuilt after Git identity migration from the
-  rewritten source commit recorded in `manifest.json` and `docs/BUILD-INFO.txt`.
+- **Release:** `v1.0.0-m11.1`, an M11 patch release on top of the
+  identity-migrated `v1.0.0-m11` source history; exact source commit is recorded
+  in `manifest.json` and `docs/BUILD-INFO.txt`.
 - **Public signing key (Ed25519 raw hex):**
   `b7025ca7532d0affe81c5fbe6815815dd65cee341c491d9b572aec80e4d309a3`
 - **Public-key fingerprint:**
@@ -470,9 +471,9 @@ More: [`implementation/docs/troubleshooting.md`](implementation/docs/troubleshoo
 
   ```bash
   python3 scripts/lib/verify-release.py \
-    --bundle /path/to/h2mp-1.0.0-m11-linux-amd64 \
+    --bundle /path/to/h2mp-1.0.0-m11.1-linux-amd64 \
     --public-key-hex b7025ca7532d0affe81c5fbe6815815dd65cee341c491d9b572aec80e4d309a3 \
-    --expected-version 1.0.0-m11
+    --expected-version 1.0.0-m11.1
   ```
 
   The same verification runs inside `scripts/install-server.sh` /

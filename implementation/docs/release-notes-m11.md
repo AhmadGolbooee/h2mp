@@ -1,4 +1,28 @@
-# H2MP 1.0.0-m11 Release Notes — Standalone (Mode A)
+# H2MP 1.0.0-m11.1 Release Notes — Standalone (Mode A)
+
+## Patch release 1.0.0-m11.1
+
+This is an M11 patch release on top of `1.0.0-m11` with no new features and no
+schema change (schema remains 9). It fixes a real installed-server defect found
+during VPS verification:
+
+- **Agent helper connection idle timeout:** `h2mp-helper` enforces a 15-second
+  request timeout and closes idle Unix-socket connections. The Agent kept a
+  cached helper connection and reused it after it had been closed, so the first
+  write of a later config/certificate operation failed against the half-closed
+  socket and was misreported as `core_config_write_failed` with rollback. The
+  Agent now opens a fresh helper connection for each RPC, so certificate hot
+  reload and configuration apply work reliably after idle periods.
+- Added a regression test (`TestHelperSessionUsesFreshConnectionPerCall`) and
+  re-ran the full Go test suite, reproducible release builds, signature/hash/Core
+  verification, upgrade from `1.0.0-m11`, and the installed-server API/Core E2E
+  on the VPS.
+
+The release is signed with the same existing M11 Ed25519 test signing identity
+(public key and fingerprint unchanged). Production key ceremony/custody remains
+G-D10/M13. The original `v1.0.0-m11` release remains published and unchanged.
+
+# Original M11 release notes
 
 > Exact build commit, build date, Core identity and artifact hashes are in
 > `docs/BUILD-INFO.txt` and `manifest.json` of the signed bundle. Core remains

@@ -39,7 +39,7 @@ PowerShell (Windows build host):
 
 ```powershell
 $env:H2MP_RELEASE_SIGNING_KEY_FILE = 'C:\path\to\release-signing.key' # 0600-equivalent restricted key; never commit
-$env:H2MP_RELEASE_VERSION = '1.0.0-m11'
+$env:H2MP_RELEASE_VERSION = '1.0.0-m11.1'
 $env:H2MP_MIN_VERSION = '1.0.0-m10'
 $env:H2MP_BUILD_DATE = '2026-12-22T00:00:00Z' # or SOURCE_DATE_EPOCH; defaults to git commit time
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\release-build.ps1

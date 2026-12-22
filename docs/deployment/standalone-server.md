@@ -1,7 +1,10 @@
 # H2MP Standalone Server Deployment Guide
 
-Release: **1.0.0-m11 (Mode A standalone)** — GitHub repository
-`AhmadGolbooee/h2mp` (Public; owner made the repository public on 2026-12-22), release tag `v1.0.0-m11`.
+Release: **1.0.0-m11.1 (Mode A standalone)** — GitHub repository
+`AhmadGolbooee/h2mp` (Public; owner made the repository public on 2026-12-22), release tag `v1.0.0-m11.1`.
+This patch release fixes the Agent helper connection handling after the
+helper's 15-second idle socket timeout (the next RPC now opens a fresh
+connection instead of writing to a closed socket).
 
 This guide is the operational runbook for deploying the signed H2MP standalone
 release on a single Linux server. It matches the root [`README.md`](../../README.md)
@@ -74,7 +77,7 @@ The script writes the token only into a transient mode-0600 curl config file
 inside its root-only temp directory, never into argv/URLs/git config/logs, and
 removes it immediately after downloading. The signed manifest is verified
 independently of GitHub transport security. An offline path is available with
-`--archive /path/to/h2mp-1.0.0-m11-linux-amd64.tar.gz` (still verified).
+`--archive /path/to/h2mp-1.0.0-m11.1-linux-amd64.tar.gz` (still verified).
 
 Clone the public repository or download the `scripts/` files; for a private
 mirror use GitHub CLI/SSH or the signed-in repository page; do not put tokens
@@ -98,12 +101,12 @@ What the installer does:
 
 1. Checks OS/version, architecture, running systemd 255, nftables 1.0.9,
    required tools, root privileges (except `--verify-only`), and free disk space.
-2. Downloads only the approved `h2mp-1.0.0-m11-linux-amd64.tar.gz` release asset
+2. Downloads only the approved `h2mp-1.0.0-m11.1-linux-amd64.tar.gz` release asset
    (or uses `--archive`) into a root-owned `0700` temp directory.
 3. Validates tar entries (no traversal/links/devices/unexpected top-level path),
    extracts, and verifies Ed25519 signature over `manifest.json` with the pinned
    public key; verifies all artifact hashes/sizes/modes and exact file set,
-   SHA256SUMS, Core v2.14.1 pin, version `1.0.0-m11`, platform `linux/amd64`,
+   SHA256SUMS, Core v2.14.1 pin, version `1.0.0-m11.1`, platform `linux/amd64`,
    `dirty=false` BUILD-INFO and matching SBOM.
 4. Calls the approved bundle `bin/h2mp-helper install --bundle ... --public-key
    ... --secret-fd 3 --json` (no duplicated install logic; first-run secret
@@ -156,7 +159,7 @@ ports (configured per instance) are independent of the panel listener.
 ## 6. Upgrades and rollback
 
 ```bash
-# Normal upgrade using verified release 1.0.0-m11 (or --archive local tar.gz)
+# Normal upgrade using verified release 1.0.0-m11.1 (or --archive local tar.gz)
 sudo bash scripts/upgrade-server.sh
 
 # Explicit break-glass rollback to a pre-upgrade encrypted backup + snapshot
@@ -232,8 +235,8 @@ sudo /usr/local/lib/h2mp/h2mp-helper uninstall \
 
 ## 10. Release verification and signing identity
 
-- Release tag: `v1.0.0-m11`; rebuilt from the rewritten publication commit
-  (exact commit in `manifest.json`/`docs/BUILD-INFO.txt`).
+- Release tag: `v1.0.0-m11.1`; M11 patch built on the rewritten publication
+  history (exact commit in `manifest.json`/`docs/BUILD-INFO.txt`).
 - Trusted Ed25519 public key (raw hex):
   `b7025ca7532d0affe81c5fbe6815815dd65cee341c491d9b572aec80e4d309a3`.
 - Fingerprint: `SHA256:ee3236d336f03518e2299a0b43eb9351a24ece9925c23be2cb10f88833f9d206`
@@ -243,9 +246,9 @@ sudo /usr/local/lib/h2mp/h2mp-helper uninstall \
 
   ```bash
   python3 scripts/lib/verify-release.py \
-    --bundle /path/to/h2mp-1.0.0-m11-linux-amd64 \
+    --bundle /path/to/h2mp-1.0.0-m11.1-linux-amd64 \
     --public-key-hex b7025ca7532d0affe81c5fbe6815815dd65cee341c491d9b572aec80e4d309a3 \
-    --expected-version 1.0.0-m11
+    --expected-version 1.0.0-m11.1
   # or via Go tooling/CLI after extraction:
   h2mp update verify --bundle /path/to/bundle --public-key /path/to/trusted.pub
   ```

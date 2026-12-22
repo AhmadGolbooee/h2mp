@@ -21,7 +21,7 @@ usage() {
   cat <<'EOF'
 Usage: sudo bash scripts/upgrade-server.sh [options]
 
-Upgrade an installed H2MP standalone host to verified release 1.0.0-m11 using
+Upgrade an installed H2MP standalone host to verified release 1.0.0-m11.1 using
 the approved h2mp-helper upgrade workflow (pre-upgrade encrypted backup,
 binary/unit/metadata snapshot, forward-only migrations, health checks and
 automatic rollback on failure).
@@ -105,7 +105,7 @@ fi
 python3 - "$RESULT_JSON" <<'PY' || die "upgrade returned an invalid result"
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
-assert d.get("version") == "1.0.0-m11", d
+assert d.get("version") == "1.0.0-m11.1", d
 assert d.get("schema_version") == 9, d
 assert d.get("services_started") is True, d
 assert d.get("core_installed_sha256") == "a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2", d
@@ -136,4 +136,4 @@ fi
 if [[ -n "$snap_after" && "$snap_after" != "$snap_before" ]]; then
   log "pre-upgrade snapshot: $SNAP_PARENT/$snap_after"
 fi
-log "upgrade completed: H2MP 1.0.0-m11 schema 9; Core pinned v2.14.1 verified; doctor passed"
+log "upgrade completed: H2MP 1.0.0-m11.1 schema 9; Core pinned v2.14.1 verified; doctor passed"

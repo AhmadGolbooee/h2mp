@@ -23,7 +23,7 @@ usage() {
   cat <<'EOF'
 Usage: sudo bash scripts/install-server.sh [options]
 
-Verified Ubuntu 24.04 amd64 standalone installer wrapper (M11 release 1.0.0-m11).
+Verified Ubuntu 24.04 amd64 standalone installer wrapper (M11 release 1.0.0-m11.1).
 Reuses the signed bundle's h2mp-helper install lifecycle; no default password.
 
 Options:
@@ -113,7 +113,7 @@ fi
 python3 - "$RESULT_JSON" <<'PY' || die "installer returned an invalid result"
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
-assert d.get("version") == "1.0.0-m11", d
+assert d.get("version") == "1.0.0-m11.1", d
 assert d.get("schema_version") == 9, d
 assert d.get("services_started") is True, d
 assert d.get("core_installed_sha256") == "a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2", d
@@ -170,7 +170,7 @@ else
   rm -f -- "$SECRET_TMP"
 fi
 
-log "installation complete: H2MP 1.0.0-m11 schema 9; Core pinned v2.14.1 verified"
+log "installation complete: H2MP 1.0.0-m11.1 schema 9; Core pinned v2.14.1 verified"
 log "panel listens only on loopback 127.0.0.1:8080; use SSH forwarding, for example:"
 log "  ssh -L 18080:127.0.0.1:8080 <admin-user>@<server>"
 log "  (then browse to http://localhost:18080 on your administrator computer)"

@@ -3,8 +3,8 @@
 # No secrets are accepted in argv or written to logs. GitHub read-only release
 # tokens are used through a mode-0600 temporary curl config file and removed.
 
-H2MP_EXPECTED_VERSION="1.0.0-m11"
-H2MP_RELEASE_TAG="v1.0.0-m11"
+H2MP_EXPECTED_VERSION="1.0.0-m11.1"
+H2MP_RELEASE_TAG="v1.0.0-m11.1"
 H2MP_GITHUB_REPO="AhmadGolbooee/h2mp"
 # SHA-256(raw 32-byte Ed25519 public key) = ee3236d336f03518e2299a0b43eb9351a24ece9925c23be2cb10f88833f9d206
 H2MP_RELEASE_PUBLIC_KEY_HEX="b7025ca7532d0affe81c5fbe6815815dd65cee341c491d9b572aec80e4d309a3"

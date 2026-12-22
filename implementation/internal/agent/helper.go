@@ -80,8 +80,12 @@ func (h *helperSession) Call(ctx context.Context, id, op string, params any) (he
 		defer cancel()
 	}
 	resp, err := h.client.Call(callCtx, id, op, params)
+	// The helper enforces an idle request timeout and may close a persistent
+	// connection between calls. Do not reuse the connection after a response:
+	// otherwise the next RPC can be written into a half-closed socket before
+	// the client notices that the helper has already dropped it.
+	h.closeClientLocked()
 	if err != nil {
-		h.closeClientLocked()
 		return zero, err
 	}
 	return resp, nil
