@@ -1,0 +1,1 @@
+https://uploads.github.com/repos/AhmadGolbooee/h2mp/releases/492130411/assets{?name,label}

@@ -1,7 +1,7 @@
 # H2MP Standalone Server Deployment Guide
 
 Release: **1.0.0-m11 (Mode A standalone)** — GitHub repository
-`AhmadGolbooee/h2mp` (Private), release tag `v1.0.0-m11`.
+`AhmadGolbooee/h2mp` (Public; owner made the repository public on 2026-12-22), release tag `v1.0.0-m11`.
 
 This guide is the operational runbook for deploying the signed H2MP standalone
 release on a single Linux server. It matches the root [`README.md`](../../README.md)
@@ -46,10 +46,12 @@ depends on workload and backups and was not benchmarked.
   `h2mp-helper`. The Go helper repeats full verification before mutating host
   files or services.
 
-## 3. Private GitHub release access
+## 3. GitHub release access
 
-The repository/release are Private. Create a least-privilege read-only
-fine-grained GitHub token on your administrator account:
+The repository and release are **Public** (owner-published on 2026-12-22), so
+the normal release download needs **no credential**. If you use a private
+fork/mirror or visibility later becomes private, create a least-privilege
+read-only fine-grained GitHub token on your administrator account:
 
 1. GitHub → Settings → Developer settings → Personal access tokens →
    Fine-grained tokens.
@@ -58,8 +60,8 @@ fine-grained GitHub token on your administrator account:
 4. Short expiration; revoke when done.
 
 Do not reuse the publication/developer write token from `D:\.env` on a server.
-The scripts accept the read-only token via hidden prompt (default) or the
-process environment variable `H2MP_GITHUB_READ_TOKEN`:
+For a private mirror, the scripts accept the read-only token via hidden prompt
+(default) or the process environment variable `H2MP_GITHUB_READ_TOKEN`:
 
 ```bash
 read -rsp 'Read-only GitHub release token: ' H2MP_GITHUB_READ_TOKEN; echo
@@ -74,9 +76,9 @@ removes it immediately after downloading. The signed manifest is verified
 independently of GitHub transport security. An offline path is available with
 `--archive /path/to/h2mp-1.0.0-m11-linux-amd64.tar.gz` (still verified).
 
-To obtain the wrapper itself on a private repo, clone with GitHub CLI/SSH or
-download the `scripts/` files from the signed-in private repository page; do
-not put tokens into clone URLs.
+Clone the public repository or download the `scripts/` files; for a private
+mirror use GitHub CLI/SSH or the signed-in repository page; do not put tokens
+into clone URLs.
 
 ## 4. Quick installation
 
@@ -86,7 +88,7 @@ On Ubuntu 24.04 amd64 with systemd 255/nftables 1.0.9, as root:
 cd h2mp
 # 1. Optional verification-only run (no host mutation; non-root allowed)
 sudo bash scripts/install-server.sh --verify-only
-# 2. Fresh install (hidden prompt for read-only release token unless token env set)
+# 2. Fresh install (public release: no token prompt; private mirror prompts hidden)
 sudo bash scripts/install-server.sh --secret-output /root/h2mp-first-run-secret
 # 3. Verify
 sudo bash scripts/doctor-server.sh
@@ -209,7 +211,7 @@ h2mp doctor
 active and loopback `/healthz`/`/readyz`, and exits non-zero on failures without
 printing secrets. Common issues and fixes are in
 `implementation/docs/troubleshooting.md` and README section 7 (signature/auth
-errors, unsupported platform, private download permissions, unit failures,
+errors, unsupported platform, private-mirror download permissions, unit failures,
 migrations, sockets/permissions, port conflict, Core/certificate/firewall/
 hopping/backup issues).
 

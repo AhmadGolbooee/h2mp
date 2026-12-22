@@ -1,7 +1,7 @@
 # H2MP — Hysteria 2 Management Platform
 
 **Current release:** `1.0.0-m11` (Standalone / Mode A).
-Repository: <https://github.com/AhmadGolbooee/h2mp> (**Private**).
+Repository: <https://github.com/AhmadGolbooee/h2mp> (**Public**, published by the owner on 2026-12-22).
 Release: `v1.0.0-m11`.
 Detailed standalone deployment guide:
 [`docs/deployment/standalone-server.md`](docs/deployment/standalone-server.md).
@@ -85,17 +85,19 @@ appropriate to your workload rather than assuming a fabricated minimum.
   from the administration listener. Open only the UDP port(s) you intentionally
   configure for Core traffic; H2MP firewall operations manage only the
   H2MP-owned `inet h2mp` table and never flush unrelated firewall rules.
-- **Outbound HTTPS:** needed to download the private GitHub Release (unless
+- **Outbound HTTPS:** needed to download the GitHub Release (unless
   using a pre-downloaded `--archive`) and for any operator-configured external
   CA/ACME services. No public ACME staging issuance was verified in M11.
 - Internal Helper, Agent, Auth Daemon, accounting and Cloud control-plane
   sockets are Unix domain sockets/loopback only; never bind them publicly.
 
-### Private GitHub Release access
+### GitHub Release download access
 
-The repository and release are **Private** by default. To download the signed
-release on a server, create a **least-privilege read-only fine-grained GitHub
-token**:
+The repository and release are **Public** (the owner made the repository
+public on 2026-12-22), so downloading the signed release from GitHub needs **no
+credential**. If you deploy from a private fork/mirror or the visibility is
+later changed back to private, use a least-privilege read-only fine-grained
+GitHub token instead:
 
 1. GitHub → Settings → Developer settings → Personal access tokens →
    Fine-grained tokens.
@@ -128,10 +130,10 @@ systemctl --version | head -n1
 
 ### Obtain the deployment wrapper
 
-Because the repository is private, clone it with your authenticated Git
-credential helper / GitHub CLI, or download `scripts/install-server.sh` (and
-`scripts/lib/`) from the private repository in a signed-in browser session and
-copy it to the server. Do not embed tokens in Git URLs.
+Clone the public repository with Git, or download `scripts/install-server.sh`
+(and `scripts/lib/`) from the repository and copy it to the server. If you use a
+private mirror, use your authenticated Git credential helper / GitHub CLI or a
+signed-in browser session; never embed tokens in Git URLs.
 
 ```bash
 gh auth login   # or use SSH/credential-helper authenticated access
@@ -145,7 +147,8 @@ cd h2mp
 # Optional: download, extract and verify only; does not modify the host
 sudo bash scripts/install-server.sh --verify-only
 
-# Full fresh install (prompts hidden for the read-only GitHub release token)
+# Full fresh install (public release download needs no token; if a private
+# fork/mirror requires one, the script prompts with hidden input)
 sudo bash scripts/install-server.sh --secret-output /root/h2mp-first-run-secret
 ```
 
@@ -378,15 +381,16 @@ Detailed runbooks: [`implementation/docs/service-lifecycle.md`](implementation/d
 ## 7. Troubleshooting
 
 - **Signature/verification errors** (`VERIFY_FAILED`, `invalid manifest
-  signature`, hash/mode/size/Core mismatch): use the approved private release
-  asset for `v1.0.0-m11`; do not trust `public.key` from the bundle implicitly.
+  signature`, hash/mode/size/Core mismatch): use the approved release asset for `v1.0.0-m11`; do not trust
+  `public.key` from the bundle implicitly.
   Verify with `sudo bash scripts/install-server.sh --verify-only --archive ...`.
 - **Unsupported platform/architecture/distribution/systemd/nftables**:
   installers fail closed with the detected values; M11 validates Ubuntu 24.04
   amd64 WSL2 with systemd 255/nftables 1.0.9 only.
-- **Private release download 401/403/404**: the read-only token is missing,
-  expired, or lacks `Contents: Read` for `AhmadGolbooee/h2mp`; the release must
-  be non-draft with tag `v1.0.0-m11`. Never substitute the write token.
+- **Release download 401/403/404**: the release must be non-draft with tag
+  `v1.0.0-m11`; for a private fork/mirror the read-only token is missing,
+  expired, or lacks `Contents: Read` for the target repository. Never substitute
+  a write token. Public downloads need no token.
 - **Service startup failure**: `sudo systemctl status <unit>` and
   `journalctl -u <unit> -n 100 --no-pager`; run `h2mp-helper doctor --json`.
 - **Database migration failure**: stop services; inspect journal; do not edit

@@ -164,17 +164,32 @@ Verified on the installed final release (disposable WSL2 root):
 - `CGO_ENABLED=1 go test -race ./...`: **NOT VERIFIED** — gcc/CGO missing
   (`runtime/cgo` build failure); not a product test failure.
 
-## 6. Not executed / limitations
+## 6. Live GitHub Release download test
 
-- **Live private GitHub Release download through the wrapper**: the wrapper's
-  private-release download path is implemented (GitHub Releases API asset query
-  with token in mode-0600 curl config, no token in argv/URL/logs) and was
-  statically reviewed; WSL tests used `--archive` with the final signed tar.gz
-  to avoid placing the write-capable publication token on the disposable test
-  host. A separate least-privilege read-only token is required on a real server;
-  creation steps are documented in README/deployment guide. Post-publication
-  release asset integrity was verified via GitHub API from the editor host
-  (see `research/github-publication-report.md`).
+The owner published the repository/release publicly on 2026-12-22. With the
+updated wrapper (no credential required for public releases; optional hidden
+read-only token fallback for private forks/mirrors), running:
+
+```bash
+sudo bash scripts/install-server.sh --verify-only
+```
+
+in disposable WSL2 downloaded the actual `v1.0.0-m11` asset through the GitHub
+Releases API, extracted it, and verified the pinned Ed25519 signature, all
+artifact hashes/sizes/modes, exact file set, Core pin, version, SHA256SUMS,
+BUILD-INFO and SBOM: **PASS**; no token was used and the host was not mutated.
+Log: `research/publication-evidence/logs/public-release-download-test.log`.
+The remote uploaded tar.gz was also downloaded independently and verified
+against the pinned key (`remote-release-asset-verification.log`). The
+private-token fallback branch was not exercised live because the repository is
+public; it remains implemented/documented for private forks/mirrors.
+
+## 7. Not executed / limitations
+
+- **Private-token download fallback**: not exercised live (repository is
+  public; no write token was placed on the WSL host). Public release download
+  was tested live and passed; token fallback uses the same curl code path with a
+  mode-0600 temporary config and hidden input.
 - **ShellCheck**: not installed in WSL; unavailable (NOT VERIFIED). `bash -n`
   and runtime/security tests passed.
 - **Bare-metal/VPS deployment**: not performed; no production server host was
@@ -182,3 +197,11 @@ Verified on the installed final release (disposable WSL2 root):
   Ubuntu 24.04 amd64 WSL2 only.
 - **External network/ACME/production DNS/firewall**: not contacted/modified.
 - **M12/M13**: not implemented/authorized; no claim of final product hardening.
+
+## 8. Re-run after public visibility / optional-token wrapper update
+
+After the owner made the repository public and the wrapper was updated to allow
+unauthenticated public release downloads (optional token fallback for private
+mirrors), `run_server_deploy_tests.sh` was re-run against the final release
+archive: **PASS=23 FAIL=0** (see `logs/server-deployment-tests.log`), and the
+live public download test above passed (`public-release-download-test.log`).

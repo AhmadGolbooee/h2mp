@@ -1,0 +1,7 @@
+[h2mp] platform check passed: Ubuntu 24.04 amd64, systemd 255 (255.4-1ubuntu8.17), nftables v1.0.9 (Old Doc Yak #3) (M11 tested matrix: Ubuntu 24.04 amd64 WSL2)
+[h2mp] disk space check passed: 997469588 KiB available on /var/lib
+[h2mp] downloading approved release asset h2mp-1.0.0-m11-linux-amd64.tar.gz from GitHub release v1.0.0-m11
+[h2mp] release archive downloaded
+[h2mp] VERIFIED version=1.0.0-m11 commit=88eaf677b912970e1abe0bd20bc9f1850ad5d64e manifest_sha256=26d24390b2802dadb173185093d9702d8a2a34905716a6e8802119c9d5d48f45 public_key_fingerprint_sha256=ee3236d336f03518e2299a0b43eb9351a24ece9925c23be2cb10f88833f9d206
+[h2mp] verify-only complete: release signature, hashes, Core pin and version verified; host not modified
+RC=0

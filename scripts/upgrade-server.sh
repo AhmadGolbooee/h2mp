@@ -36,9 +36,10 @@ Explicit rollback (break-glass recovery to a pre-upgrade snapshot/backup):
                             verified pre-upgrade artifacts using the installed
                             master key. Requires explicit --confirm.
 
-Private GitHub Releases: without --archive, export H2MP_GITHUB_READ_TOKEN with
-a least-privilege read-only token or enter it at the hidden prompt. Never use
-a write-capable token on a production server.
+GitHub Release download: public releases need no credential. If you use a
+private fork/mirror, export H2MP_GITHUB_READ_TOKEN with a least-privilege
+read-only token or enter it at the hidden prompt. Never use a write-capable
+token on a production server.
 EOF
 }
 

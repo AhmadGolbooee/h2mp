@@ -28,7 +28,7 @@ Reuses the signed bundle's h2mp-helper install lifecycle; no default password.
 
 Options:
   --archive PATH            Use a pre-downloaded signed release .tar.gz instead
-                            of downloading from the private GitHub Release.
+                            of downloading from the GitHub Release.
   --verify-only             Download/extract/verify the release and exit without
                             installing or mutating the host (non-root allowed).
   --secret-output PATH      Root-only 0600 file for the one-time Owner credential
@@ -41,9 +41,10 @@ Options:
   --instance-name NAME      Installation display name.
   -h, --help                Show this help.
 
-Private GitHub Releases: without --archive, export H2MP_GITHUB_READ_TOKEN with
-a least-privilege read-only token (Contents: Read) or enter it at the hidden
-prompt. Never use a write-capable token on a production server.
+GitHub Release download: public releases need no credential. If you use a
+private fork/mirror, export H2MP_GITHUB_READ_TOKEN with a least-privilege
+read-only token (Contents: Read) or enter it at the hidden prompt. Never use a
+write-capable token on a production server.
 EOF
 }
 

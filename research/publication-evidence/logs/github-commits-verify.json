@@ -1,0 +1,822 @@
+[
+  {
+    "sha": "011d9b86520e2b13a93052fe839b48d1a5557c4c",
+    "node_id": "C_kwDOWcpqJNoAKDAxMWQ5Yjg2NTIwZTJiMTNhOTMwNTJmZTgzOWI0OGQxYTU1NTdjNGM",
+    "commit": {
+      "author": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T01:51:46Z"
+      },
+      "committer": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T01:51:46Z"
+      },
+      "message": "test(deploy): record post-rewrite release evidence, deployment tests and documentation addenda",
+      "tree": {
+        "sha": "5538410db8629b105147befef00fa03879ab9728",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/trees/5538410db8629b105147befef00fa03879ab9728"
+      },
+      "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/commits/011d9b86520e2b13a93052fe839b48d1a5557c4c",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/011d9b86520e2b13a93052fe839b48d1a5557c4c",
+    "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/011d9b86520e2b13a93052fe839b48d1a5557c4c",
+    "comments_url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/011d9b86520e2b13a93052fe839b48d1a5557c4c/comments",
+    "author": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "88eaf677b912970e1abe0bd20bc9f1850ad5d64e",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/88eaf677b912970e1abe0bd20bc9f1850ad5d64e",
+        "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/88eaf677b912970e1abe0bd20bc9f1850ad5d64e"
+      }
+    ]
+  },
+  {
+    "sha": "88eaf677b912970e1abe0bd20bc9f1850ad5d64e",
+    "node_id": "C_kwDOWcpqJNoAKDg4ZWFmNjc3YjkxMjk3MGUxYWJlMGJkMjBiYzlmMTg1MGFkNWQ2NGU",
+    "commit": {
+      "author": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T01:37:31Z"
+      },
+      "committer": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T01:37:31Z"
+      },
+      "message": "fix(deploy): verify executable dependencies and pass backup recovery key correctly",
+      "tree": {
+        "sha": "5aa010588adcf96b74c4fcea7fbcb627999e880d",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/trees/5aa010588adcf96b74c4fcea7fbcb627999e880d"
+      },
+      "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/commits/88eaf677b912970e1abe0bd20bc9f1850ad5d64e",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/88eaf677b912970e1abe0bd20bc9f1850ad5d64e",
+    "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/88eaf677b912970e1abe0bd20bc9f1850ad5d64e",
+    "comments_url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/88eaf677b912970e1abe0bd20bc9f1850ad5d64e/comments",
+    "author": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "b6a52a409e0454e2b2f1970fd0b32e02cedfea2d",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/b6a52a409e0454e2b2f1970fd0b32e02cedfea2d",
+        "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/b6a52a409e0454e2b2f1970fd0b32e02cedfea2d"
+      }
+    ]
+  },
+  {
+    "sha": "b6a52a409e0454e2b2f1970fd0b32e02cedfea2d",
+    "node_id": "C_kwDOWcpqJNoAKGI2YTUyYTQwOWUwNDU0ZTJiMmYxOTcwZmQwYjMyZTAyY2VkZmVhMmQ",
+    "commit": {
+      "author": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T01:26:26Z"
+      },
+      "committer": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T01:26:26Z"
+      },
+      "message": "docs/deploy: add standalone server deployment scripts, README and publication safety files",
+      "tree": {
+        "sha": "d21e6fa78bb9b2e8cc42353db149a764040a4a69",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/trees/d21e6fa78bb9b2e8cc42353db149a764040a4a69"
+      },
+      "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/commits/b6a52a409e0454e2b2f1970fd0b32e02cedfea2d",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/b6a52a409e0454e2b2f1970fd0b32e02cedfea2d",
+    "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/b6a52a409e0454e2b2f1970fd0b32e02cedfea2d",
+    "comments_url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/b6a52a409e0454e2b2f1970fd0b32e02cedfea2d/comments",
+    "author": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "6413987e48eba0516abb4e20cd6d57320c17484f",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/6413987e48eba0516abb4e20cd6d57320c17484f",
+        "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/6413987e48eba0516abb4e20cd6d57320c17484f"
+      }
+    ]
+  },
+  {
+    "sha": "6413987e48eba0516abb4e20cd6d57320c17484f",
+    "node_id": "C_kwDOWcpqJNoAKDY0MTM5ODdlNDhlYmEwNTE2YWJiNGUyMGNkNmQ1NzMyMGMxNzQ4NGY",
+    "commit": {
+      "author": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T01:19:16Z"
+      },
+      "committer": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T01:19:16Z"
+      },
+      "message": "research: preserve pre-rewrite evidence and record identity migration",
+      "tree": {
+        "sha": "c32ae74268ba7c9dcd9e37cc1d61227a1bbcd943",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/trees/c32ae74268ba7c9dcd9e37cc1d61227a1bbcd943"
+      },
+      "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/commits/6413987e48eba0516abb4e20cd6d57320c17484f",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/6413987e48eba0516abb4e20cd6d57320c17484f",
+    "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/6413987e48eba0516abb4e20cd6d57320c17484f",
+    "comments_url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/6413987e48eba0516abb4e20cd6d57320c17484f/comments",
+    "author": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "630bcf90602ccfcb931c9380350268ec9d1796fe",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/630bcf90602ccfcb931c9380350268ec9d1796fe",
+        "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/630bcf90602ccfcb931c9380350268ec9d1796fe"
+      }
+    ]
+  },
+  {
+    "sha": "630bcf90602ccfcb931c9380350268ec9d1796fe",
+    "node_id": "C_kwDOWcpqJNoAKDYzMGJjZjkwNjAyY2NmY2I5MzFjOTM4MDM1MDI2OGVjOWQxNzk2ZmU",
+    "commit": {
+      "author": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T00:53:24Z"
+      },
+      "committer": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T00:53:24Z"
+      },
+      "message": "M11: record final evidence commit hash",
+      "tree": {
+        "sha": "82e5c49fe99c594a3880f5748726ae8bb0acd399",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/trees/82e5c49fe99c594a3880f5748726ae8bb0acd399"
+      },
+      "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/commits/630bcf90602ccfcb931c9380350268ec9d1796fe",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/630bcf90602ccfcb931c9380350268ec9d1796fe",
+    "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/630bcf90602ccfcb931c9380350268ec9d1796fe",
+    "comments_url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/630bcf90602ccfcb931c9380350268ec9d1796fe/comments",
+    "author": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "f0c41cc89298aac759bed66fed6753f11466bef2",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/f0c41cc89298aac759bed66fed6753f11466bef2",
+        "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/f0c41cc89298aac759bed66fed6753f11466bef2"
+      }
+    ]
+  },
+  {
+    "sha": "f0c41cc89298aac759bed66fed6753f11466bef2",
+    "node_id": "C_kwDOWcpqJNoAKGYwYzQxY2M4OTI5OGFhYzc1OWJlZDY2ZmVkNjc1M2YxMTQ2NmJlZjI",
+    "commit": {
+      "author": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T00:53:11Z"
+      },
+      "committer": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T00:53:11Z"
+      },
+      "message": "M11: evidence logs, release evidence, completion report and progress",
+      "tree": {
+        "sha": "01177e412e828a63918ac5afb0a4ed8cf956aa5e",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/trees/01177e412e828a63918ac5afb0a4ed8cf956aa5e"
+      },
+      "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/commits/f0c41cc89298aac759bed66fed6753f11466bef2",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/f0c41cc89298aac759bed66fed6753f11466bef2",
+    "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/f0c41cc89298aac759bed66fed6753f11466bef2",
+    "comments_url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/f0c41cc89298aac759bed66fed6753f11466bef2/comments",
+    "author": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "4dd33b0f79a3adc07ea716890a1722ad091ec7ac",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/4dd33b0f79a3adc07ea716890a1722ad091ec7ac",
+        "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/4dd33b0f79a3adc07ea716890a1722ad091ec7ac"
+      }
+    ]
+  },
+  {
+    "sha": "4dd33b0f79a3adc07ea716890a1722ad091ec7ac",
+    "node_id": "C_kwDOWcpqJNoAKDRkZDMzYjBmNzlhM2FkYzA3ZWE3MTY4OTBhMTcyMmFkMDkxZWM3YWM",
+    "commit": {
+      "author": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T00:43:58Z"
+      },
+      "committer": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T00:43:58Z"
+      },
+      "message": "M11: run PostgreSQL contract script as non-root WSL user",
+      "tree": {
+        "sha": "ea0c46818a23c446c49c5667d197c77014cd829f",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/trees/ea0c46818a23c446c49c5667d197c77014cd829f"
+      },
+      "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/commits/4dd33b0f79a3adc07ea716890a1722ad091ec7ac",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/4dd33b0f79a3adc07ea716890a1722ad091ec7ac",
+    "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/4dd33b0f79a3adc07ea716890a1722ad091ec7ac",
+    "comments_url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/4dd33b0f79a3adc07ea716890a1722ad091ec7ac/comments",
+    "author": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "f4a694155dbb9bad34d693e5d3f755db169b8629",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/f4a694155dbb9bad34d693e5d3f755db169b8629",
+        "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/f4a694155dbb9bad34d693e5d3f755db169b8629"
+      }
+    ]
+  },
+  {
+    "sha": "f4a694155dbb9bad34d693e5d3f755db169b8629",
+    "node_id": "C_kwDOWcpqJNoAKGY0YTY5NDE1NWRiYjliYWQzNGQ2OTNlNWQzZjc1NWRiMTY5Yjg2Mjk",
+    "commit": {
+      "author": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T00:42:37Z"
+      },
+      "committer": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T00:42:37Z"
+      },
+      "message": "M11: keep API E2E client logs inside disposable WSL workdir",
+      "tree": {
+        "sha": "2de6b65f7ae5b83857b7870755aac8d07665526f",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/trees/2de6b65f7ae5b83857b7870755aac8d07665526f"
+      },
+      "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/commits/f4a694155dbb9bad34d693e5d3f755db169b8629",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/f4a694155dbb9bad34d693e5d3f755db169b8629",
+    "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/f4a694155dbb9bad34d693e5d3f755db169b8629",
+    "comments_url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/f4a694155dbb9bad34d693e5d3f755db169b8629/comments",
+    "author": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "b72b08fd8226b3312050b798ba1674aa19d72f89",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/b72b08fd8226b3312050b798ba1674aa19d72f89",
+        "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/b72b08fd8226b3312050b798ba1674aa19d72f89"
+      }
+    ]
+  },
+  {
+    "sha": "b72b08fd8226b3312050b798ba1674aa19d72f89",
+    "node_id": "C_kwDOWcpqJNoAKGI3MmIwOGZkODIyNmIzMzEyMDUwYjc5OGJhMTY3NGFhMTlkNzJmODk",
+    "commit": {
+      "author": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T00:42:22Z"
+      },
+      "committer": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T00:42:22Z"
+      },
+      "message": "M11: make Linux orchestrator capture failures reliably",
+      "tree": {
+        "sha": "1e7a438626b2220a6667ad5fbb6d1917ff0d009f",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/trees/1e7a438626b2220a6667ad5fbb6d1917ff0d009f"
+      },
+      "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/commits/b72b08fd8226b3312050b798ba1674aa19d72f89",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/b72b08fd8226b3312050b798ba1674aa19d72f89",
+    "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/b72b08fd8226b3312050b798ba1674aa19d72f89",
+    "comments_url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/b72b08fd8226b3312050b798ba1674aa19d72f89/comments",
+    "author": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "ebb01ad296d6d8e2cbb575bec6971bf72f699175",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/ebb01ad296d6d8e2cbb575bec6971bf72f699175",
+        "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/ebb01ad296d6d8e2cbb575bec6971bf72f699175"
+      }
+    ]
+  },
+  {
+    "sha": "ebb01ad296d6d8e2cbb575bec6971bf72f699175",
+    "node_id": "C_kwDOWcpqJNoAKGViYjAxYWQyOTZkNmQ4ZTJjYmI1NzViZWM2OTcxYmY3MmY2OTkxNzU",
+    "commit": {
+      "author": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T00:42:22Z"
+      },
+      "committer": {
+        "name": "AhmadGolbooee",
+        "email": "golbouei@gmail.com",
+        "date": "2026-12-22T00:42:22Z"
+      },
+      "message": "M11: set fixture artifact modes for POSIX install tests",
+      "tree": {
+        "sha": "822a1ffb3044e9f16b22adcbe045564a38bfbfcc",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/trees/822a1ffb3044e9f16b22adcbe045564a38bfbfcc"
+      },
+      "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/git/commits/ebb01ad296d6d8e2cbb575bec6971bf72f699175",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/ebb01ad296d6d8e2cbb575bec6971bf72f699175",
+    "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/ebb01ad296d6d8e2cbb575bec6971bf72f699175",
+    "comments_url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/ebb01ad296d6d8e2cbb575bec6971bf72f699175/comments",
+    "author": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "AhmadGolbooee",
+      "id": 33035832,
+      "node_id": "MDQ6VXNlcjMzMDM1ODMy",
+      "avatar_url": "https://avatars.githubusercontent.com/u/33035832?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/AhmadGolbooee",
+      "html_url": "https://github.com/AhmadGolbooee",
+      "followers_url": "https://api.github.com/users/AhmadGolbooee/followers",
+      "following_url": "https://api.github.com/users/AhmadGolbooee/following{/other_user}",
+      "gists_url": "https://api.github.com/users/AhmadGolbooee/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/AhmadGolbooee/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/AhmadGolbooee/subscriptions",
+      "organizations_url": "https://api.github.com/users/AhmadGolbooee/orgs",
+      "repos_url": "https://api.github.com/users/AhmadGolbooee/repos",
+      "events_url": "https://api.github.com/users/AhmadGolbooee/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/AhmadGolbooee/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "7855dbc6b47e4bdebde494eb38dc01f226d9bb66",
+        "url": "https://api.github.com/repos/AhmadGolbooee/h2mp/commits/7855dbc6b47e4bdebde494eb38dc01f226d9bb66",
+        "html_url": "https://github.com/AhmadGolbooee/h2mp/commit/7855dbc6b47e4bdebde494eb38dc01f226d9bb66"
+      }
+    ]
+  }
+]

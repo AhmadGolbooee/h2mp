@@ -137,30 +137,57 @@ PY
   return 0
 }
 
-download_release_archive() {
-  local dest="$1" ACQUIRE_TOKEN="" releases_json name="h2mp-${H2MP_EXPECTED_VERSION}-linux-amd64.tar.gz" asset_id
-  ACQUIRE_TOKEN="${H2MP_GITHUB_READ_TOKEN:-}"
-  if [[ -z "$ACQUIRE_TOKEN" ]]; then
-    if [[ -r /dev/tty ]]; then
-      printf 'GitHub read-only release-download token (input hidden): ' > /dev/tty
-      IFS= read -r -s ACQUIRE_TOKEN < /dev/tty || true
-      printf '\n' > /dev/tty
-    else
-      die "H2MP_GITHUB_READ_TOKEN is not set and no TTY is available for hidden input; provide a least-privilege read-only release token"
-    fi
-  fi
-  [[ -n "$ACQUIRE_TOKEN" ]] || die "no GitHub read-only release token supplied"
+write_curl_config() {
+  local token="$1"
   CURL_CONFIG="$WORK_DIR/curl-auth.conf"
   umask 077
-  printf 'header = "Authorization: Bearer %s"\n' "$ACQUIRE_TOKEN" > "$CURL_CONFIG"
+  printf 'header = "Authorization: Bearer %s"\n' "$token" > "$CURL_CONFIG"
   chmod 0600 "$CURL_CONFIG"
-  unset ACQUIRE_TOKEN H2MP_GITHUB_READ_TOKEN
+}
 
-  releases_json="$WORK_DIR/release.json"
-  curl -fsSL --proto '=https' --tlsv1.2 -K "$CURL_CONFIG" \
-    -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' \
-    "https://api.github.com/repos/${H2MP_GITHUB_REPO}/releases/tags/${H2MP_RELEASE_TAG}" \
-    -o "$releases_json" || die "failed to query private GitHub release ${H2MP_RELEASE_TAG}; verify the read-only token has Contents: Read access"
+download_release_archive() {
+  local dest="$1"
+  local releases_json="$WORK_DIR/release.json"
+  local name="h2mp-${H2MP_EXPECTED_VERSION}-linux-amd64.tar.gz"
+  local asset_id="" had_token=0
+  local curl_common=(-fsSL --proto '=https' --tlsv1.2)
+  local curl_auth=()
+  umask 077
+  if [[ -n "${H2MP_GITHUB_READ_TOKEN:-}" ]]; then
+    write_curl_config "$H2MP_GITHUB_READ_TOKEN"
+    curl_auth=(-K "$CURL_CONFIG")
+    had_token=1
+  fi
+  unset H2MP_GITHUB_READ_TOKEN
+
+  # Public release downloads work without credentials. If the release/fork is
+  # private, fall back to a hidden read-only token prompt (never argv/logs).
+  if ! curl "${curl_common[@]}" "${curl_auth[@]}" \
+      -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' \
+      "https://api.github.com/repos/${H2MP_GITHUB_REPO}/releases/tags/${H2MP_RELEASE_TAG}" \
+      -o "$releases_json"; then
+    if [[ "$had_token" -eq 1 ]]; then
+      rm -f -- "${CURL_CONFIG:-}"
+      CURL_CONFIG=""
+      die "failed to query GitHub release ${H2MP_RELEASE_TAG}; verify the token is valid and has Contents: Read access"
+    fi
+    rm -f "$releases_json"
+    if [[ ! -r /dev/tty ]]; then
+      die "failed to query public GitHub release ${H2MP_RELEASE_TAG}; if the repository/release is private, provide a least-privilege read-only token via H2MP_GITHUB_READ_TOKEN or an interactive terminal"
+    fi
+    printf 'GitHub read-only release-download token (input hidden; optional for public releases): ' > /dev/tty
+    local token=""
+    IFS= read -r -s token < /dev/tty || true
+    printf '\n' > /dev/tty
+    [[ -n "$token" ]] || die "no token supplied; cannot access release ${H2MP_RELEASE_TAG}"
+    write_curl_config "$token"
+    unset token
+    curl_auth=(-K "$CURL_CONFIG")
+    curl "${curl_common[@]}" "${curl_auth[@]}" \
+      -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' \
+      "https://api.github.com/repos/${H2MP_GITHUB_REPO}/releases/tags/${H2MP_RELEASE_TAG}" \
+      -o "$releases_json" || die "failed to query GitHub release ${H2MP_RELEASE_TAG}; verify the read-only token has Contents: Read access"
+  fi
   asset_id=$(python3 - "$releases_json" "$H2MP_RELEASE_TAG" "$name" <<'PY'
 import json, sys
 path, tag, wanted = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -181,12 +208,12 @@ if not isinstance(aid, int) or aid <= 0:
 print(aid)
 PY
   ) || die "release asset metadata validation failed"
-  log "downloading approved release asset $name from private GitHub release $H2MP_RELEASE_TAG"
-  curl -fsSL --proto '=https' --tlsv1.2 -K "$CURL_CONFIG" \
+  log "downloading approved release asset $name from GitHub release $H2MP_RELEASE_TAG"
+  curl "${curl_common[@]}" "${curl_auth[@]}" \
     -H 'Accept: application/octet-stream' -H 'X-GitHub-Api-Version: 2022-11-28' \
     "https://api.github.com/repos/${H2MP_GITHUB_REPO}/releases/assets/${asset_id}" \
     -o "$dest" || die "failed to download release asset $name"
-  rm -f -- "$CURL_CONFIG"
+  rm -f -- "${CURL_CONFIG:-}"
   CURL_CONFIG=""
   [[ -s "$dest" ]] || die "downloaded release archive is empty"
   log "release archive downloaded"
