@@ -1,233 +1,185 @@
-# H2MP M12 Completion Report
+# H2MP M12 Completion Report (Closure)
 
 Date: 2026-12-22
 Milestone: M12 — Centralized Deployment, Remote Agents, PostgreSQL and Multi-Server Support
-Authorization: M12 only; M13 not started.
-Baseline: `1.0.0-m11.1` (master `a20da9f`), no modification to the M11.1 VPS.
+Authorization: M12 closure work packages A–D; M13 not started.
+Baseline: `26c0461` + `854da05`; prior release tags `v1.0.0-m11` and
+`v1.0.0-m11.1` untouched. No production VPS or external database was modified.
 
-## A. Implementation Summary
+## A. Implementation summary
 
-Implemented the centralized Mode B baseline on the same domain model,
-application service, operations engine, Agent protocol DTOs, accounting/quota
-engine and authd snapshot mechanism used by Mode A:
+### A. Agent-only signed deployment
+Implemented a separate signed Agent-only artifact and installer:
+- `internal/release/bundle.go`, `internal/release/archive.go`: `channel=agent`
+  layout (no `h2mp-server` binary/unit), safe bounded tar.gz extraction,
+  `VerifyBundleArchive`, channel artifact validation.
+- `scripts/release-build.ps1`/`.sh`, `scripts/release-tool/main.go`: Agent-only
+  reproducible build (`-Channel agent` / `H2MP_RELEASE_CHANNEL=agent`), output
+  `h2mp-agent-<version>-linux-amd64` with four Agent binaries, pinned Core
+  v2.14.1, four Agent/helper/authd/instance units, SBOM/build info/signature.
+- `internal/install/agent.go` + `cmd/h2mp-helper/main.go`: `install`, `upgrade`,
+  rollback, `status`/`doctor`, `uninstall` with `--mode agent`; signature/hash/
+  Core-pin/channel verification before mutation, preflight input validation,
+  fixed owners/modes, one-time token via `0600` file or fd (never argv), pinned
+  CP CA, token/cert/key in writable Agent `0700` state dir (`0600` files),
+  anti-downgrade, snapshot rollback, mixed/standalone refusal, default-
+  preserving uninstall/purge confirmation. No CP binary/unit/DB/master key
+  installed; helper privilege boundary and pinned Core preserved.
+- `internal/helm*` not changed; shared `h2mp-agent.service`/`h2mp-helper.service`
+  no longer reference `h2mp-server.service`; helper unit passes fixed node
+  backup paths.
+- `internal/agent/remote_client.go`: creates secure TLS dirs, removes one-time
+  token only after successful enrollment and reports removal failure.
+- Tests/docs: `internal/install/agent_test.go`; docs
+  `docs/deployment/centralized-server.md`, `implementation/docs/centralized-agent.md`.
 
-- **Separate Agent CA and PKI:** `internal/agentremote/pki.go` (P-256 CA,
-  `0600` key outside DB, CSR signature validation, clientAuth certificates with
-  tenant/server/Agent subject binding, certificate verification).
-- **Remote mTLS gateway:** `internal/agentremote/gateway.go` with one-way-TLS
-  one-time enrollment, per-Agent mTLS, strict bounded JSON, request ID/timestamp
-  replay protection, bounded long-poll concurrency, task ack/result dedupe,
-  usage upload, desired-state/accounting/authd-state scoping, certificate
-  rotation with overlap and immediate DB revocation checks.
-- **Remote Agent mode:** `internal/agent/config.go`, `remote_client.go`,
-  `authd_sync.go`, `runtime.go`, `cmd/h2mp-agent`; supports outbound mTLS,
-  automatic first-start enrollment from a `0600` token file, credential
-  rotation (`h2mp-agent rotate`), scoped authd state synchronization and
-  existing durable local journal/WAL/cache behavior.
-- **Multi-server persistence:** new domain types and store repositories for
-  `servers` and `server_credentials` in both SQLite and PostgreSQL; migration
-  `0010_m12_remote`; server-scoped `ClaimForServer` task claim and lease/server
-  checks.
-- **Centralized PostgreSQL profile:** `internal/server` `--db-driver postgres`
-  and `--postgres-dsn-file` for `serve` and `bootstrap`, PostgreSQL-open
-  migration/initialization path, executable least-privilege `roles.sql`.
-- **Multi-server API/CLI/UI:** remote node create/list/detail/health/agent,
-  one-time enrollment token, revoke, decommission, per-node operation history;
-  `h2mp server` commands; embedded `Infrastructure → Servers & agents` Vue page;
-  OpenAPI `1.0.0-m12` schemas.
-- **Scoped accounting/authd:** `BuildAccountingTargetsForAgent`,
-  `DesiredStateForAgent`, `BuildAuthdStateForServer` prevent cross-node data
-  disclosure; usage ingestion rejects cross-node instance events.
+### B. Remote backup, update and restore lifecycle
+- Persistence: migration `0011_m12_lifecycle` (SQLite + PostgreSQL),
+  `domain.RemoteLifecycleRecord`, `RemoteLifecycleRepository` in both adapters;
+  schema tests updated to v11.
+- Typed closed tasks `backup.node.create|verify|restore`, `update.node.apply`
+  (`internal/ops/registry.go`), Agent handlers
+  (`internal/agent/node_lifecycle.go`), helper RPCs `backup.create|verify|restore`,
+  `update.apply|activate` (`internal/helper/backup.go`, `update.go`).
+- Encrypted node backup format `internal/nodebackup` (AES-256-GCM, authenticated
+  manifest/hashes, fixed allowlisted paths, `0600` storage), helper pre-restore
+  snapshot + atomic restore rollback.
+- CP service `internal/app/remote_lifecycle.go`: wrapped backup key custody
+  (master-key envelope, no plaintext in task/logs), owning-Agent key release,
+  node backup/restore views, verified signed Agent update upload/store,
+  Agent mTLS artifact delivery, durable canary→percentage→rest wave plans with
+  target task + heartbeat version health gate, failure halt, abort and bounded
+  tick; terminal hooks update backups/restore ops/plans/audit truthfully.
+- Gateway endpoints `/agent/v1/backups/{id}/key` and
+  `/agent/v1/updates/{id}/artifact` with existing mTLS/replay/revocation checks;
+  API routes/handlers and OpenAPI schemas (`handlers_remote_lifecycle.go`,
+  `routes.go`, `handler.go` route-specific bounded upload limit); CLI commands
+  in `commands_m11.go`; docs `api-m12.md`, `centralized-agent.md`,
+  `backup-and-recovery.md`, `centralized-server.md`.
+- Tests: `internal/helper/backup_test.go`, `internal/agentremote/remote_lifecycle_integration_test.go`
+  (real installer/helper/Agent/gateway backup/restore/update), `internal/app/remote_lifecycle_test.go`,
+  `internal/api/m12_closure_test.go`.
 
-## B. Architecture Compliance
+### C. PostgreSQL backup and PITR
+- `internal/pgbackup/archive.go`: AES-256-GCM/Argon2id encrypted archive
+  envelope with non-secret metadata (PG server/dump versions, schema/platform,
+  source DB, hashes), decrypt/verify and compatibility checks.
+- `internal/backup/archive.go`: optional `Meta` field for non-secret metadata.
+- `internal/server/pgarchive.go`/CLI `h2mp-server pg-archive
+  encrypt|decrypt|inspect` (recovery key via env var name only).
+- `scripts/pg-backup.sh`: `backup`, `verify`, `restore`, `base-backup`,
+  `pitr-restore` using external PostgreSQL tools; DSNs via `0600` file →
+  temporary `0600` libpq service file (never argv/logs), `pg_dump -Fc`,
+  `pg_restore --list`, `--single-transaction --exit-on-error`, compatibility/
+  empty-target checks, `archive_mode` base backup + WAL `restore_command`
+  recovery to target time/promotion, failure cleanup/no false success.
+- Tests/evidence: `internal/pgbackup/archive_test.go`,
+  `research/m12-evidence/closure/run_pg_closure.sh`,
+  `postgres-backup-restore-pitr.log`; docs `backup-and-recovery.md`.
 
-- Reuses one application service/domain model; no separate centralized
-  business logic or duplicated installer in `h2mp-server`/`h2mp-agent`.
-- Preserves Mode A standalone code paths, SQLite default and existing helper
-  privilege boundary; no new remote shell/arbitrary command surface.
-- Remote Agents are outbound-only over HTTPS; no inbound SSH/agent port is
-  required on a managed node. No Redis/message broker was added.
-- Separate Agent CA is implemented; Agent private keys never enter the CP DB or
-  API responses. Panel remains loopback-only by default.
-- Existing migrations `0001`–`0009` are untouched; M12 adds forward-only
-  `0010_m12_remote`.
-- Approved architecture baseline is followed; no new ADR/architecture decision
-  was made in M12.
+### D. Multi-node resilience and recovery verification
+- Real-process harness `research/m12-evidence/closure/m12_resilience.py` +
+  `run_resilience.sh`: disposable PostgreSQL 16.2, real `h2mp-server`, two
+  independent `h2mp-agent` processes, real `h2mp-authd`, loopback stats fixture.
+- Verified real CP outage/restart, Agent survival/reconnect, pending task
+  execution exactly once with per-server binding/no duplicates, accounting WAL
+  buffering and exact reconciliation, authd snapshot sync/TTL fail-closed and
+  recovery, revoked Agent no dispatch.
+- Evidence: `research/m12-evidence/closure/resilience-summary.json`,
+  `resilience-run.log`.
 
-## C. PostgreSQL
+## B. Verification matrix
 
-- **Schema:** both SQLite and PostgreSQL migrations apply to schema v10;
-  `0010_m12_remote` adds nullable revocation/decommission columns and
-  `server_credentials.rotated_from`/indexes; parity validated.
-- **Migrations:** upgrade from v9 preserves existing rows, rerun is idempotent,
-  checksum tamper/newer-schema/failed-migration rollback tests pass.
-- **Transactions/locks/contracts:** existing PostgreSQL contract suite
-  (tenant isolation, operations claim/lease, usage dedupe/concurrency, audit
-  append chain, M2–M10 feature contracts), lock contention, concurrent last
-  owner protection and PostgreSQL server profile test pass against real
-  PostgreSQL 16.2 (`research/m12-evidence/postgres-tests.log`).
-- **Failure handling/readiness:** `server.New` fails closed on missing/unreadable
-  DSN, database open/migration failure; `h2mp-server` logs driver/enablement
-  but never the DSN. Startup and migration complete before serving.
-- **Roles/TLS:** `internal/store/postgres/roles.sql` now supplies runtime
-  DML grants, audit UPDATE/DELETE/TRUNCATE revoke, sequence grants and default
-  privileges; TLS `sslmode=verify-full` is documented for network-separated DBs.
-- **Backup/recovery compatibility:** SQLite encrypted backup remains unchanged.
-  PostgreSQL backup/PITR is delegated to PostgreSQL-native `pg_dump`/`pg_restore`
-  or WAL tooling and documented; external client tools were absent in the
-  portable PostgreSQL binary, so logical backup/restore was **NOT VERIFIED**
-  here and in-app PostgreSQL backup is not implemented. This is a remaining
-  M12/M13 gap.
+| Requirement | Implementation | Evidence | Result |
+|---|---|---|---|
+| Signed Agent-only artifact separate from CP; reproducible/signature/provenance conventions | Done | `agent-release-build.log` (real artifact, pinned Core, 13 artifacts, signature verified) | PASS |
+| Verify authenticity/integrity before install; refuse untrusted/corrupt/incompatible/downgrade/mixed | Done | `internal/install/agent_test.go`; root install log | PASS |
+| Agent install/config without Control Plane; mTLS enrollment preserved; secure token/key/CA handling | Done | `agent-only-root-install.log` (modes 0600/0700, no server assets); `remote-lifecycle-integration.log` (enrollment through installed config) | PASS |
+| Helper privilege separation preserved; Agent unprivileged; no remote shell | Done | static check; helper/Agent integration; code review | PASS |
+| Safe service install/upgrade/rollback/status/uninstall | Implemented | temp-root install/upgrade/rollback/uninstall tests + real root install/uninstall (`--start=false`); live systemd start/upgrade on full VM matrix | PASS for tested paths; full VM/systemd matrix NOT VERIFIED |
+| Remote backup initiation/result tracking; key custody; target verification | Done | helper backup tests; real E2E; app/API tests | PASS |
+| Remote restore with pre-restore snapshot/rollback/verified target outcome | Done | helper tests + real E2E + failed-target app test | PASS |
+| Remote update signed upload/distribution/verification; wave canary→percentage→rest; health gate/failure halt/abort | Done | app wave tests + real update E2E; core pin/signature re-verified | PASS |
+| Durable operations/idempotency/restart/lease/history/audit/tenant isolation | Done | existing ops tests + new app/gateway tests + multi-process harness | PASS |
+| PostgreSQL consistent encrypted backup/verify/metadata/compat/permissions | Done | `postgres-backup-restore-pitr.log`: real PG16.2 `pg_dump`, encrypted verify, wrong-key/tamper rejection | PASS |
+| PostgreSQL restore validation (fresh isolated DB) | Done | same log: schema v11, marker data, non-empty refusal | PASS |
+| PostgreSQL PITR with WAL archive and actual recovery | Done | same log: `archive_mode=on`, base backup, recovery target, promoted, before-row present/post-row excluded | PASS |
+| Least-privilege DB access | Done | executable `internal/store/postgres/roles.sql`; existing PG roles/profile docs | PASS (existing template; deployment exercise M13) |
+| Real multi-node CP outage/reconnection/task isolation/duplicate execution | Done | `resilience-summary.json` real CP + 2 Agents | PASS |
+| Accounting WAL during outage/dedupe/no fabricated/discarded gaps | Done | real harness 150→340 exact reconciliation + existing M7 gap/WAL tests | PASS for tested matrix; full disk-full outage NOT VERIFIED |
+| Authd sync/TTL fail-closed/recovery/revoked credentials | Done | real authd harness + existing authd snapshot tests | PASS |
+| Regression Mode A SQLite / Mode B PostgreSQL / security/static/frontend | Done | `go-tests.log`, `postgres-tests.log`, `linux-unit-tests.log`, `static-check.log`, `frontend-*.log` | PASS |
+| `go test -race` | Attempted | no GCC/CGO available (`go-test-race.log`) | NOT VERIFIED |
+| Explicit external HTTP proxy long-poll timeout/load benchmark (G-B12) | Not executed | deferred/M13 | NOT VERIFIED |
+| Full M11.1 WSL harness | Not run by owner deferral | M11.1 evidence preserved | DEFERRED |
+| M12 P2/P3 backlog | Not implemented in M12 | backlog docs/gates | DEFERRED |
 
-## D. Remote Agent
+## C. Security review
 
-- **Enrollment:** CSPRNG 256-bit token, keyed-hash storage, TTL default 15 min
-  (max 24h), single-use atomic consumption, tenant/server binding, CSR
-  signature validation, atomic token+Agent+certificate transaction, generic
-  `invalid_enrollment` failures. Tested: success, duplicate/replayed token,
-  expired token, already-enrolled server, wrong node/server binding via CSR
-  certificate check and failed-token no-state behavior.
-- **mTLS identity/PKI:** separate Agent CA, per-Agent cert serial/fingerprint,
-  tenant/server/Agent subject binding, short-lived certs (default 30d/max 90d),
-  key `0600`, pinned CP CA with no insecure fallback, per-request DB revocation
-  and expiry checks.
-- **Rotation/revocation:** CSR rotation with new serial/fingerprint and old cert
-  overlap capped to 24h; both old and new certificates rejected after server
-  revocation; `h2mp-agent rotate` atomically replaces key/cert.
-- **Transport:** strict DTO decoding, request ID/timestamp ±5 min, replay
-  conflict handling, bounded body, per-Agent poll cap, long-poll bounded hold,
-  cross-Agent isolation, wrong-CA TLS rejection, malformed/tampered body and
-  missing-cert rejection all tested.
-- **Recovery:** lease expiry/reclaim only to owning Agent, duplicate result
-  idempotency, remote runtime typed task execution tested. Full VM process
-  kill/restart and proxy timeout matrix remain NOT VERIFIED/M13.
+- Reviewed new installer preflight/verification, token/CA/key file modes and
+  paths, archive extraction bounds/path traversal/symlink rejection, helper
+  fixed allowlists, backup key wrapping/release binding, replay/revocation on
+  new Agent endpoints, update signature/Core pin/digest checks, wave failure
+  semantics and audit/log redaction.
+- **New finding `M12-SEC-02` (Medium, fixed):** initial Agent-only install
+  mutated directories/config/CA before validating the enrollment token, so an
+  invalid token could leave partial host state and a later rerun could ignore
+  new input. Fixed by preflight validation before mutation; covered by
+  `TestAgentInstallRejectsUntrustedAndInsecureInputs` (including Linux).
+- **New finding `M12-SEC-03` (Low/Medium, fixed):** documented Agent TLS/key/
+  token paths under read-only `/etc/h2mp-agent` conflicted with the hardened
+  systemd `ProtectSystem=strict` unit; fixed by placing mutable credentials/token
+  under `/var/lib/h2mp-agent/{tls,enroll.token}` (`0700`/`0600`) and CP CA at
+  `/etc/h2mp/agent-cp-ca.pem`; docs/tests updated.
+- **New finding `M12-SEC-04` (Low, fixed):** helper update activation after
+  result report avoids losing task outcome while restarting the Agent; Agent
+  result is durably reported before activation and CP requires target-version
+  heartbeat for success.
+- Prior `M12-SEC-01` server-scoped task isolation remains fixed and tested.
+- No secrets/canaries committed; test passwords/keys are runtime-generated or
+  disposable; token/key material never printed in evidence; recovery keys via
+  env name only; DSNs from `0600` files.
+- Remaining risks: `go test -race` and external proxy timeout not verified;
+  full VM/systemd chaos and P2/P3 backlog deferred; external PostgreSQL tools
+  and key custody remain operator prerequisites.
 
-## E. Multi-Server
+## D. Outstanding gaps
 
-- Stable tenant-scoped server and Agent identities; instance creation supports
-  explicitly selecting a remote server; Agent binding is 1:1 per server.
-- Task claim and lease ownership are server/Agent scoped; a non-owner Agent
-  cannot see, lease or reclaim another node's task (tested with two independent
-  Agents).
-- Cross-server desired-state/accounting/authd access is rejected/empty; cross-
-  tenant API read/token creation returns 404; UI lists real node status and
-  displays stale remote heartbeat as offline (tested with fixed clock advance).
-- Revocation/decommission preserves audit, operation and accounting records;
-  no silent deletion.
-- Remaining: full NATed VM multi-node deployment and CP outage/reconnect
-  orchestration tests not executed in this environment.
+1. `go test -race` NOT VERIFIED (no GCC/CGO in build environment).
+2. G-B12 explicit external HTTP proxy long-poll timeout/load benchmark NOT VERIFIED.
+3. Full Agent-only live systemd service activation/upgrade/rollback across the
+   target VM matrix NOT VERIFIED (real root install/uninstall with `--start=false`
+   and temp-root upgrade/rollback passed; live service activation needs a
+   reachable CP/VM campaign; M13 matrix).
+4. Full multi-VM NATed CP outage/disk-full/scale/chaos campaign NOT VERIFIED;
+   real multi-process WSL CP/2 Agents/authd outage/reconnect/TTL scenario PASS.
+5. M11.1 full WSL harness remains owner-DEFERRED and was not rerun.
+6. M12 P2/P3 backlog (Realm, Mimic, ECH, speed test, HWID, portal, Telegram,
+   locale expansion, legacy import, container images) remains DEFERRED.
+7. External PostgreSQL client tools (`pg_dump`/`pg_restore`/`pg_basebackup`)
+   remain an operational prerequisite; in-app PostgreSQL backup/PITR is not
+   added (documented wrapper/runbook provided).
 
-## F. Accounting and Auth
+## E. Repository state
 
-- `tx_bytes + rx_bytes` remains the quota metric; existing M7 accounting code
-  and tests remain unchanged.
-- Remote accounting targets are server-scoped; cross-node usage event injection
-  is rejected; duplicate event replay returns `duplicate`; user usage totals
-  reflected exactly once in test.
-- Existing cumulative counter/no-clear, WAL, gap marker, reservation, quota and
-  fail-closed code remains intact. Full multi-node offline/reconnect/out-of-order
-  campaign is NOT VERIFIED.
-- Authd signed snapshots retain Ed25519 verification, TTL, monotonic version and
-  clock-skew rules; node-scoped state is fetched over mTLS and pushed by Agent to
-  the local authd control socket. Agent test verifies revision-gated push and
-  scope isolation; full real-authd + real-Core outage E2E is NOT VERIFIED.
+- Branch: `master`.
+- Prior commits preserved: `26c0461`, `854da05`; tags `v1.0.0-m11`,
+  `v1.0.0-m11.1` unchanged.
+- Final commit hashes: see `git log -3` after closure commits; all commits
+  authored/committed by `AhmadGolbooee <golbouei@gmail.com>`.
+- Working tree: all M12 closure implementation/docs/evidence/tests committed;
+  no remote operation (`git push`) performed; no release/tag published.
+- VPS `109.248.162.160` untouched; no production credentials/infrastructure
+  used.
 
-## G. Frontend and API
+## F. Final M12 decision
 
-- API additions listed in `implementation/docs/api-m12.md`; all use existing
-  auth/RBAC/CSRF/audit conventions and return RFC 9457 problems.
-- OpenAPI generated live is version `1.0.0-m12`, with
-  `CreateRemoteServerRequest`, `EnrollmentTokenRequest`,
-  `EnrollmentTokenResponse`, `RevokeServerRequest` schemas; M10 OpenAPI test
-  updated to expect the current version and still verifies secret redaction.
-- New `ServersView.vue` uses real `/api/v1/servers` endpoints for list/create/
-  token/revoke/decommission, displays one-time token with explicit warning and
-  no mock data; route/nav/command palette updated. Typecheck/lint/Vitest/build
-  pass. Playwright coverage of the new M12 page itself was not added; existing
-  M9 Playwright suite was not re-run as part of this M12 evidence (M11.1 full
-  harness deferred).
+**M12 IMPLEMENTED — VERIFICATION INCOMPLETE**
 
-## H. Verification
-
-Executed in this environment:
-
-- `go test ./... -count=1` — PASS (`research/m12-evidence/go-tests.log`)
-- `go vet ./...`, `gofmt -l .` — PASS
-- `scripts/static-check.sh` (M0 constraints, secret scan, provenance) — PASS
-- M12 Go integration tests in `internal/agentremote` — PASS (enrollment,
-  identity binding, two-Agent isolation, replay/stale/tamper/wrong CA, poll
-  limits, rotation, revocation, expired token, in-flight revocation, lease
-  reclaim, stale offline status, accounting/authd scope, remote runtime task)
-- Server remote gateway real HTTPS enrollment test — PASS
-- M12 API lifecycle + cross-tenant isolation — PASS
-- PostgreSQL 16.2 WSL suite incl. M12 migration, server profile, contracts —
-  PASS (`postgres-tests.log`)
-- Linux cross-compiled Agent/AgentRemote/Server tests — PASS
-- Frontend typecheck/lint/23 Vitest/build — PASS
-- `go test -race` — NOT VERIFIED (no GCC/CGO)
-- PostgreSQL external backup/restore — NOT VERIFIED (no pg_dump/restore)
-- Full M11.1 WSL harness — DEFERRED by owner; not claimed rerun
-- M12 full multi-node process/VM CP outage campaign — NOT VERIFIED
-
-## I. Security
-
-- Reviewed enrollment token generation/handling, mTLS verification, CA
-  separation, rotation/revocation, replay/timestamp/body bounds, cross-Agent
-  authorization, tenant isolation, PostgreSQL DSN handling, Agent key storage,
-  scoped snapshots and remote task delivery.
-- **New finding `M12-SEC-01` (High, fixed):** the M4 operations task claim path
-  could select tasks across server boundaries when multiple Agents existed;
-  remediated by `ClaimForServer` with tenant/server filtering plus server
-  binding checks on redelivery/ack/result, and two-Agent isolation tests.
-- No secret/canary found in newly added code/evidence; enrollment tokens are
-  never persisted/logged in plaintext; DSNs are read from a `0600` file and not
-  logged; Agent private keys are not sent to CP. Existing security finding IDs
-  are preserved and no old finding was silently closed.
-- Remaining security/release work: full M13 security regression/pen-test,
-  Agent-only installer hardening, remote backup/update authentication review
-  and scale/chaos/disk-full testing not performed.
-
-## J. Gate Reconciliation
-
-See `architecture/implementation/gate-matrix.md` section 8:
-- `G-B10` PASS; `G-B11` PASS; `G-B12` PARTIAL; `G-C06` PASS (Go matrix,
-  in-process/Linux) with full VM process campaign remaining; `G-C08` PASS;
-  `G-C14` PARTIAL; remote backup/update lifecycle NOT VERIFIED/DEFERRED; M12
-  P2/P3 backlog items deferred/not verified. M13 gates untouched.
-
-## K. Remaining Risks and Limitations
-
-1. Agent-only signed installer lifecycle and automated remote node installation
-   are not implemented; remote installation is documented as signed-bundle
-   binaries/config steps using the existing helper/Core components.
-2. Remote Agent-mediated backup/update/restore waves are not implemented;
-   existing backup/update remains local Mode A/CP path.
-3. In-app PostgreSQL backup/PITR is not implemented; external `pg_dump`/
-   `pg_restore`/WAL tooling is required, and this environment lacked those
-   client binaries for verification.
-4. Full multi-node CP outage/reconnect/authd TTL/out-of-order accounting campaign
-   and explicit proxy long-poll timeout test are NOT VERIFIED.
-5. M12 P2/P3 acceptance backlog (Realm, Mimic, ECH, speed test, HWID, portal,
-   Telegram, locale expansion, legacy import, container images) not implemented
-   in this centralized baseline.
-6. `go test -race` NOT VERIFIED (no GCC/CGO); full M11.1 WSL harness remains
-   deferred by owner.
-7. A lost enrollment response can leave a server bound to an issued but unusable
-   certificate; operator must decommission/replace node and create a new token.
-   This is a documented recovery limitation, not plaintext token recovery.
-
-## L. Release Readiness
-
-The M12 **centralized Mode B baseline is implemented and functionally tested**
-for the core requirements: separate Agent PKI/enrollment, outbound mTLS remote
-transport, two-Agent task isolation, scoped desired-state/accounting/authd
-state, PostgreSQL profile/migrations/contracts, multi-server API/CLI/UI and
-targeted regression/security tests.
-
-**M12 is not fully technically complete against every milestone deliverable**
-because the Agent-only installer, remote backup/update/restore orchestration,
-PostgreSQL backup/PITR verification and full multi-node outage/VM campaign
-remain unimplemented or unverified. **No centralized production release is
-ready or published**; no release tag was created or replaced. M12 should be
-reviewed with the remaining gaps explicitly accepted or assigned before any
-M13/release work. Stop here; M13 is not authorized.
+All four authorized closure work packages are implemented and covered by real
+PostgreSQL/Linux/multi-process tests, but mandatory verification is still
+incomplete for `go test -race`, G-B12 explicit proxy timeout/load benchmark,
+live full-VM Agent-only systemd activation/upgrade matrix, and full multi-VM
+chaos/scale testing (M13/release scope). M12 is not promoted to COMPLETE, no
+production release was published, and M13 was not started. Stop here and await
+explicit M13 authorization.

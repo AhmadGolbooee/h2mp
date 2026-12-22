@@ -1,113 +1,122 @@
-# H2MP M12 Progress Report
+# H2MP M12 Progress Report (Closure)
 
 Date: 2026-12-22
 Milestone: M12 — Centralized Deployment, Remote Agents, PostgreSQL and Multi-Server Support
-Authorization: M12 only; M13 remains unauthorized.
+Authorization: M12 closure work packages A–D only; M13 is not authorized.
+Baseline commits: `26c0461` (centralized baseline) and `854da05` (baseline evidence).
 
-## Completed implementation areas
+## Closure work completed
 
-- **Centralized node domain and persistence**
-  - Added `domain.Server` / `domain.ServerCredential` and SQLite/PostgreSQL
-    repositories (`internal/domain/m12.go`, `internal/store/store.go`,
-    `internal/store/sqlite/remote.go`, `internal/store/postgres/remote.go`).
-  - Added forward-only dual-dialect migration `0010_m12_remote` with node
-    revocation/decommission metadata, certificate rotation lineage and indexes.
-  - Added server-scoped operation claiming (`ClaimForServer`) and server
-    binding checks on lease acknowledgement, result and task redelivery.
-- **Remote Agent PKI and transport**
-  - Added separate P-256 Agent CA/CSR issuance/verification
-    (`internal/agentremote/pki.go`), one-time keyed-hash enrollment tokens with
-    explicit expiry/single use, short-lived tenant/server/Agent-bound client
-    certificates, overlap rotation and immediate revocation checks.
-  - Added outbound HTTPS mTLS remote gateway (`internal/agentremote/gateway.go`)
-    with strict bounded JSON, timestamp/replay validation, per-Agent long-poll
-    concurrency limits, server-scoped task/desired-state/accounting/authd
-    delivery and no arbitrary command surface.
-  - Added Agent remote config, enrollment, mTLS client, rotation CLI and
-    node-scoped authd state synchronization (`internal/agent/remote_client.go`,
-    `internal/agent/authd_sync.go`, `cmd/h2mp-agent`).
-- **PostgreSQL centralized profile**
-  - `h2mp-server` now supports `--db-driver postgres --postgres-dsn-file`
-    (`0600`, never argv/log) for both `serve` and `bootstrap`; SQLite remains
-    the standalone default.
-  - Completed least-privilege PostgreSQL role template with audit
-    append-only revoke and default privileges.
-- **Multi-server API/CLI/UI**
-  - Added `internal/app/remote_servers.go` and API routes for remote server
-    create/list/detail/health/agent/enrollment-token/revoke/decommission/
-    operations with tenant scoping, RBAC and audit.
-  - Updated CLI `h2mp server` commands; added Agents UI page
-    `ServersView.vue` with real API calls and one-time token display.
-  - Updated generated OpenAPI document to `1.0.0-m12` with M12 request schemas;
-    documented protocol/API additions.
-- **Accounting / authd scoping**
-  - Remote Agents receive only their own server's desired state, accounting
-    targets and signed offline authd state.
-  - Remote usage ingestion preserves transactional event dedupe and rejects
-    cross-node instance events.
-- **Documentation**
-  - Added `docs/deployment/centralized-server.md`,
-    `implementation/docs/centralized-agent.md`,
-    `implementation/docs/api-m12.md`, `research/m12-preflight-report.md`,
-    `research/m12-completion-report.md` and this evidence set.
+### WP A — Agent-only signed deployment
+- Added signed `channel=agent` bundle format/layout validation and safe archive
+  extraction (`internal/release/bundle.go`, `internal/release/archive.go`).
+- Extended reproducible release builds with `-Channel agent` /
+  `H2MP_RELEASE_CHANNEL=agent`; artifact name `h2mp-agent-<version>-linux-amd64`,
+  containing `h2mp`, `h2mp-agent`, `h2mp-helper`, `h2mp-authd`, pinned Core and
+  Agent/helper/authd/instance units, with no `h2mp-server` binary/unit.
+- Added `h2mp-helper install|upgrade|rollback|status|doctor|uninstall --mode agent`
+  (`internal/install/agent.go`, `cmd/h2mp-helper/main.go`):
+  signature/hash/Core-pin/channel verification before mutation, fixed
+  ownership/modes, token via `0600` file or fd (never argv), remote config
+  `/etc/h2mp/agent.json`, pinned CP CA `/etc/h2mp/agent-cp-ca.pem`, and
+  token/cert/key under `/var/lib/h2mp-agent/` (`0700`/`0600`) so the hardened
+  unit can rotate/delete them; preflight validation prevents partial mutation;
+  snapshot rollback, anti-downgrade, mixed-install refusal, default-preserving
+  uninstall, doctor/status checks.
+- Removed server-unit ordering `Wants/After` from shared Agent/helper units so
+  the Agent-only bundle has no Control Plane dependency; helper unit uses fixed
+  paths for node backup operations.
+- Real artifact build/verification with pinned Core and real root install/uninstall
+  executed in isolated WSL (`research/m12-evidence/closure/agent-*.log`).
 
-## Commits
+### WP B — Remote backup/update/restore lifecycle
+- Forward migration `0011_m12_lifecycle` in both SQLite and PostgreSQL for
+  durable `remote_lifecycle_records` (wrapped backup keys, update artifacts,
+  update plans).
+- Typed closed task types `backup.node.create|verify|restore`,
+  `update.node.apply`; Agent handlers in `internal/agent/node_lifecycle.go`.
+- Helper typed RPCs `backup.create|verify|restore` over peercred socket:
+  fixed allowlisted node paths only, encrypted `h2mp-nodebackup-v1` archive
+  (`internal/nodebackup`), manifest/hash verification, `0600` storage, durable
+  encrypted pre-restore snapshot, atomic apply with rollback on failure.
+- CP wrapped per-backup key custody (`internal/app/remote_lifecycle.go`), key
+  release only to owning Agent over mTLS, never in task parameters/logs.
+- Signed Agent update upload with server-side signature/layout/Core-pin
+  verification before storage; Agent mTLS download + digest verification +
+  Helper `update.apply` delegating to existing installer logic (`ApplyAgentUpdateStage`);
+  durable update plans with canary→percentage→rest waves, target task success
+  **and** Agent heartbeat version health gate, failure halt, safe abort, bounded
+  tick recovery; result reported before Agent activation.
+- API routes (`internal/api/handlers_remote_lifecycle.go`, OpenAPI schemas),
+  CLI commands (`backup create-remote|list-remote|restore-remote`,
+  `update upload-bundle|bundles|plan|plans|plan-status|plan-abort`), durable
+  audit/operation history and tenant/server isolation.
+- Real Linux integration (signed Agent-only installer + real helper + real Agent
+  runtime + real mTLS gateway + real update apply) PASS
+  (`research/m12-evidence/closure/remote-lifecycle-integration.log`).
 
-- `26c0461` — `feat(m12): centralized Mode B with mTLS remote agents and PostgreSQL profile`
-  - implementation, migrations, unit/integration tests, frontend and docs.
-- M12 reports/evidence commit (see `git log -- research/m12-progress.md`):
-  `research/m12-preflight-report.md`, `research/m12-progress.md`,
-  `research/m12-completion-report.md`, `research/m12-evidence/`, and final
-  gate/documentation reconciliation.
+### WP C — PostgreSQL backup and PITR
+- Added `internal/pgbackup` archive envelope (AES-256-GCM/Argon2id, metadata,
+  hashes, compatibility checks) and `h2mp-server pg-archive
+  encrypt|decrypt|inspect` CLI.
+- Added `scripts/pg-backup.sh` with `backup`, `verify`, `restore`,
+  `base-backup`, `pitr-restore`: DSN from `0600` file via temporary libpq
+  service file (never argv/logs), recovery key via env var name, `pg_dump`
+  custom format, `pg_restore --list`, encrypted `0600` archive in `0700` dir,
+  transactional restore into fresh isolated DB, compatibility/empty-target
+  checks, WAL base backup and recovery to selected target time with promotion;
+  failure handling for missing/corrupt/untampered prerequisites.
+- Real PostgreSQL 16.2 WSL verification PASS: logical backup/verify,
+  wrong-key/tamper rejection, restore schema v11 + marker row,
+  non-empty-target refusal, WAL archive + base backup + PITR recovering
+  pre-target row while excluding post-target row
+  (`research/m12-evidence/postgres-backup-restore-pitr.log`).
+
+### WP D — Multi-node outage, reconnection and authd resilience
+- Added real-process Python harness (`research/m12-evidence/closure/m12_resilience.py`,
+  `run_resilience.sh`): disposable PostgreSQL 16.2, real `h2mp-server`,
+  two independent real `h2mp-agent` processes, real `h2mp-authd`, loopback
+  stats endpoint fixture.
+- Verified: authd signed snapshot sync; real CP process stop/restart; Agents
+  survive outage; pending tasks for each node execute exactly once after
+  reconnect with no cross-server assignment; accounting WAL buffers during
+  outage and reconciles exactly once after reconnect (340 bytes, no double
+  charge); authd TTL expiry fail-closed during outage and fresh snapshot
+  recovery after CP restart; revoked Agent cannot receive queued work.
+  Evidence: `research/m12-evidence/closure/resilience-summary.json`,
+  `resilience-run.log`.
 
 ## Tests executed
 
 | Area | Status | Evidence |
 |---|---|---|
-| Full Go test suite (`go test ./... -count=1`) | PASS | `research/m12-evidence/go-tests.log` |
-| Go formatting/vet | PASS | `gofmt.log`, `go-vet.log` |
+| Full Go suite `go test ./... -count=1` | PASS | `research/m12-evidence/go-tests.log` |
+| `go vet ./...`, `gofmt -l .` | PASS | `go-vet.log`, `gofmt.log` |
 | Static/secret/provenance/import constraints | PASS | `static-check.log` |
-| M12 remote integration (two Agents, enrollment, isolation, replay/stale/tamper, poll caps, rotation, revocation, accounting, authd scope, stale offline, lease reclaim, runtime task execution) | PASS | `internal/agentremote/remote_integration_test.go`; `linux-unit-tests.log` |
-| Server remote gateway wiring + real HTTPS enrollment | PASS | `internal/server/m12_remote_test.go` |
-| M12 API server lifecycle + cross-tenant isolation | PASS | `internal/api/m12_remote_test.go` |
-| SQLite/PostgreSQL migration v9→v10 preservation | PASS | `m12_migration_test.go` (both dialects), `postgres-tests.log` |
-| Real PostgreSQL 16.2 contract/migration/server profile suite | PASS | `research/m12-evidence/postgres-tests.log` |
-| Linux cross-compiled Agent/AgentRemote/Server tests | PASS | `research/m12-evidence/linux-unit-tests.log` |
-| Frontend typecheck/lint/Vitest/build | PASS | `frontend-*.log` |
-| PostgreSQL logical backup/restore | NOT VERIFIED | `postgres-backup-restore.log` (portable PG lacks `pg_dump`/`pg_restore` client tools; external runbook requirement) |
-| `go test -race` | NOT VERIFIED | no GCC/CGO in environment (`go-test-race.log`) |
-| Full multi-node CP outage/reconnect/authd TTL E2E | NOT VERIFIED | requires real multi-node/VM campaign; M13 hardening scope |
-| Full M11.1 WSL harness retest | DEFERRED by owner | not repeated for M12 |
-| Remote Agent-only signed installer / remote backup/update wave lifecycle | NOT IMPLEMENTED / NOT VERIFIED | documented gap |
-| M12 P2/P3 backlog features (Realm, Mimic, ECH, speed test, portal, Telegram, locale expansion, legacy import, containers) | DEFERRED / NOT VERIFIED | not part of centralized baseline implementation |
+| PostgreSQL 16.2 full suite incl. migration 0011/contracts/locks/profile | PASS | `postgres-tests.log` |
+| PostgreSQL 16.2 backup/restore + WAL PITR | PASS | `postgres-backup-restore-pitr.log` |
+| Linux cross-compiled Agent/AgentRemote/Server/Helper/Install tests (incl. real helper/installer lifecycle) | PASS | `linux-unit-tests.log` |
+| Real multi-process CP/2 Agents/authd outage/reconnect/TTL drill | PASS | `closure/resilience-summary.json` |
+| Real Linux signed Agent-only artifact build/verify + root install/uninstall | PASS | `closure/agent-release-build.log`, `closure/agent-only-root-install.log` |
+| Real Linux installer+helper+Agent+gateway backup/restore/update E2E | PASS | `closure/remote-lifecycle-integration.log` |
+| Frontend typecheck/lint/Vitest 23 tests | PASS | `frontend-*.log` |
+| `go test -race` | NOT VERIFIED | GCC/CGO unavailable |
+| Explicit external HTTP proxy long-poll timeout/load benchmark (G-B12) | NOT VERIFIED | deferred/M13 |
+| Live systemd start/upgrade/rollback across full Agent-only VM matrix | NOT VERIFIED | root install/uninstall tested with `--start=false`; temp-root upgrade/rollback tested; full VM matrix M13 |
+| Full M11.1 WSL harness | DEFERRED by owner | not rerun/claimed |
+| M12 P2/P3 backlog (Realm, Mimic, ECH, speed test, HWID, portal, Telegram, locale, legacy import, containers) | DEFERRED | not implemented in M12 baseline |
 
-## Current blockers
+## Commits
 
-- No hard blocker for the implemented centralized baseline.
-- External PostgreSQL client backup tools are absent in the local portable
-  PostgreSQL binary; backup/restore remains a documented operational
-  prerequisite.
-- Full M13/MCPR release hardening is not authorized.
+- `26c0461` — M12 centralized baseline (prior).
+- `854da05` — M12 baseline reports/evidence (prior).
+- Closure commit(s): see `git log -- research/m12-progress.md` (implementation,
+  docs and reports committed without rewriting history; no tags/remote ops).
 
-## Remaining work
+## Conclusion
 
-1. Implement and verify a signed Agent-only installer lifecycle (reusing the
-   approved installer/helper architecture, not duplicating it).
-2. Implement Agent-mediated remote backup/update/restore wave orchestration and
-   verify against real nodes.
-3. Execute PostgreSQL backup/PITR and multi-node CP outage/reconnect/authd TTL
-   campaigns on isolated VMs; complete scale/chaos/pen-test matrix in M13.
-4. Reconcile/implement the M12 P2/P3 acceptance backlog or keep it explicitly
-   deferred by owner decision.
-
-## Gate status summary
-
-- `G-B10`: PASS
-- `G-B11`: PASS
-- `G-B12`: PARTIAL (bounds/backoff tested; explicit external proxy timeout not
-  executed)
-- `G-C06`: PASS for Go gateway/Agent matrix (in-process + Linux tests); full
-  NATed VM process campaign remaining
-- `G-C08`: PASS (dual-dialect schema/migration/contracts/PostgreSQL profile)
-- `G-C14`: PARTIAL (scoped accounting/authd sync and dedupe tested; full
-  multi-node outage/offline E2E not executed)
+M12 closure deliverables are implemented and covered by real PostgreSQL,
+Linux, helper/Agent/installer/gateway and multi-process evidence. Remaining
+unverified items (`go test -race`, explicit proxy timeout/benchmark, full VM
+systemd matrix, full M11.1 harness, P2/P3 backlog) are explicitly recorded;
+M13 is not authorized and no production release/VPS change was performed.
