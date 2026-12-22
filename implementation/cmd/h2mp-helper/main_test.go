@@ -10,7 +10,7 @@ import (
 
 func TestMainVersionAndInstallSlice(t *testing.T) {
 	var out, errOut bytes.Buffer
-	if code := Main([]string{"version"}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "0.3.0-m3") {
+	if code := Main([]string{"version"}, &out, &errOut); code != 0 || strings.TrimSpace(out.String()) == "" {
 		t.Fatalf("version code=%d out=%q err=%q", code, out.String(), errOut.String())
 	}
 	base := t.TempDir()

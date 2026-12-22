@@ -57,6 +57,8 @@ func newCLIEnv(t *testing.T) *cliEnv {
 		t.Fatal(err)
 	}
 	appCfg := app.DefaultConfig()
+	appCfg.BackupDir = filepath.Join(t.TempDir(), "backups")
+	appCfg.RestoreDir = filepath.Join(t.TempDir(), "restore-workspace")
 	appCfg.PasswordParams = crypto.PasswordParams{MemoryKiB: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32}
 	appCfg.BootstrapTTL = 15 * time.Minute
 	appCfg.CursorTTL = time.Hour
@@ -135,7 +137,7 @@ func TestM8CLIHelpVersionAndSecurityBoundaries(t *testing.T) {
 		t.Fatalf("init non-tty code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	// Deferred commands are explicit placeholders, not fake functionality.
-	for _, deferred := range []string{"cert", "firewall", "backup", "update", "job", "notify"} {
+	for _, deferred := range []string{"cert", "firewall", "job", "notify"} {
 		code, stdout, stderr = runCLI(deferred)
 		if code != 2 || stdout != "" || !strings.Contains(stderr, "deferred") {
 			t.Fatalf("%s deferred code=%d stdout=%q stderr=%q", deferred, code, stdout, stderr)

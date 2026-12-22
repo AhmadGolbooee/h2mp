@@ -156,7 +156,7 @@ func (c *HTTPClient) call(ctx context.Context, method, path, agentID string, bod
 	if out == nil {
 		return nil
 	}
-	if err := agentproto.DecodeStrict(data, out, 8); err != nil {
+	if err := agentproto.DecodeStrict(data, out, agentproto.MaxTaskPayloadDepth); err != nil {
 		return &APIError{Status: resp.StatusCode, Code: "malformed_response"}
 	}
 	return nil

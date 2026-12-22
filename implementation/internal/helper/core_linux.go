@@ -20,10 +20,13 @@ func prepareCoreRootDirs(rootDir string, coreGID *int) error {
 	if coreGID == nil {
 		return nil
 	}
-	if err := os.Chmod(rootDir, 0o750); err != nil {
+	// The config root stays root-owned and traversable for unprivileged
+	// service configs (agent.json is 0600 owned by h2mp-agent); only the
+	// instances subdirectory is group-owned by hysteria for Core reads.
+	if err := os.Chmod(rootDir, 0o751); err != nil {
 		return err
 	}
-	if err := os.Chown(rootDir, -1, *coreGID); err != nil {
+	if err := os.Chown(rootDir, 0, 0); err != nil {
 		return err
 	}
 	instances := filepath.Join(rootDir, "instances")
@@ -110,6 +113,29 @@ func (s *Server) verifyCoreBinary(ctx context.Context) (any, *RPCError) {
 
 // InstallCore verifies the pinned official binary and atomically installs it
 // to targetPath (the CLI always passes the fixed path /usr/local/lib/h2mp/hysteria).
+// VerifyCoreBinary verifies an installed pinned Core binary (hash, size and
+// version/commit) without modifying it.
+func VerifyCoreBinary(path string) (core.BinaryIdentity, error) {
+	var out core.BinaryIdentity
+	if path == "" {
+		path = core.FixedBinaryPath
+	}
+	pin := core.Pinned()
+	digest, size, err := core.VerifyBinary(path, pin.SHA256, pin.Size)
+	if err != nil {
+		return out, err
+	}
+	output, rpcError := runFixedCoreVersion(context.Background(), path, 15*time.Second)
+	if rpcError != nil {
+		return out, errors.New("helper: core version check failed")
+	}
+	info, err := core.ParseVersionOutput(output)
+	if err != nil || core.ValidateVersionInfo(info, pin) != nil {
+		return out, errors.New("helper: core version/commit mismatch")
+	}
+	return core.BinaryIdentity{Path: path, SHA256: digest, Size: size, Version: info}, nil
+}
+
 func InstallCore(binaryPath, targetPath string) (core.BinaryIdentity, error) {
 	var out core.BinaryIdentity
 	if targetPath == "" {

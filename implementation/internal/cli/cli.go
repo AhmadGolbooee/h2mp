@@ -30,9 +30,12 @@ Commands:
   audit        list
   apikey       list | show | create | rotate | revoke
   profile      list | show | create | update | delete
+  backup       list | show | create | verify | preview | restore | delete | restore-history
+  restore      Local break-glass offline restore-to-DB (requires root, services stopped)
+  update       verify --bundle --public-key | status | apply (use h2mp-helper upgrade)
 
-Deferred (not implemented in M8):
-  cert, firewall, backup, update, job, notify, remote server add
+Deferred (not implemented in M11):
+  cert, firewall, job, notify, remote server add, generated SDK/M9 CLI parity (F-14)
 
 Global options:
   --context <name>       Context name (env H2MP_CONTEXT, default "default")
@@ -136,8 +139,14 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		runErr = runAPIKey(ctx, cmdArgs)
 	case "profile":
 		runErr = runProfile(ctx, cmdArgs)
-	case "cert", "firewall", "backup", "update", "job", "notify":
-		_, _ = fmt.Fprintf(stderr, "error: %s commands are deferred and not implemented in M8 (M9-M13 scope)\n", command)
+	case "backup":
+		runErr = runBackup(ctx, cmdArgs)
+	case "restore":
+		runErr = runRestore(ctx, cmdArgs)
+	case "update":
+		runErr = runUpdate(ctx, cmdArgs)
+	case "cert", "firewall", "job", "notify":
+		_, _ = fmt.Fprintf(stderr, "error: %s commands are deferred and not implemented in M11 (F-14/M12+ scope)\n", command)
 		return 2
 	default:
 		_, _ = fmt.Fprintf(stderr, "unknown command %q\n\n%s", command, usageText)

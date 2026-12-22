@@ -14,13 +14,16 @@ import (
 	"strings"
 
 	"h2mp.local/h2mp/internal/agentproto"
+	buildversion "h2mp.local/h2mp/internal/version"
 )
 
+// Version is the release build version string (ldflags-overridable).
+var Version = buildversion.Build().Version
+
 const (
-	Version               = "0.7.0-m7"
 	DefaultServerSocket   = "/run/h2mp/agent.sock"
 	DefaultHelperSocket   = "/run/h2mp/helper.sock"
-	DefaultStateDir       = "/var/lib/h2mp/agent"
+	DefaultStateDir       = "/var/lib/h2mp-agent"
 	DefaultConfigPath     = "/etc/h2mp/agent.json"
 	MaxConfigBytes        = 16 * 1024
 	MaxStateFileBytes     = 1 << 20

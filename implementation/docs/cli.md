@@ -69,3 +69,25 @@ Deferred placeholders (exit 2 with an explicit "deferred/not implemented in M8" 
 - `--wait` polls rather than subscribing to events.
 - `init` wraps the existing local bootstrap and does not start the server or configure systemd; installer/service setup remains M3/M11 tooling.
 - CLI tests run in-process against a real local API handler plus the Linux cross-compiled `h2mp` binary smoke; a full separate subprocess argv/ps scan harness is not included beyond in-process argv rejection and canary scans.
+
+## M11 CLI addendum (standalone release operations)
+
+M11 removes the `backup`, `restore` and `update` placeholders and keeps the
+remaining deferred placeholders explicit: `cert`, `firewall`, `job`, `notify`
+(and `server add`). No generated SDK work (M9 CLI parity F-14 remains deferred).
+
+| Group | Subcommands / flags |
+|---|---|
+| `backup list\|show\|create\|verify\|preview\|restore\|delete\|restore-history` | API-backed control-plane backups. `--recovery-key-env <VAR>` / `--recovery-key-fd <fd>` / `--recovery-key-stdin` (never argv); `create` requires a recovery key for a manual encrypted archive; `verify`/`preview` accept optional key and return redacted verification/compatibility results; `restore --confirm "RESTORE <id>"` restores into an isolated workspace (`live_cutover=false`, never overwrites live DB); `delete` requires `--yes` confirmation. |
+| `restore --backup <archive> --db <path> [--master-key <path>]` | Local break-glass offline restore-to-DB (root/Linux). Requires `--yes` confirmation, refuses while H2MP fixed services or agent socket are active, decrypts with recovery key via env/fd/stdin or master key for automated archives, verifies archive/SQLite integrity/schema, preserves old DB as `<db>.pre-restore-<UTC>`, writes atomic `0600`. Never used by API preview/verify/isolated-restore paths. |
+| `update verify --bundle <dir> --public-key <pub>` | Non-root signature/manifest/layout/Core-pin verification via `internal/install.VerifyBundle`; prints version/commit/hashes/artifact count or exits 1. |
+| `update status` | Authenticated `/api/v1/system/info` summary: installed version, build, schema version, deployment mode. |
+| `update apply` | Explicitly reports that privileged upgrades are performed with `sudo h2mp-helper upgrade --bundle ... --public-key ...`; never attempts unprivileged host mutation. |
+
+`h2mp-helper` (root) adds `install --bundle --public-key [--secret-fd N]
+[--json]` (legacy M3 directory install slice without `--bundle` preserved),
+`upgrade --bundle --public-key [--json]` and explicit
+`upgrade --rollback --backup <archive> --snapshot-dir <dir> --confirm`,
+`uninstall [--purge-config --purge-data --remove-users --confirm-purge] [--json]`,
+and `doctor [--json]`. All secret inputs/outputs follow the same env/fd/stdin/
+secret-fd rules; no secret is accepted in argv or printed to stdout/logs.

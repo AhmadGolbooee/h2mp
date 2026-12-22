@@ -5,6 +5,7 @@ package helper
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"strings"
 )
@@ -59,9 +60,18 @@ func (s *Server) service(ctx context.Context, op, instance string) (any, *RPCErr
 		if active != "active" {
 			return nil, rpcErr(CodeOperationFailed, "service did not reach active state")
 		}
+		// Preserve running Core intent across host reboot when the production
+		// instance template is installed under /etc/systemd/system. Disabled
+		// or explicitly stopped instances stay stopped after reboot.
+		if _, statErr := os.Stat("/etc/systemd/system/h2mp-instance@.service"); statErr == nil {
+			_ = exec.CommandContext(runCtx, s.cfg.SystemctlPath, "enable", unit).Run()
+		}
 	case "stop":
 		if active != "inactive" && active != "failed" {
 			return nil, rpcErr(CodeOperationFailed, "service did not reach inactive state")
+		}
+		if _, statErr := os.Stat("/etc/systemd/system/h2mp-instance@.service"); statErr == nil {
+			_ = exec.CommandContext(runCtx, s.cfg.SystemctlPath, "disable", unit).Run()
 		}
 	}
 	return map[string]any{"unit": unit, "action": action, "state": state}, nil
@@ -102,4 +112,84 @@ func (s *Server) systemdState(ctx context.Context, unit string) (map[string]any,
 func executablePath(path string) bool {
 	info, err := exec.LookPath(path)
 	return err == nil && info == path
+}
+
+var fixedServiceUnits = map[string]bool{
+	"h2mp-helper.service": true, "h2mp-server.service": true,
+	"h2mp-agent.service": true, "h2mp-authd.service": true,
+}
+
+func allowedServiceUnit(unit string) bool {
+	if fixedServiceUnits[unit] {
+		return true
+	}
+	const prefix = "h2mp-instance@"
+	if len(unit) <= len(prefix)+len(".service") || !strings.HasPrefix(unit, prefix) || !strings.HasSuffix(unit, ".service") {
+		return false
+	}
+	name := strings.TrimSuffix(strings.TrimPrefix(unit, prefix), ".service")
+	if len(name) < 1 || len(name) > 32 {
+		return false
+	}
+	for _, r := range name {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// Systemctl runs one allowlisted systemctl action on a fixed H2MP unit. It is
+// used only by the privileged installer/upgrade/uninstall CLI paths, never by
+// arbitrary RPC callers or shell strings.
+func Systemctl(action, unit string) error {
+	const path = "/usr/bin/systemctl"
+	switch action {
+	case "daemon-reload":
+		if unit != "" {
+			return errors.New("helper: daemon-reload takes no unit")
+		}
+		cmd := exec.Command(path, "daemon-reload")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return errors.New("helper: systemctl daemon-reload failed: " + strings.TrimSpace(string(out)))
+		}
+		return nil
+	case "enable", "disable", "start", "stop", "restart", "reset-failed":
+		if !allowedServiceUnit(unit) {
+			return errors.New("helper: unit is not in the H2MP allowlist")
+		}
+		cmd := exec.Command(path, action, unit)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return errors.New("helper: systemctl " + action + " failed: " + strings.TrimSpace(string(out)))
+		}
+		return nil
+	default:
+		return errors.New("helper: systemctl action not allowed")
+	}
+}
+
+// SystemctlActive reports whether an allowlisted unit is active.
+func SystemctlActive(unit string) (bool, error) {
+	if !allowedServiceUnit(unit) {
+		return false, errors.New("helper: unit is not in the H2MP allowlist")
+	}
+	out, err := exec.Command("/usr/bin/systemctl", "is-active", unit).CombinedOutput()
+	state := strings.TrimSpace(string(out))
+	if err == nil && state == "active" {
+		return true, nil
+	}
+	return false, nil
+}
+
+// SystemctlVersion returns the systemd version string for platform validation.
+func SystemctlVersion() (string, error) {
+	out, err := exec.Command("/usr/bin/systemctl", "--version").CombinedOutput()
+	if err != nil {
+		return "", errors.New("helper: systemctl version check failed")
+	}
+	line := strings.TrimSpace(strings.Split(string(out), "\n")[0])
+	if line == "" {
+		return "", errors.New("helper: empty systemctl version")
+	}
+	return line, nil
 }

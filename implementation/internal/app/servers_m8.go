@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"sort"
+	"time"
 
 	"h2mp.local/h2mp/internal/domain"
 )
@@ -39,12 +40,13 @@ type LocalServerHealth struct {
 }
 
 type SystemHealthView struct {
-	Status        string           `json:"status"`
-	Version       string           `json:"version"`
-	Bootstrapped  bool             `json:"bootstrapped"`
-	SchemaVersion int              `json:"schema_version,omitempty"`
-	Database      string           `json:"database"`
-	LocalServer   *LocalServerView `json:"local_server,omitempty"`
+	Status        string            `json:"status"`
+	Version       string            `json:"version"`
+	Bootstrapped  bool              `json:"bootstrapped"`
+	SchemaVersion int               `json:"schema_version,omitempty"`
+	Database      string            `json:"database"`
+	LocalServer   *LocalServerView  `json:"local_server,omitempty"`
+	Dependencies  map[string]string `json:"dependencies,omitempty"`
 }
 
 func localAgentView(a domain.LocalAgent) LocalAgentView {
@@ -194,6 +196,14 @@ func (s *Service) SystemHealth(ctx context.Context, principal *Principal) (Syste
 			view.SchemaVersion = v
 		}
 	}
+	deps := map[string]string{"database": view.Database}
+	if s.authdCoord != nil {
+		status := s.authdStatus()
+		deps["authd"] = status
+		if status == "unavailable" {
+			view.Status = "degraded"
+		}
+	}
 	scope, err := domain.NewTenantScope(principal.TenantID)
 	if err == nil {
 		if local, err := s.store.LocalAgents().GetLocalAgent(ctx, scope); err == nil {
@@ -201,7 +211,34 @@ func (s *Service) SystemHealth(ctx context.Context, principal *Principal) (Syste
 				ServerID: string(local.ServerID), TenantID: string(local.TenantID), Name: local.ServerName,
 				Kind: "local", Status: local.Status, AgentID: string(local.AgentID), InstanceIDs: []string{},
 			}
+			agentStatus := local.Status
+			if local.LastHeartbeatAt != nil && s.now().Sub(*local.LastHeartbeatAt) > 90*time.Second {
+				agentStatus = "stale"
+			}
+			if local.LastHeartbeatAt == nil && local.Status == "offline" {
+				// Not yet heartbeated (e.g. just provisioned): report honestly but
+				// do not break existing bootstrap-only health semantics.
+				deps["local_agent"] = "not_heartbeated"
+			} else {
+				deps["local_agent"] = agentStatus
+				if agentStatus == "offline" || agentStatus == "stale" {
+					view.Status = "degraded"
+				}
+			}
+		} else {
+			deps["local_agent"] = "not_initialized"
 		}
 	}
+	view.Dependencies = deps
 	return view, nil
+}
+
+func (s *Service) authdStatus() string {
+	if s.authdCoord == nil {
+		return "not_configured"
+	}
+	if provider, ok := s.authdCoord.(interface{ Status() string }); ok {
+		return provider.Status()
+	}
+	return "configured"
 }

@@ -19,18 +19,22 @@ const (
 	// ProtocolVersion is the baseline major.minor contract.
 	ProtocolVersion = "1.0"
 	// HeaderAgentID identifies the agent; optional only for Mode A bootstrap heartbeat.
-	HeaderAgentID      = "X-H2MP-Agent-Id"
-	HeaderRequestID    = "X-H2MP-Request-Id"
-	HeaderTimestamp    = "X-H2MP-Timestamp"
-	MaxBodyBytes       = 64 * 1024
-	MaxSkew            = 5 * time.Minute
-	MaxReplayRetention = 24 * time.Hour
-	MaxResultBytes     = 16 * 1024
-	MaxPollWaitSeconds = 25
-	MaxUsageEvents     = 64
-	MaxUsageGaps       = 64
-	MaxUsageOnline     = 32
-	MaxOnlineUsers     = 256
+	HeaderAgentID   = "X-H2MP-Agent-Id"
+	HeaderRequestID = "X-H2MP-Request-Id"
+	HeaderTimestamp = "X-H2MP-Timestamp"
+	MaxBodyBytes    = 64 * 1024
+	// MaxTaskPayloadDepth allows bounded nested task parameters (for example a
+	// compiled managed firewall plan) inside poll responses and results while
+	// still rejecting adversarial deep JSON.
+	MaxTaskPayloadDepth = 16
+	MaxSkew             = 5 * time.Minute
+	MaxReplayRetention  = 24 * time.Hour
+	MaxResultBytes      = 16 * 1024
+	MaxPollWaitSeconds  = 25
+	MaxUsageEvents      = 64
+	MaxUsageGaps        = 64
+	MaxUsageOnline      = 32
+	MaxOnlineUsers      = 256
 )
 
 // Closed task error classes.

@@ -24,11 +24,12 @@ import (
 	"h2mp.local/h2mp/internal/logging"
 	"h2mp.local/h2mp/internal/store"
 	"h2mp.local/h2mp/internal/store/sqlite"
+	buildversion "h2mp.local/h2mp/internal/version"
 	"h2mp.local/h2mp/internal/web"
 )
 
-// Version is the M5 server version string.
-const Version = "0.5.0-m5"
+// Version is the release build version string (ldflags-overridable).
+var Version = buildversion.Build().Version
 
 // Config configures the HTTP server.
 type Config struct {

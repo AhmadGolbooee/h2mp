@@ -212,7 +212,7 @@ func (s *Server) process(r *http.Request, reqID string) result {
 			return problemResult(http.StatusBadRequest, agentproto.ProblemSchemaInvalid, "invalid ack body", reqID)
 		}
 	case "result":
-		if err := agentproto.DecodeStrict(body, &resultReq, 8); err != nil {
+		if err := agentproto.DecodeStrict(body, &resultReq, agentproto.MaxTaskPayloadDepth); err != nil {
 			return problemResult(http.StatusBadRequest, agentproto.ProblemSchemaInvalid, "invalid result body", reqID)
 		}
 	default:

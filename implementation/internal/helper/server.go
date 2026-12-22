@@ -15,6 +15,7 @@ import (
 
 	"h2mp.local/h2mp/internal/core"
 	"h2mp.local/h2mp/internal/logging"
+	buildversion "h2mp.local/h2mp/internal/version"
 )
 
 // Config configures the root helper. All paths are fixed by the caller/unit;
@@ -524,8 +525,8 @@ func (s *Server) status(instance string) map[string]any {
 	}
 }
 
-// Version is the M3 helper version string.
-func Version() string { return "0.3.0-m3" }
+// Version returns the release build version string (ldflags-overridable).
+func Version() string { return buildversion.Build().Version }
 
 func currentEUID() int {
 	return os.Geteuid()

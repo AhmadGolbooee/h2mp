@@ -2,18 +2,21 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"os/user"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 
 	"h2mp.local/h2mp/internal/core"
 	"h2mp.local/h2mp/internal/helper"
+	"h2mp.local/h2mp/internal/install"
 	"h2mp.local/h2mp/internal/logging"
 )
 
@@ -27,7 +30,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	rest := args
 	if len(args) > 0 {
 		switch args[0] {
-		case "serve", "install", "install-core", "version":
+		case "serve", "install", "install-core", "upgrade", "uninstall", "doctor", "version":
 			sub = args[0]
 			rest = args[1:]
 		}
@@ -40,9 +43,47 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return runInstall(rest, stdout, stderr)
 	case "install-core":
 		return runInstallCore(rest, stdout, stderr)
+	case "upgrade":
+		return runUpgrade(rest, stdout, stderr)
+	case "uninstall":
+		return runUninstall(rest, stdout, stderr)
+	case "doctor":
+		return runDoctor(rest, stdout, stderr)
 	default:
 		return runServe(rest, stdout, stderr)
 	}
+}
+
+func ttyWriter(w io.Writer) io.Writer {
+	f, ok := w.(*os.File)
+	if !ok || f == nil {
+		return nil
+	}
+	info, err := f.Stat()
+	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return nil
+	}
+	return f
+}
+
+func secretWriterFromFD(fd int) (io.Writer, error) {
+	if fd <= 0 {
+		return nil, nil
+	}
+	f := os.NewFile(uintptr(fd), "secret-fd")
+	if f == nil {
+		return nil, fmt.Errorf("invalid secret fd %d", fd)
+	}
+	return f, nil
+}
+
+func writeResult(stdout io.Writer, jsonOut bool, value any, text string) {
+	if jsonOut {
+		raw, _ := json.Marshal(value)
+		_, _ = fmt.Fprintln(stdout, string(raw))
+		return
+	}
+	_, _ = fmt.Fprintln(stdout, text)
 }
 
 func resolveUser(name string) (uint32, uint32, error) {
@@ -275,7 +316,20 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 	runtimeDir := fs.String("runtime-dir", "/run/h2mp", "runtime/socket directory")
 	systemdDir := fs.String("systemd-dir", "/etc/systemd/system", "systemd unit directory")
 	binaryDir := fs.String("binary-dir", "/usr/local/lib/h2mp", "fixed binary directory")
-	createUsers := fs.Bool("create-users", false, "create fixed h2mp/h2mp-agent/hysteria service users")
+	cliBinDir := fs.String("cli-bin-dir", "/usr/local/bin", "CLI binary directory")
+	createUsers := fs.Bool("create-users", false, "legacy M3 install: create fixed service users")
+	bundle := fs.String("bundle", "", "verified signed release bundle directory")
+	publicKey := fs.String("public-key", "", "trusted Ed25519 release public key file")
+	start := fs.Bool("start", true, "enable and start H2MP services")
+	bootstrap := fs.Bool("bootstrap", true, "perform first-run administrator bootstrap")
+	secretFD := fs.Int("secret-fd", 0, "write one-time admin credential to this file descriptor")
+	adminUsername := fs.String("admin-username", "owner", "initial Owner username")
+	adminDisplayName := fs.String("admin-display-name", "", "initial Owner display name")
+	adminEmail := fs.String("admin-email", "", "initial Owner email")
+	tenantSlug := fs.String("tenant-slug", "default", "default tenant slug")
+	tenantName := fs.String("tenant-name", "", "default tenant name")
+	instanceName := fs.String("instance-name", "", "installation display name")
+	jsonOut := fs.Bool("json", false, "emit JSON result (never contains secrets)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -283,12 +337,169 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "error: unexpected positional arguments")
 		return 2
 	}
-	err := helper.Install(helper.InstallOptions{
-		RootDir: *rootDir, StateDir: *stateDir, RuntimeDir: *runtimeDir,
-		SystemdDir: *systemdDir, BinaryDir: *binaryDir, CreateUsers: *createUsers, Output: stdout,
-	})
+	if strings.TrimSpace(*bundle) == "" {
+		// Legacy M3 directory/unit slice (used by M3 tests and custom harnesses).
+		err := helper.Install(helper.InstallOptions{
+			RootDir: *rootDir, StateDir: *stateDir, RuntimeDir: *runtimeDir,
+			SystemdDir: *systemdDir, BinaryDir: *binaryDir, CreateUsers: *createUsers, Output: stdout,
+		})
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+	opts := install.DefaultOptions()
+	opts.BundleDir = *bundle
+	opts.PublicKeyPath = *publicKey
+	opts.ConfigRoot = *rootDir
+	opts.AgentConfigPath = filepath.Join(*rootDir, "agent.json")
+	opts.StateRoot = *stateDir
+	opts.DBPath = filepath.Join(*stateDir, "h2mp.db")
+	opts.MasterKeyPath = filepath.Join(*stateDir, "master.key")
+	opts.MetadataPath = filepath.Join(*stateDir, "install.json")
+	opts.RuntimeRoot = *runtimeDir
+	opts.SystemdRoot = *systemdDir
+	opts.BinaryRoot = *binaryDir
+	opts.CLIBinDir = *cliBinDir
+	opts.Start = *start
+	opts.Bootstrap = *bootstrap
+	opts.AdminUsername = *adminUsername
+	opts.AdminDisplayName = *adminDisplayName
+	opts.AdminEmail = *adminEmail
+	opts.TenantSlug = *tenantSlug
+	opts.TenantName = *tenantName
+	opts.InstanceName = *instanceName
+	opts.Output = stdout
+	if *jsonOut {
+		opts.Output = stderr
+	}
+	if *secretFD > 0 {
+		writer, err := secretWriterFromFD(*secretFD)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
+			return 2
+		}
+		opts.SecretWriter = writer
+	} else if tty := ttyWriter(stdout); tty != nil {
+		// TTY-only one-time secret delivery; non-interactive runs must use --secret-fd.
+		opts.SecretWriter = tty
+	}
+	result, err := install.Install(context.Background(), opts)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	writeResult(stdout, *jsonOut, result, fmt.Sprintf("installed version=%s schema=%d core_sha256=%s services_started=%v", result.Version, result.SchemaVersion, result.CoreInstalledSHA256, result.ServicesStarted))
+	return 0
+}
+
+func runUpgrade(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("upgrade", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	bundle := fs.String("bundle", "", "verified signed release bundle directory")
+	publicKey := fs.String("public-key", "", "trusted Ed25519 release public key file")
+	start := fs.Bool("start", true, "start services after upgrade")
+	rollback := fs.Bool("rollback", false, "explicit rollback using --backup and --snapshot-dir")
+	backupPath := fs.String("backup", "", "pre-upgrade encrypted backup archive")
+	snapshotDir := fs.String("snapshot-dir", "", "pre-upgrade binary/unit snapshot directory")
+	confirm := fs.Bool("confirm", false, "confirm explicit rollback")
+	jsonOut := fs.Bool("json", false, "emit JSON result")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() > 0 {
+		_, _ = fmt.Fprintln(stderr, "error: unexpected positional arguments")
+		return 2
+	}
+	opts := install.DefaultOptions()
+	opts.Start = *start
+	opts.Output = stdout
+	if *jsonOut {
+		opts.Output = stderr
+	}
+	if *rollback {
+		if !*confirm {
+			_, _ = fmt.Fprintln(stderr, "error: explicit rollback requires --confirm")
+			return 2
+		}
+		opts.BackupPath = *backupPath
+		if err := install.RollbackUpgrade(context.Background(), opts, *snapshotDir); err != nil {
+			_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+		writeResult(stdout, *jsonOut, map[string]any{"rolled_back": true}, "rollback completed")
+		return 0
+	}
+	opts.BundleDir = *bundle
+	opts.PublicKeyPath = *publicKey
+	result, err := install.Upgrade(context.Background(), opts)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	writeResult(stdout, *jsonOut, result, fmt.Sprintf("upgraded %s -> %s schema=%d backup=%s", result.UpgradedFrom, result.Version, result.SchemaVersion, result.PreUpgradeBackup))
+	return 0
+}
+
+func runUninstall(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	purgeConfig := fs.Bool("purge-config", false, "also delete /etc/h2mp and /etc/h2mp-authd")
+	purgeData := fs.Bool("purge-data", false, "also delete /var/lib/h2mp (database, master key, certs/backups) and authd state")
+	removeUsers := fs.Bool("remove-users", false, "also remove fixed H2MP service users/groups")
+	confirmPurge := fs.Bool("confirm-purge", false, "explicit confirmation for destructive purge options")
+	jsonOut := fs.Bool("json", false, "emit JSON result")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() > 0 {
+		_, _ = fmt.Fprintln(stderr, "error: unexpected positional arguments")
+		return 2
+	}
+	opts := install.DefaultOptions()
+	opts.PurgeConfig = *purgeConfig
+	opts.PurgeData = *purgeData
+	opts.RemoveUsers = *removeUsers
+	opts.ConfirmPurge = *confirmPurge
+	opts.Output = stdout
+	if *jsonOut {
+		opts.Output = stderr
+	}
+	if err := install.Uninstall(opts); err != nil {
+		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	writeResult(stdout, *jsonOut, map[string]any{"uninstalled": true, "purge_config": *purgeConfig, "purge_data": *purgeData, "remove_users": *removeUsers}, "uninstalled")
+	return 0
+}
+
+func runDoctor(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	jsonOut := fs.Bool("json", false, "emit JSON checks")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() > 0 {
+		_, _ = fmt.Fprintln(stderr, "error: unexpected positional arguments")
+		return 2
+	}
+	opts := install.DefaultOptions()
+	checks, ok := install.Doctor(context.Background(), opts)
+	if *jsonOut {
+		raw, _ := json.Marshal(map[string]any{"ok": ok, "checks": checks})
+		_, _ = fmt.Fprintln(stdout, string(raw))
+	} else {
+		for _, check := range checks {
+			status := "PASS"
+			if !check.OK {
+				status = "FAIL"
+			}
+			_, _ = fmt.Fprintf(stdout, "%s %s: %s\n", status, check.Name, check.Detail)
+		}
+	}
+	if !ok {
 		return 1
 	}
 	return 0

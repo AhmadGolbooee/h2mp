@@ -1,6 +1,6 @@
 [Unit]
 Description=H2MP authentication daemon (unprivileged)
-After=local-fs.target
+After=local-fs.target network.target
 ConditionPathExists=/etc/h2mp-authd/authd.json
 
 [Service]
@@ -15,6 +15,8 @@ StateDirectoryMode=0700
 ExecStart=/usr/local/lib/h2mp/h2mp-authd serve --config /etc/h2mp-authd/authd.json --control-allowed-user h2mp
 Restart=on-failure
 RestartSec=2s
+TimeoutStartSec=20s
+TimeoutStopSec=20s
 NoNewPrivileges=yes
 PrivateTmp=yes
 PrivateDevices=yes

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"h2mp.local/h2mp/internal/logging"
+	buildversion "h2mp.local/h2mp/internal/version"
 )
 
 var (
@@ -157,8 +158,8 @@ func New(cfg Config, opts Options) (*Daemon, error) {
 	}, nil
 }
 
-// Version is the authd version string.
-const Version = "0.6.0-m6"
+// Version is the release build version string (ldflags-overridable).
+var Version = buildversion.Build().Version
 
 // Start initializes the control socket, loads cached state, starts cached
 // listeners and background audit flushing. It does not block.

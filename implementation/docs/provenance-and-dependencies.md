@@ -109,6 +109,26 @@ the enforcement point for module/import allowlists. No GPL-3.0/unlicensed Phase
 2 code was copied. No production DNS provider credentials, production ACME
 commands or production certificates are used.
 
+## M11 dependency/usage update
+
+M11 adds **no Go module, no new third-party Go import, no frontend package and
+no database driver**; `go.mod`/`go.sum` and `web/package.json`/`package-lock.json`
+remain unchanged from M10. Release/installer tooling uses the Go standard
+library only.
+
+| Component | Dependency | Version/source | License | Justification / scope |
+|---|---|---|---|---|
+| Release bundle manifest/signing/archive tooling | Go standard library (`crypto/ed25519`, `crypto/sha256`, `encoding/json`, `archive/tar`, `compress/gzip`, `flag`, `os`) | Go 1.27.3 | BSD-3-Clause (Go) | `internal/release/` bundle manifest canonicalization/signature/verification and `scripts/release-tool` (`keygen|sign|verify|archive`) for deterministic release bundles; build/test-only, never installed at runtime. No new module. |
+| Installer/upgrade/uninstall/restore/doctor | Go standard library + existing internal packages (`internal/helper`, `internal/core`, `internal/crypto`, `internal/backup`, `internal/store/sqlite`, `internal/server`, `internal/agent`, `internal/authd`) plus existing `golang.org/x/sys/unix` via helper | existing pinned versions | BSD/MIT as recorded above | `internal/install/` implements signed-bundle installation, forward-only schema migration, pre-upgrade encrypted backup/snapshot/rollback, offline restore-to-DB, uninstall retention/purge and local posture doctor; fixed process paths/users/services, no shell execution in production code. Import allowlists in `internal/testutil/repo_constraints_test.go` add `internal/install/` (`net/http` for health checks), `internal/release/`, and `cmd/h2mp-helper` install/upgrade/uninstall/doctor behavior. |
+| Pinned Core | unchanged official `apernet/hysteria` v2.14.1 commit `9e099131c474a699d2c310bab676d0d717c497f0`, SHA-256 `a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2`, size `25313440` | verified in bundle/install/doctor/upgrade | upstream MIT + recorded notices | Never patched/replaced/upgraded; no network update check enabled (`--disable-update-check`, `HYSTERIA_DISABLE_UPDATE_CHECK=1`). |
+| Release signing key | disposable Ed25519 test key outside the repository | generated with `release-tool keygen` for M11 evidence only | n/a | Never committed/logged; production signing key ceremony/custody remains G-D10/M13. Private key file mode `0600`; public key only in evidence/bundle. |
+| Supported host/runtime | Ubuntu 24.04 LTS amd64 (WSL2 tested), systemd 255, nftables 1.0.9, util-linux/shadow user tools, embedded modernc SQLite | test/host packages | distro/upstream licenses | Broader Debian/RHEL/arm64/bare-metal matrix NOT VERIFIED (G-D03/M13); no new runtime package dependency beyond previously recorded host tools. |
+| Build/test environment | Windows 10/11 + Go 1.27.3, WSL2 Ubuntu 24.04 root, Python3/bash test helpers, systemd-analyze, WSL shutdown/relaunch, Node/npm + Playwright/Chromium (existing), portable PostgreSQL 16.2 (existing) | test-only | n/a | Disposable WSL environment only; no production firewall/cert/CA/ACME/ports modified; no production ACME issuance. `go test -race` NOT VERIFIED (no GCC/CGO). |
+
+M11 changes are additive; `internal/testutil/repo_constraints_test.go` remains
+the enforcement point for module/import allowlists and secret/provenance scans.
+No GPL-3.0/unlicensed Phase 2 code was copied.
+
 M0 was stdlib-only; M1 added only the two persistence drivers and their transitive requirements. `internal/testutil/repo_constraints_test.go` enforces the module allowlist and restricts third-party imports to the corresponding adapter packages.
 
 ## Personal-use scope note

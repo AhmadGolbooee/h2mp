@@ -100,6 +100,40 @@ func Install(opts InstallOptions) error {
 	return nil
 }
 
+// EnsureServiceUsers creates the fixed unprivileged service users used by the
+// Standalone installation if they do not already exist. It never changes an
+// existing user's shell, home or group membership.
+func EnsureServiceUsers() error { return ensureServiceUsers() }
+
+// RemoveServiceUsers removes the fixed H2MP service users/groups only when
+// explicitly requested by an operator after service stop. Missing accounts are
+// ignored; other users/groups are never touched.
+func RemoveServiceUsers() error {
+	userdel := "/usr/sbin/userdel"
+	groupdel := "/usr/sbin/groupdel"
+	if _, err := os.Stat(userdel); err != nil {
+		return fmt.Errorf("remove users: userdel unavailable")
+	}
+	for _, name := range []string{"h2mp-agent", "h2mp-authd", "h2mp", "hysteria"} {
+		if _, err := user.Lookup(name); err != nil {
+			continue
+		}
+		if out, err := exec.Command(userdel, name).CombinedOutput(); err != nil {
+			return fmt.Errorf("remove user %s: %w (%s)", name, err, string(out))
+		}
+	}
+	if _, err := os.Stat(groupdel); err != nil {
+		return nil
+	}
+	for _, name := range []string{"h2mp-agent", "h2mp-authd", "h2mp", "hysteria"} {
+		if _, err := user.LookupGroup(name); err != nil {
+			continue
+		}
+		_, _ = exec.Command(groupdel, name).CombinedOutput()
+	}
+	return nil
+}
+
 func ensureServiceUsers() error {
 	for _, spec := range []struct {
 		name string

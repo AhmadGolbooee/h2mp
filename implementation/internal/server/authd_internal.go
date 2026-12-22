@@ -313,6 +313,23 @@ func newAuthdCoordinator(controlSocket string, svc *app.Service, logger logging.
 	}
 }
 
+// Status reports the last authd control-socket synchronization health without
+// exposing internal error details.
+func (c *authdCoordinator) Status() string {
+	if c == nil {
+		return "not_configured"
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.lastErr != "" {
+		return "unavailable"
+	}
+	if c.lastResp == nil {
+		return "pending"
+	}
+	return "ok"
+}
+
 func (c *authdCoordinator) RequestSync() {
 	if c == nil {
 		return
@@ -407,7 +424,7 @@ func (c *authdCoordinator) run(ctx context.Context, interval time.Duration) {
 		state, err := c.svc.BuildAuthdState(ctx2)
 		if err == nil {
 			pushCtx, pushCancel := context.WithTimeout(ctx2, 3*time.Second)
-			_, pushErr := c.pushState(pushCtx, state)
+			resp, pushErr := c.pushState(pushCtx, state)
 			pushCancel()
 			c.mu.Lock()
 			if pushErr != nil {
@@ -417,6 +434,7 @@ func (c *authdCoordinator) run(ctx context.Context, interval time.Duration) {
 				c.lastErr = pushErr.Error()
 			} else {
 				c.lastErr = ""
+				c.lastResp = &resp
 			}
 			c.mu.Unlock()
 		}

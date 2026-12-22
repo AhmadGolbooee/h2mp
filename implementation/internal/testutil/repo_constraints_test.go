@@ -230,7 +230,7 @@ var m2RestrictedImports = map[string][]string{
 	"os/exec":   {"internal/helper/"},
 	"C":         nil,
 	"net":       {"internal/api/", "internal/server/", "internal/helper/", "internal/agentgw/", "internal/agent/", "internal/core/", "internal/authd/", "internal/cli/", "internal/app/", "internal/clientconfig/", "internal/acme/"},
-	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agent/", "internal/core/", "internal/authd/", "internal/helper/", "internal/cli/", "internal/web/", "internal/acme/"},
+	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agent/", "internal/core/", "internal/authd/", "internal/helper/", "internal/cli/", "internal/web/", "internal/acme/", "internal/install/"},
 	"net/netip": {"internal/api/", "internal/server/", "internal/helper/", "internal/domain/", "internal/network/"},
 	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/", "internal/core/", "internal/authd/", "internal/agent/", "internal/cli/", "internal/clientconfig/", "internal/acme/"},
 	"net/rpc":   nil,

@@ -12,6 +12,8 @@ Environment=SSL_CERT_FILE=/run/h2mp-authd/ca.pem
 ExecStart=/usr/local/lib/h2mp/hysteria --disable-update-check server --config /etc/h2mp/instances/%i/config.yaml
 Restart=on-failure
 RestartSec=2s
+TimeoutStartSec=30s
+TimeoutStopSec=20s
 NoNewPrivileges=yes
 PrivateTmp=yes
 PrivateDevices=yes

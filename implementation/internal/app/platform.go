@@ -1445,7 +1445,7 @@ func (s *Service) SystemInfo(ctx context.Context, principal *Principal) (SystemI
 		view.Subsystems["installation"] = "not_bootstrapped"
 	}
 	if s.authdCoord != nil {
-		view.Subsystems["authd_coordination"] = "configured"
+		view.Subsystems["authd_coordination"] = s.authdStatus()
 	} else {
 		view.Subsystems["authd_coordination"] = "not_configured"
 	}
