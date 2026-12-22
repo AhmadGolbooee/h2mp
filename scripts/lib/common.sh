@@ -38,7 +38,11 @@ require_root() {
 }
 
 need_cmd() {
-  command -v "$1" >/dev/null 2>&1 || die "required dependency missing: $1"
+  local p
+  p=$(command -v "$1" 2>/dev/null || true)
+  if [[ -z "$p" || ! -x "$p" ]]; then
+    die "required dependency missing: $1"
+  fi
 }
 
 check_platform() {

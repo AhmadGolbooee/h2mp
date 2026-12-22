@@ -55,7 +55,7 @@ H2MP_BIN=/usr/local/bin/h2mp
 common_args=(--output json)
 [[ -z "$CONTEXT_NAME" ]] || common_args+=(--context "$CONTEXT_NAME")
 
-WORK_DIR=$(mktemp -d /var/tmp/h2mp-backup.XXXXXX)
+WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/h2mp-backup.XXXXXX")
 chmod 0700 "$WORK_DIR"
 cleanup_backup() { rm -rf -- "$WORK_DIR"; }
 trap cleanup_backup EXIT
@@ -63,9 +63,8 @@ trap cleanup_backup EXIT
 CREATE_OUT="$WORK_DIR/create.json"
 
 run_cli_with_stdin_key() {
-  local subcmd="$1"; shift
   local key="$1"; shift
-  printf '%s\n' "$key" | "$H2MP_BIN" "${common_args[@]}" "$subcmd" "$@" --recovery-key-stdin
+  printf '%s\n' "$key" | "$H2MP_BIN" "${common_args[@]}" "$@" --recovery-key-stdin
 }
 
 # Create the backup. Never put the recovery key in argv/logs/files.
@@ -101,7 +100,7 @@ else
     printf '\n' > /dev/tty
   fi
   [[ -n "$RECOVERY_KEY" ]] || die "empty recovery key"
-  run_cli_with_stdin_key backup create --scope control_plane > "$CREATE_OUT" || { unset RECOVERY_KEY; die "backup create failed"; }
+  run_cli_with_stdin_key "$RECOVERY_KEY" backup create --scope control_plane > "$CREATE_OUT" || { unset RECOVERY_KEY; die "backup create failed"; }
   if [[ "$VERIFY_AFTER" -eq 1 ]]; then
     backup_id=$(python3 - "$CREATE_OUT" <<'PY'
 import json, sys
@@ -112,7 +111,7 @@ if not isinstance(bid, str) or not bid:
 print(bid)
 PY
     ) || { unset RECOVERY_KEY; die "could not determine created backup id"; }
-    run_cli_with_stdin_key backup verify --id "$backup_id" >/dev/null || { unset RECOVERY_KEY; die "backup verify failed"; }
+    run_cli_with_stdin_key "$RECOVERY_KEY" backup verify --id "$backup_id" >/dev/null || { unset RECOVERY_KEY; die "backup verify failed"; }
     unset RECOVERY_KEY
     cat "$CREATE_OUT"
     log "backup verified successfully (id=$backup_id)"
