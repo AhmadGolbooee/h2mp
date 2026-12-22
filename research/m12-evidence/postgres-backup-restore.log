@@ -1,0 +1,1 @@
+﻿NOT VERIFIED: pg_dump/pg_restore client tools are not present in the portable PostgreSQL 16.2 server binary used by the test environment. External logical backup/PITR remains an operational runbook prerequisite and is not claimed as executed.
