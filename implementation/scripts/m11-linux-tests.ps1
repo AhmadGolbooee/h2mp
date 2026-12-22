@@ -28,12 +28,16 @@ function To-WslPath([string]$p) {
     return '/mnt/' + $full.Substring(0, 1).ToLowerInvariant() + $full.Substring(2)
 }
 
-function Invoke-WslLog([string]$label, [string]$command, [switch]$AllowFailure) {
+function Invoke-WslLog([string]$label, [string]$command, [switch]$AllowFailure, [switch]$AsDefaultUser) {
     $log = Join-Path $EvidenceDir ($label + '.log')
     $wslLog = To-WslPath $log
     Write-Host "== $label =="
     $full = "( " + $command + " ) > '" + $wslLog + "' 2>&1 && echo RC=0 >> '" + $wslLog + "' || echo RC=1 >> '" + $wslLog + "'"
-    & wsl -u root bash -lc $full 2>$null | Out-Null
+    if ($AsDefaultUser) {
+        & wsl bash -lc $full 2>$null | Out-Null
+    } else {
+        & wsl -u root bash -lc $full 2>$null | Out-Null
+    }
     $text = Get-Content -Raw $log -ErrorAction SilentlyContinue
     $m = [regex]::Match($text, 'RC=(\d+)\s*$')
     $rc = if ($m.Success) { [int]$m.Groups[1].Value } else { 1 }
@@ -95,7 +99,7 @@ $base = '/mnt/d/Project/hy/implementation'
 Invoke-WslLog 'linux-install-release-tests' "cd '$base' && ./dist/install.test -test.v -test.count=1 && ./dist/release.test -test.v -test.count=1"
 Invoke-WslLog 'linux-agent-tests' "cd '$base' && ./dist/agent.test -test.v -test.count=1 && ./dist/agentgw.test -test.v -test.count=1"
 Invoke-WslLog 'linux-m0-m10-regression' "cd '$base' && ./dist/api.test -test.count=1 && ./dist/app.test -test.count=1 && ./dist/server.test -test.count=1 && ./dist/cli.test -test.count=1 && ./dist/backup.test -test.count=1 && ./dist/schedule.test -test.count=1 && ./dist/monitor.test -test.count=1 && ./dist/logging.test -test.count=1 && ./dist/clientconfig.test -test.count=1 && ./dist/web.test -test.count=1"
-Invoke-WslLog 'postgres-linux-regression' "bash /mnt/d/Project/hy/research/m2-evidence/run_m2_linux_tests.sh"
+Invoke-WslLog 'postgres-linux-regression' "bash /mnt/d/Project/hy/research/m2-evidence/run_m2_linux_tests.sh" -AsDefaultUser
 Invoke-WslLog 'm10-root-netns-firewall' "cd '$base' && H2MP_M3_ROOT_TESTS=1 unshare -n ./dist/helper.test -test.v -test.run '^TestM10RootFirewallPortRangePreservesUnrelated$' -test.count=1"
 Invoke-WslLog 'm10-real-core-hopping-e2e' "bash /mnt/d/Project/hy/research/m10-evidence/run_m10_core_hopping_e2e.sh"
 
