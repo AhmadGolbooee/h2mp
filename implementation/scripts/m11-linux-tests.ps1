@@ -115,10 +115,12 @@ try {
             $env:H2MP_E2E_BASE_URL = 'http://localhost:18080'
             $env:H2MP_E2E_EXTERNAL_SERVER = '1'
             $env:H2MP_E2E_PASSWORD = 'M11-Owner-Passphrase-2026!'
-            & npx playwright test > (Join-Path $EvidenceDir 'playwright-installed-panel.log') 2>&1
-            if ($LASTEXITCODE -ne 0) {
-                Get-Content (Join-Path $EvidenceDir 'playwright-installed-panel.log') -Tail 80 | Write-Host
-                throw "Playwright against installed panel failed"
+            $pwLog = Join-Path $EvidenceDir 'playwright-installed-panel.log'
+            & cmd.exe /c "npx playwright test > `"$pwLog`" 2>&1"
+            $pwrc = $LASTEXITCODE
+            if ($pwrc -ne 0) {
+                Get-Content $pwLog -Tail 80 | Write-Host
+                throw "Playwright against installed panel failed (exit $pwrc)"
             }
             Write-Host "playwright-installed-panel PASS"
         } finally {
