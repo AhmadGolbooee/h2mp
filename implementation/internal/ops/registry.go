@@ -13,6 +13,7 @@ import (
 	"h2mp.local/h2mp/internal/agentproto"
 	"h2mp.local/h2mp/internal/domain"
 	"h2mp.local/h2mp/internal/network"
+	"h2mp.local/h2mp/internal/release"
 )
 
 const (
@@ -30,7 +31,27 @@ const (
 	TaskFirewallApply       = "network.firewall.apply"
 	TaskFirewallRollback    = "network.firewall.rollback"
 	TaskPortCheck           = "network.ports.check"
+	TaskNodeBackupCreate    = "backup.node.create"
+	TaskNodeBackupVerify    = "backup.node.verify"
+	TaskNodeBackupRestore   = "backup.node.restore"
+	TaskNodeUpdateApply     = "update.node.apply"
 )
+
+// NodeBackupParams is the closed schema for node-scoped backup/verify/restore.
+type NodeBackupParams struct {
+	BackupID  string `json:"backup_id"`
+	RestoreID string `json:"restore_id,omitempty"`
+}
+
+// NodeUpdateApplyParams is the closed schema for Agent-only signed updates.
+// public_key_hex is a public release verification key (not a secret).
+type NodeUpdateApplyParams struct {
+	UpdateID     string `json:"update_id"`
+	PlanID       string `json:"plan_id,omitempty"`
+	Version      string `json:"version"`
+	BundleSHA256 string `json:"bundle_sha256"`
+	PublicKeyHex string `json:"public_key_hex"`
+}
 
 // FirewallApplyParams is the closed parameter schema for network.firewall.apply.
 type FirewallApplyParams struct {
@@ -66,6 +87,10 @@ var allowedTaskTypes = map[string]bool{
 	TaskFirewallApply:       true,
 	TaskFirewallRollback:    true,
 	TaskPortCheck:           true,
+	TaskNodeBackupCreate:    true,
+	TaskNodeBackupVerify:    true,
+	TaskNodeBackupRestore:   true,
+	TaskNodeUpdateApply:     true,
 }
 
 // CoreSessionsKickParams is the closed parameter schema for internal
@@ -103,6 +128,32 @@ func ParseCoreSessionsKickParams(raw string) (CoreSessionsKickParams, error) {
 	}
 	if err := agentproto.DecodeStrict([]byte(canonical), &params, 4); err != nil {
 		return params, domain.ValidationError("parameters", "invalid session kick parameters")
+	}
+	return params, nil
+}
+
+// ParseNodeBackupParams strictly parses validated node backup/restore params.
+func ParseNodeBackupParams(raw string) (NodeBackupParams, error) {
+	var params NodeBackupParams
+	canonical, err := ValidateTaskParameters(TaskNodeBackupCreate, raw)
+	if err != nil {
+		return params, err
+	}
+	if err := agentproto.DecodeStrict([]byte(canonical), &params, 4); err != nil {
+		return params, domain.ValidationError("parameters", "invalid node backup parameters")
+	}
+	return params, nil
+}
+
+// ParseNodeUpdateApplyParams strictly parses validated node update params.
+func ParseNodeUpdateApplyParams(raw string) (NodeUpdateApplyParams, error) {
+	var params NodeUpdateApplyParams
+	canonical, err := ValidateTaskParameters(TaskNodeUpdateApply, raw)
+	if err != nil {
+		return params, err
+	}
+	if err := agentproto.DecodeStrict([]byte(canonical), &params, 4); err != nil {
+		return params, domain.ValidationError("parameters", "invalid node update parameters")
 	}
 	return params, nil
 }
@@ -188,6 +239,7 @@ func TaskTypes() []string {
 		TaskCoreInstanceRestart, TaskCoreInstanceStatus,
 		TaskCoreSessionsList, TaskCoreSessionsKick,
 		TaskFirewallObserve, TaskFirewallApply, TaskFirewallRollback, TaskPortCheck,
+		TaskNodeBackupCreate, TaskNodeBackupVerify, TaskNodeBackupRestore, TaskNodeUpdateApply,
 	}
 }
 
@@ -317,6 +369,50 @@ func ValidateTaskParameters(taskType, raw string) (string, error) {
 		if params.AllocationID != "" {
 			if _, err := domain.ParseID(params.AllocationID); err != nil {
 				return "", domain.ValidationError("parameters", "invalid allocation_id")
+			}
+		}
+		data, _ := json.Marshal(params)
+		return string(data), nil
+	case TaskNodeBackupCreate, TaskNodeBackupVerify, TaskNodeBackupRestore:
+		var params NodeBackupParams
+		if err := agentproto.DecodeStrict([]byte(raw), &params, 4); err != nil {
+			return "", domain.ValidationError("parameters", "invalid node backup parameters")
+		}
+		if !regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$`).MatchString(params.BackupID) {
+			return "", domain.ValidationError("parameters", "invalid backup_id")
+		}
+		if params.RestoreID != "" {
+			if _, err := domain.ParseID(params.RestoreID); err != nil {
+				return "", domain.ValidationError("parameters", "invalid restore_id")
+			}
+		}
+		data, _ := json.Marshal(params)
+		return string(data), nil
+	case TaskNodeUpdateApply:
+		var params NodeUpdateApplyParams
+		if err := agentproto.DecodeStrict([]byte(raw), &params, 4); err != nil {
+			return "", domain.ValidationError("parameters", "invalid node update parameters")
+		}
+		if _, err := domain.ParseID(params.UpdateID); err != nil {
+			return "", domain.ValidationError("parameters", "invalid update_id")
+		}
+		if params.PlanID != "" {
+			if _, err := domain.ParseID(params.PlanID); err != nil {
+				return "", domain.ValidationError("parameters", "invalid plan_id")
+			}
+		}
+		if _, err := release.CompareVersions(params.Version, params.Version); err != nil {
+			return "", domain.ValidationError("parameters", "invalid version")
+		}
+		if err := domain.ValidateSHA256Hex("parameters", params.BundleSHA256); err != nil {
+			return "", domain.ValidationError("parameters", "invalid bundle_sha256")
+		}
+		if len(params.PublicKeyHex) != 64 || strings.ToLower(params.PublicKeyHex) != params.PublicKeyHex {
+			return "", domain.ValidationError("parameters", "invalid public_key_hex")
+		}
+		for _, ch := range params.PublicKeyHex {
+			if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')) {
+				return "", domain.ValidationError("parameters", "invalid public_key_hex")
 			}
 		}
 		data, _ := json.Marshal(params)

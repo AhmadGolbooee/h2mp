@@ -1,12 +1,11 @@
 [Unit]
 Description=H2MP privileged helper (typed root operations)
-After=local-fs.target h2mp-server.service
-Wants=h2mp-server.service
+After=local-fs.target
 ConditionPathIsDirectory=/etc/h2mp
 
 [Service]
 Type=simple
-ExecStart=/usr/local/lib/h2mp/h2mp-helper serve --socket /run/h2mp/helper.sock --socket-mode 0660 --socket-group h2mp-agent --allowed-user h2mp-agent --root-dir /etc/h2mp --state-dir /var/lib/h2mp/helper --core-user hysteria --core-group hysteria
+ExecStart=/usr/local/lib/h2mp/h2mp-helper serve --socket /run/h2mp/helper.sock --socket-mode 0660 --socket-group h2mp-agent --allowed-user h2mp-agent --root-dir /etc/h2mp --state-dir /var/lib/h2mp/helper --agent-state-dir /var/lib/h2mp-agent --authd-root /etc/h2mp-authd --authd-state-dir /var/lib/h2mp-authd --core-user hysteria --core-group hysteria
 Restart=on-failure
 RestartSec=2s
 TimeoutStartSec=20s

@@ -1,7 +1,6 @@
 [Unit]
 Description=H2MP local Agent (unprivileged)
-After=local-fs.target h2mp-helper.service h2mp-server.service
-Wants=h2mp-server.service
+After=local-fs.target h2mp-helper.service
 Requires=h2mp-helper.service
 ConditionPathExists=/etc/h2mp/agent.json
 

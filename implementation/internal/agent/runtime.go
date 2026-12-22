@@ -737,7 +737,16 @@ func (rt *Runtime) handleAssignment(ctx context.Context, a agentproto.Assignment
 			rt.recordAudit(LocalAuditEvent{Event: "assignment.failed", TaskID: a.TaskID, Attempt: a.Attempt, Outcome: "failure", Code: outcome.ErrorCode})
 			rt.logger.Error("agent_task_failed", "task_id", a.TaskID, "attempt", a.Attempt, "type", a.Type, "error_class", outcome.ErrorClass, "code", outcome.ErrorCode)
 		}
-		return rt.reportOutcome(ctx, a, outcome)
+		if err := rt.reportOutcome(ctx, a, outcome); err != nil {
+			return err
+		}
+		if outcome.success() && a.Type == ops.TaskNodeUpdateApply {
+			// Result is durably reported before requesting service activation,
+			// so the restarted Agent can recover its journal without duplicate
+			// execution. The CP wave health gate verifies the new version.
+			rt.activateUpdateAfterReport(a)
+		}
+		return nil
 	default:
 		return fmt.Errorf("agent: unknown recovery action")
 	}

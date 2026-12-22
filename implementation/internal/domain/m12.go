@@ -93,6 +93,49 @@ func (s Server) Validate() error {
 	return nil
 }
 
+// RemoteLifecycleRecord is a tenant-scoped durable record used by M12 remote
+// backup key custody and coordinated update lifecycle orchestration. Payload
+// is bounded JSON and must never contain plaintext credentials or private keys.
+type RemoteLifecycleRecord struct {
+	TenantID  ID        `json:"tenant_id"`
+	Kind      string    `json:"kind"`
+	ID        string    `json:"id"`
+	Status    string    `json:"status"`
+	Payload   string    `json:"payload"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Version   int64     `json:"version"`
+}
+
+func ValidRemoteLifecycleKind(kind string) bool {
+	return kind == "backup_key" || kind == "update_artifact" || kind == "update_plan"
+}
+
+func (r RemoteLifecycleRecord) Validate() error {
+	if err := r.TenantID.Validate("tenant_id"); err != nil {
+		return err
+	}
+	if !ValidRemoteLifecycleKind(r.Kind) {
+		return ValidationError("kind", "invalid remote lifecycle record kind")
+	}
+	if strings.TrimSpace(r.ID) == "" || len(r.ID) > 128 || strings.ContainsAny(r.ID, "\x00\r\n") {
+		return ValidationError("id", "invalid record id")
+	}
+	if strings.TrimSpace(r.Status) == "" || len(r.Status) > 64 || strings.ContainsAny(r.Status, "\x00\r\n") {
+		return ValidationError("status", "invalid status")
+	}
+	if len(r.Payload) > 256*1024 {
+		return ValidationError("payload", "must be a bounded JSON object")
+	}
+	if err := ValidateJSONObject("payload", r.Payload, true); err != nil {
+		return ValidationError("payload", "must be a bounded JSON object")
+	}
+	if r.CreatedAt.IsZero() || r.UpdatedAt.IsZero() || r.Version < 1 {
+		return ValidationError("record", "timestamps and version are required")
+	}
+	return nil
+}
+
 // ServerCredentialKind identifies one-time enrollment tokens and issued Agent
 // client certificates. Tokens are stored only as keyed hashes; certificate
 // private keys never enter the control plane database.

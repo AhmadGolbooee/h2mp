@@ -135,7 +135,7 @@ func (m *m10MockCA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		serial, _ := rand.Int(rand.Reader, big.NewInt(1<<62))
 		tmpl := &x509.Certificate{
 			SerialNumber: serial, Subject: pkix.Name{CommonName: "localhost.test"}, DNSNames: csr.DNSNames,
-			NotBefore: time.Now().Add(-48 * time.Hour), NotAfter: time.Now().Add(90 * 24 * time.Hour),
+			NotBefore: time.Now().Add(-96 * time.Hour), NotAfter: time.Now().Add(90 * 24 * time.Hour),
 			KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		}
 		der, err := x509.CreateCertificate(rand.Reader, tmpl, m.caCert, csr.PublicKey, m.caKey)

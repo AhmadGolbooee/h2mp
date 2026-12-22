@@ -1,5 +1,6 @@
 param(
     [string]$Version = $(if ($env:H2MP_RELEASE_VERSION) { $env:H2MP_RELEASE_VERSION } else { '1.0.0-m11' }),
+    [string]$Channel = $(if ($env:H2MP_RELEASE_CHANNEL) { $env:H2MP_RELEASE_CHANNEL } else { 'standalone' }),
     [string]$OutputRoot = "",
     [string]$SigningKeyFile = "",
     [string]$CoreBinary = "",
@@ -9,6 +10,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Channel -ne 'standalone' -and $Channel -ne 'agent') { throw 'Channel must be standalone or agent' }
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
@@ -47,7 +49,7 @@ if ($coreHash -ne 'a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53
 
 if (-not $OutputRoot) { $OutputRoot = Join-Path $root 'dist\release' }
 New-Item -ItemType Directory -Force -Path $OutputRoot | Out-Null
-$name = "h2mp-$Version-linux-amd64"
+if ($Channel -eq 'agent') { $name = "h2mp-agent-$Version-linux-amd64"; $bins = @('h2mp', 'h2mp-agent', 'h2mp-helper', 'h2mp-authd'); $units = @('h2mp-helper.service', 'h2mp-agent.service', 'h2mp-authd.service', 'h2mp-instance@.service') } else { $name = "h2mp-$Version-linux-amd64"; $bins = @('h2mp', 'h2mp-server', 'h2mp-agent', 'h2mp-helper', 'h2mp-authd'); $units = @('h2mp-helper.service', 'h2mp-server.service', 'h2mp-agent.service', 'h2mp-authd.service', 'h2mp-instance@.service') }
 $bundle = Join-Path $OutputRoot $name
 if (Test-Path $bundle) { Remove-Item -Recurse -Force $bundle }
 foreach ($d in @('bin', 'core', 'units', 'docs')) { New-Item -ItemType Directory -Force -Path (Join-Path $bundle $d) | Out-Null }
@@ -63,7 +65,7 @@ $ldflags = @(
 $oldGOOS = $env:GOOS; $oldGOARCH = $env:GOARCH; $oldCGO = $env:CGO_ENABLED; $oldToolchain = $env:GOTOOLCHAIN
 try {
     $env:GOOS = 'linux'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'; $env:GOTOOLCHAIN = 'local'
-    foreach ($bin in @('h2mp', 'h2mp-server', 'h2mp-agent', 'h2mp-helper', 'h2mp-authd')) {
+    foreach ($bin in $bins) {
         $out = Join-Path $bundle "bin\$bin"
         & go build -trimpath -buildvcs=false -ldflags $ldflags -o $out "./cmd/$bin"
         if ($LASTEXITCODE -ne 0) { throw "release build failed for $bin" }
@@ -74,7 +76,7 @@ try {
     }
 }
 Copy-Item -Force $CoreBinary (Join-Path $bundle 'core\hysteria-linux-amd64')
-Get-ChildItem (Join-Path $root 'internal\helper\units') -Filter '*.service' | Copy-Item -Destination (Join-Path $bundle 'units')
+foreach ($unitName in $units) { Copy-Item -Force (Join-Path $root "internal\helper\units\$unitName") (Join-Path $bundle 'units') }
 Copy-Item -Force (Join-Path $root 'docs\provenance-and-dependencies.md') (Join-Path $bundle 'docs\DEPENDENCY-INVENTORY.md')
 if (Test-Path (Join-Path $root 'docs\release-notes-m11.md')) {
     Copy-Item -Force (Join-Path $root 'docs\release-notes-m11.md') (Join-Path $bundle 'docs\RELEASE-NOTES.md')
@@ -92,7 +94,7 @@ $buildInfo.Add("core_version=v2.14.1")
 $buildInfo.Add("core_commit=9e099131c474a699d2c310bab676d0d717c497f0")
 $buildInfo.Add("core_sha256=$coreHash")
 $buildInfo.Add("core_size=$($coreInfo.Length)")
-foreach ($bin in @('h2mp', 'h2mp-server', 'h2mp-agent', 'h2mp-helper', 'h2mp-authd')) {
+foreach ($bin in $bins) {
     $mods = & go version -m (Join-Path $bundle "bin\$bin") 2>&1
     if ($LASTEXITCODE -ne 0) { throw "go version -m failed for $bin" }
     $buildInfo.Add("")
@@ -115,7 +117,7 @@ foreach ($line in $modLines) {
 }
 $sbom = [ordered]@{
     schema = 'h2mp-sbom-v1'
-    product = 'H2MP Standalone'
+    product = $(if ($Channel -eq 'agent') { 'H2MP Agent' } else { 'H2MP Standalone' })
     version = $Version
     commit = $commit
     build_date = $buildDate
@@ -132,7 +134,7 @@ $env:H2MP_RELEASE_VERSION = $Version
 $env:H2MP_BUILD_DATE = $buildDate
 & go run ./scripts/release-tool sign `
     --dir $bundle --version $Version --commit $commit --build-date $buildDate `
-    --min-version $MinVersion --key-file $SigningKeyFile
+    --min-version $MinVersion --channel $Channel --key-file $SigningKeyFile
 if ($LASTEXITCODE -ne 0) { throw "release bundle signing failed" }
 $pubKey = [System.IO.Path]::ChangeExtension($SigningKeyFile, '.pub')
 if (-not (Test-Path $pubKey)) { throw "matching public key file not found next to signing key: $pubKey" }

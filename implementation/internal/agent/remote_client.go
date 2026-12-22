@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
@@ -17,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -37,6 +39,27 @@ type RemoteHTTPClient struct {
 	clock   domain.Clock
 	ids     domain.IDGenerator
 	client  *http.Client
+}
+
+func ensureTLSKeyDir(path string) error {
+	dir := filepath.Dir(path)
+	if info, err := os.Lstat(dir); err == nil {
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return errors.New("remote Agent TLS directory is not a safe directory")
+		}
+	} else if errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return errors.New("create remote Agent TLS directory failed")
+		}
+	} else {
+		return errors.New("stat remote Agent TLS directory failed")
+	}
+	if os.PathSeparator != '\\' {
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return errors.New("secure remote Agent TLS directory failed")
+		}
+	}
+	return nil
 }
 
 func checkPrivateKeyFile(path string) error {
@@ -271,6 +294,72 @@ func (c *RemoteHTTPClient) DesiredState(ctx context.Context, agentID, instanceID
 	return out, err
 }
 
+// BackupKey fetches the wrapped-to-mTLS node backup key for an assigned task.
+func (c *RemoteHTTPClient) BackupKey(ctx context.Context, agentID, backupID string) (agentproto.BackupKeyResponse, error) {
+	var out agentproto.BackupKeyResponse
+	id, err := validTaskPathID(backupID)
+	if err != nil {
+		return out, errors.New("agent: invalid backup id")
+	}
+	err = c.call(ctx, http.MethodGet, "/agent/v1/backups/"+id+"/key", agentID, nil, &out)
+	return out, err
+}
+
+// DownloadUpdate fetches a tenant-scoped signed Agent update archive over mTLS.
+func (c *RemoteHTTPClient) DownloadUpdate(ctx context.Context, agentID, updateID string) ([]byte, string, error) {
+	if c == nil || c.client == nil {
+		return nil, "", errors.New("agent: remote client is closed")
+	}
+	id, err := validTaskPathID(updateID)
+	if err != nil {
+		return nil, "", errors.New("agent: invalid update id")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	callCtx := ctx
+	var cancel context.CancelFunc
+	if _, ok := ctx.Deadline(); !ok {
+		callCtx, cancel = context.WithTimeout(ctx, 60*time.Second)
+		defer cancel()
+	}
+	u := *c.base
+	u.Path = strings.TrimSuffix(c.base.Path, "/") + "/agent/v1/updates/" + id + "/artifact"
+	u.RawQuery = ""
+	req, err := http.NewRequestWithContext(callCtx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, "", errors.New("agent: build update request")
+	}
+	reqID, err := c.ids.NewID()
+	if err != nil {
+		return nil, "", errors.New("agent: request id")
+	}
+	req.Header.Set(agentproto.HeaderRequestID, string(reqID))
+	req.Header.Set(agentproto.HeaderTimestamp, c.clock.Now().UTC().Format(time.RFC3339Nano))
+	if agentID != "" {
+		req.Header.Set(agentproto.HeaderAgentID, agentID)
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+	const maxUpdateBytes = 64 * 1024 * 1024
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxUpdateBytes+1))
+	if err != nil || len(data) > maxUpdateBytes {
+		return nil, "", &APIError{Status: resp.StatusCode, Code: "malformed_response"}
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var problem agentproto.Problem
+		if agentproto.DecodeStrict(data, &problem, 4) == nil && problem.Code != "" {
+			return nil, "", &APIError{Status: resp.StatusCode, Code: problem.Code}
+		}
+		return nil, "", &APIError{Status: resp.StatusCode, Code: "malformed_response"}
+	}
+	sum := sha256.Sum256(data)
+	return data, hex.EncodeToString(sum[:]), nil
+}
+
 // AuthdState fetches the server-scoped signed offline policy state.
 func (c *RemoteHTTPClient) AuthdState(ctx context.Context, agentID string) (authd.AuthdState, error) {
 	var out authd.AuthdState
@@ -334,6 +423,12 @@ func EnrollRemote(ctx context.Context, cfg Config) (RemoteEnrollmentResult, erro
 		return result, errors.New("invalid enrollment token")
 	}
 	if err := prepareStateDir(cfg.StateDir); err != nil {
+		return result, err
+	}
+	if err := ensureTLSKeyDir(cfg.TLSKeyFile); err != nil {
+		return result, err
+	}
+	if err := ensureTLSKeyDir(cfg.TLSCertFile); err != nil {
 		return result, err
 	}
 	keyPEM, csrPEM, err := agentremote.GenerateKeyAndCSR()
@@ -436,7 +531,9 @@ func EnrollRemote(ctx context.Context, cfg Config) (RemoteEnrollmentResult, erro
 	if err := writeFileAtomic(cfg.TLSCertFile, []byte(enroll.CertificatePEM), 0o600); err != nil {
 		return result, fmt.Errorf("write Agent certificate: %w", err)
 	}
-	_ = os.Remove(cfg.EnrollmentTokenFile)
+	if err := os.Remove(cfg.EnrollmentTokenFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return result, errors.New("Agent enrolled but failed to remove one-time enrollment token file")
+	}
 	result = RemoteEnrollmentResult{AgentID: enroll.AgentID, ServerID: enroll.ServerID, TenantID: enroll.TenantID, ExpiresAt: enroll.CertificateExpiresAt, Certificate: []byte(enroll.CertificatePEM)}
 	return result, nil
 }
@@ -494,6 +591,12 @@ func RotateRemoteCredential(ctx context.Context, cfg Config) error {
 	binding, err := agentremote.ParseCertificateBinding(cert)
 	if err != nil || string(binding.AgentID) != identity.AgentID || string(binding.ServerID) != identity.ServerID || string(binding.TenantID) != identity.TenantID {
 		return errors.New("rotated certificate binding mismatch")
+	}
+	if err := ensureTLSKeyDir(cfg.TLSKeyFile); err != nil {
+		return err
+	}
+	if err := ensureTLSKeyDir(cfg.TLSCertFile); err != nil {
+		return err
 	}
 	if err := writeFileAtomic(cfg.TLSKeyFile, keyPEM, 0o600); err != nil {
 		return errors.New("persist rotated Agent key failed")

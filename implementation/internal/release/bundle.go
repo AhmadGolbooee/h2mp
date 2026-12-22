@@ -23,7 +23,74 @@ import (
 // BundleFormatVersion is the M11 signed multi-artifact release bundle format.
 const BundleFormatVersion = 1
 
-// BundleManifest describes a complete, signed Standalone release bundle. It is
+// Signed bundle channels. Standalone installs the full Control Plane + Agent;
+// Agent installs only the node components without h2mp-server or its unit.
+const (
+	ChannelStandalone = "standalone"
+	ChannelAgent      = "agent"
+)
+
+// RequiredBundleBinaries returns the binaries required for a channel.
+func RequiredBundleBinaries(channel string) ([]string, error) {
+	switch channel {
+	case ChannelStandalone:
+		return []string{"h2mp", "h2mp-server", "h2mp-agent", "h2mp-helper", "h2mp-authd"}, nil
+	case ChannelAgent:
+		return []string{"h2mp", "h2mp-agent", "h2mp-helper", "h2mp-authd"}, nil
+	default:
+		return nil, fmt.Errorf("%w: unsupported channel %q", ErrInvalidManifest, channel)
+	}
+}
+
+// RequiredBundleUnits returns the systemd unit templates required for a channel.
+func RequiredBundleUnits(channel string) ([]string, error) {
+	switch channel {
+	case ChannelStandalone:
+		return []string{"h2mp-helper.service", "h2mp-server.service", "h2mp-agent.service", "h2mp-authd.service", "h2mp-instance@.service"}, nil
+	case ChannelAgent:
+		return []string{"h2mp-helper.service", "h2mp-agent.service", "h2mp-authd.service", "h2mp-instance@.service"}, nil
+	default:
+		return nil, fmt.Errorf("%w: unsupported channel %q", ErrInvalidManifest, channel)
+	}
+}
+
+// ValidateBundleArtifacts checks required and forbidden runtime artifacts for
+// a channel. Signature/order checks remain the responsibility of Verify*.
+func ValidateBundleArtifacts(m BundleManifest) error {
+	binaries, err := RequiredBundleBinaries(m.Channel)
+	if err != nil {
+		return err
+	}
+	units, err := RequiredBundleUnits(m.Channel)
+	if err != nil {
+		return err
+	}
+	seen := make(map[string]bool, len(m.Artifacts))
+	for _, a := range m.Artifacts {
+		seen[a.Path] = true
+	}
+	for _, name := range binaries {
+		if !seen["bin/"+name] {
+			return fmt.Errorf("%w: bundle missing bin/%s", ErrInvalidManifest, name)
+		}
+	}
+	if !seen["core/hysteria-linux-amd64"] {
+		return fmt.Errorf("%w: bundle missing core/hysteria-linux-amd64", ErrInvalidManifest)
+	}
+	for _, name := range units {
+		if !seen["units/"+name] {
+			return fmt.Errorf("%w: bundle missing units/%s", ErrInvalidManifest, name)
+		}
+	}
+	if m.Channel == ChannelAgent {
+		if seen["bin/h2mp-server"] || seen["units/h2mp-server.service"] {
+			return fmt.Errorf("%w: Agent bundle must not contain Control Plane server artifacts", ErrInvalidManifest)
+		}
+	}
+	return nil
+}
+
+// BundleManifest describes a complete, signed release bundle. It is
 // distinct from the M0 single-artifact Manifest so v1 placeholder semantics
 // remain unchanged while the bundle format is versioned independently.
 type BundleManifest struct {
@@ -69,7 +136,7 @@ func (m BundleManifest) Validate() error {
 			return fmt.Errorf("%w: %s missing or invalid", ErrInvalidManifest, name)
 		}
 	}
-	if m.Channel != "standalone" {
+	if m.Channel != ChannelStandalone && m.Channel != ChannelAgent {
 		return fmt.Errorf("%w: unsupported channel %q", ErrInvalidManifest, m.Channel)
 	}
 	if m.MinVersion != "" {

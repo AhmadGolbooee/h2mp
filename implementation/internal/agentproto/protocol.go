@@ -81,6 +81,7 @@ const (
 	ProblemInternal             = "internal_error"
 	ProblemMethodNotAllowed     = "method_not_allowed"
 	ProblemNotFound             = "not_found"
+	ProblemArtifactUnavailable  = "artifact_unavailable"
 )
 
 // HostInfo is bounded non-secret heartbeat host data.
@@ -126,6 +127,14 @@ type EnrollResponse struct {
 	HeartbeatIntervalSeconds int       `json:"heartbeat_interval_s"`
 	PollTimeoutSeconds       int       `json:"poll_timeout_s"`
 	MaxPollItems             int       `json:"max_poll_items"`
+}
+
+// BackupKeyResponse is returned over mTLS to the owning Agent for an assigned
+// node backup/restore task. The one-time archive key is never persisted in
+// task parameters or logs.
+type BackupKeyResponse struct {
+	BackupID string `json:"backup_id"`
+	KeyHex   string `json:"key_hex"`
 }
 
 // RotateCredentialRequest is the mTLS-authenticated Agent certificate rotation request.

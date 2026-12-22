@@ -138,19 +138,48 @@ sudo /usr/local/lib/h2mp/h2mp-server serve \
 
 ## 4. Remote Agent configuration and enrollment
 
-On each Ubuntu 24.04 amd64 node, install the pinned binaries and hardened
-helper/authd units from the verified release bundle (the same artifacts as
-Mode A; the Core pin remains Hysteria 2 v2.14.1). Keep the helper socket
-privilege boundary unchanged. A minimal remote Agent config is:
+On each Ubuntu 24.04 amd64 node, use the separate signed **Agent-only** release
+artifact `h2mp-agent-<version>-linux-amd64` (`channel=agent`) built with
+`scripts/release-build.ps1 -Channel agent` / `H2MP_RELEASE_CHANNEL=agent`. It
+contains only `h2mp`, `h2mp-agent`, `h2mp-helper`, `h2mp-authd`, the pinned
+Core v2.14.1 and the Agent/helper/authd/instance units; it never contains
+`h2mp-server` or its unit. Verify and install as root without placing the
+enrollment token in argv or logs:
+
+```bash
+sudo /path/to/h2mp-agent-<version>-linux-amd64/bin/h2mp-helper install \
+  --mode agent --bundle /path/to/h2mp-agent-<version>-linux-amd64 \
+  --public-key /path/to/trusted-release.pub \
+  --control-plane-url https://cp.example.com:8443 \
+  --cp-ca-file /path/to/cp-ca.pem \
+  --enrollment-token-file /root/h2mp-enroll.token --start=false --json
+# optional --enrollment-token-fd 3 3</root/h2mp-enroll.token
+```
+
+The installer verifies the signed manifest, hashes, pinned Core and Agent-only
+layout before mutation; it refuses standalone/mixed bundles, existing
+`h2mp-server` assets, insecure token/CA inputs and downgrades. It writes
+`/etc/h2mp/agent.json` (0600 `h2mp-agent`), the pinned CP CA
+`/etc/h2mp/agent-cp-ca.pem`, and places the one-time token, TLS certificate and
+private key under `/var/lib/h2mp-agent/` (`0700` state, `tls/` `0700`, key
+`0600`) so the hardened systemd unit can rotate/delete them. Upgrade uses
+`h2mp-helper upgrade --mode agent --bundle ... --public-key ...` with a
+pre-upgrade snapshot; rollback uses `--mode agent --rollback --snapshot-dir
+... --confirm`; status is `h2mp-helper status --mode agent --json`; uninstall
+uses `h2mp-helper uninstall --mode agent` (config/data preserved unless
+explicit purge). The helper socket privilege boundary and pinned Core remain
+unchanged.
+
+A minimal remote Agent config is:
 
 ```json
 {
   "mode": "remote",
   "control_plane_url": "https://cp.example.com:8443",
-  "tls_ca_file": "/etc/h2mp-agent/cp-ca.pem",
-  "tls_cert_file": "/etc/h2mp-agent/agent.crt",
-  "tls_key_file": "/etc/h2mp-agent/agent.key",
-  "enrollment_token_file": "/etc/h2mp-agent/enroll.token",
+  "tls_ca_file": "/etc/h2mp/agent-cp-ca.pem",
+  "tls_cert_file": "/var/lib/h2mp-agent/tls/agent.crt",
+  "tls_key_file": "/var/lib/h2mp-agent/tls/agent.key",
+  "enrollment_token_file": "/var/lib/h2mp-agent/enroll.token",
   "helper_socket": "/run/h2mp/helper.sock",
   "state_dir": "/var/lib/h2mp-agent",
   "request_timeout_s": 10,
@@ -258,19 +287,70 @@ h2mp server remove --id <server-id> --reason retired --yes
 The enrollment token is printed only by the creation response; never store it
 in shell history or logs. Use the Agent config token file mode `0600`.
 
-## 8. Backup and recovery
+## 8. Remote node backup/restore and signed updates
 
+- **Node backup:** `POST /api/v1/servers/{id}/backups` or
+  `h2mp backup create-remote --server-id <id>` queues a typed
+  `backup.node.create` task. The Agent fetches its per-backup key over mTLS,
+  the Helper snapshots fixed node config/state files into an encrypted
+  `h2mp-nodebackup-v1` archive under helper state (`0600`), and the CP records
+  metadata only after the target result is verified. Keys are stored wrapped
+  with the master key, never in task parameters/logs.
+- **Node restore:** `POST /api/v1/backups/{id}/restore-remote` with
+  `{"confirmation":"RESTORE <backup-id>"}` or `h2mp backup restore-remote --id
+  <id> --confirm "RESTORE <id>"` queues a target-side restore. The Helper
+  verifies the archive/key, writes a durable pre-restore encrypted snapshot,
+  atomically applies allowlisted files with rollback on failure, and only a
+  verified target result marks the restore succeeded.
+- **Signed Agent updates:** upload a verified Agent-only release archive with
+  `POST /api/v1/updates/bundles` (or `h2mp update upload-bundle --archive ...
+  --public-key-hex ...`). The CP verifies signature/layout/Core pin before
+  storage; `POST /api/v1/updates/plans` creates a durable
+  canary -> percentage -> rest wave plan. Agents download over mTLS, verify
+  the archive digest and signature again, apply via the existing installer
+  logic through the Helper, report the result, then activate the new unit. The
+  next wave is dispatched only after every target task succeeds **and** the
+  Agent heartbeat reports the target version; failures/timeouts halt the wave
+  and later waves are never dispatched. `h2mp update plan-status --id <id>` /
+  `plan-abort --id <id>` and the API expose progress/abort.
+
+## 9. PostgreSQL backup and point-in-time recovery
+
+The operational wrapper `scripts/pg-backup.sh` uses external PostgreSQL client
+tools (`pg_dump`, `pg_restore`, `psql`, `pg_basebackup`, `pg_ctl`) with DSNs
+from `0600` files and recovery keys from environment variables (never argv):
+
+```bash
+export H2MP_PG_RECOVERY_KEY="$(... secret manager ...)"
+sudo scripts/pg-backup.sh backup --dsn-file /etc/h2mp/postgres.dsn \
+  --backup-dir /var/lib/h2mp/backups --recovery-key-env H2MP_PG_RECOVERY_KEY \
+  --h2mp-server /usr/local/lib/h2mp/h2mp-server --pg-bin /usr/lib/postgresql/16/bin
+sudo scripts/pg-backup.sh verify --archive /var/lib/h2mp/backups/<id>.h2mpbak \
+  --recovery-key-env H2MP_PG_RECOVERY_KEY --h2mp-server /usr/local/lib/h2mp/h2mp-server
+sudo scripts/pg-backup.sh restore --archive /var/lib/h2mp/backups/<id>.h2mpbak \
+  --target-dsn-file /etc/h2mp/postgres-restore.dsn --recovery-key-env H2MP_PG_RECOVERY_KEY \
+  --h2mp-server /usr/local/lib/h2mp/h2mp-server \
+  --confirm "RESTORE <id>.h2mpbak"
+```
+
+Archives are AES-256-GCM encrypted with Argon2id recovery-key derivation,
+written atomically `0600` in a `0700` directory, carry non-secret metadata
+(schema/platform/PG major/pg_dump version/hashes) and are verified with
+`pg_restore --list` plus decryption/hash checks. Restore refuses non-empty
+targets unless explicitly allowed, checks PostgreSQL major/schema compatibility,
+uses `pg_restore --single-transaction --exit-on-error`, and verifies restored
+schema version/tables. For PITR, enable `archive_mode=on` with a protected
+`archive_command`, take `scripts/pg-backup.sh base-backup --out-dir ...`, and
+recover with `pitr-restore --base-dir ... --wal-archive ... --target-time ...
+--data-dir ... --port ... --socket-dir ... --confirm "PITR RESTORE <dir>"`.
+See `implementation/docs/backup-and-recovery.md` for the full runbook.
 - **SQLite Mode A:** existing M11 encrypted backup/create/verify/preview/isolated
-  restore remains supported.
-- **PostgreSQL Mode B:** use PostgreSQL-native logical/physical backups
-  (`pg_dump`/`pg_restore` or WAL/PITR tooling from your PostgreSQL distribution)
-  with the DSN from a protected configuration file. Verify restores against a
-  separate database/schema before cutover. In-app `h2mp backup` continues to
-  support SQLite only; automated PostgreSQL PITR and remote node backup wave
-  orchestration are **not implemented/verified in M12** and remain documented
-  gaps for M13 hardening.
+  restore remains supported unchanged.
+- **PostgreSQL Mode B:** in-app `h2mp backup` remains SQLite-only; use the
+  wrapper/external tools above. Real PostgreSQL 16.2 backup/restore and WAL
+  PITR were executed and verified in isolated WSL evidence.
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 | Symptom | Check |
 |---|---|
@@ -282,7 +362,7 @@ in shell history or logs. Use the Agent config token file mode `0600`.
 | PostgreSQL startup failure | DSN file mode/readability, TLS `sslmode`, role grants, migration role vs runtime role. |
 | Desired state/accounting targets empty | Instance is not bound to the authenticated Agent's server or has no active configuration; check server/instance IDs. |
 
-## 10. Differences from Mode A and current limitations
+## 11. Differences from Mode A and current limitations
 
 | Topic | Mode A | Mode B (M12) |
 |---|---|---|
@@ -294,7 +374,9 @@ in shell history or logs. Use the Agent config token file mode `0600`.
 | Authd state | CP local control socket | Node-scoped signed state fetched over mTLS and pushed by Agent |
 | Panel | Loopback HTTP + SSH tunnel | Same admin listener; keep loopback/approved TLS design |
 
-Not implemented or not claimed in M12: active-active CP HA, Agent-only signed
-installer lifecycle, remote node backup/update wave orchestration, in-app
-PostgreSQL backup/PITR, full MCPR/pen-test/scale/chaos matrix, and M13 hardening
-or release ceremony. M11.1 full WSL retest remains deferred by owner decision.
+Not implemented or not claimed in M12: active-active CP HA, in-app PostgreSQL
+backup/PITR, external HTTP proxy long-poll timeout/load benchmarks, full
+MCPR/pen-test/scale/chaos matrix, and M13 hardening or release ceremony.
+M11.1 full WSL retest remains deferred by owner decision. External PostgreSQL
+client tools remain an operational prerequisite; full VM matrix/live systemd
+service activation remains M13 scope.

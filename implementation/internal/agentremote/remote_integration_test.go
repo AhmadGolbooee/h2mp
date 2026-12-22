@@ -62,6 +62,7 @@ func newM12Env(t *testing.T) *m12Env {
 		t.Fatal(err)
 	}
 	cfg := app.DefaultConfig()
+	cfg.UpdateDir = filepath.Join(dir, "updates")
 	cfg.PasswordParams = crypto.PasswordParams{MemoryKiB: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32}
 	svc, err := app.New(app.Options{Store: st, Clock: clock, MasterKey: master, Config: cfg, Version: "m12-test"})
 	if err != nil {
@@ -98,6 +99,7 @@ func newM12Env(t *testing.T) *m12Env {
 	gw, err := agentremote.NewGateway(agentremote.Config{
 		Store: st, Engine: svc.Ops(), Clock: clock, CA: ca, HashToken: svc.HashEnrollmentToken,
 		DesiredState: svc, AccountingTargets: svc, Usage: svc, AuthdState: svc,
+		BackupKeys: svc, UpdateArtifacts: svc,
 		CertificateTTL: 24 * time.Hour, RotationOverlap: time.Hour, HeartbeatInterval: 15,
 	})
 	if err != nil {

@@ -38,6 +38,20 @@ type AuthdStateProvider interface {
 	BuildAuthdStateForServer(ctx context.Context, serverID domain.ID) (authd.AuthdState, error)
 }
 
+// BackupKeyProvider releases a wrapped node-backup key only to the owning
+// Agent over mTLS. Implementations must verify tenant/server binding and that
+// the referenced backup belongs to that server.
+type BackupKeyProvider interface {
+	BackupKeyForAgent(ctx context.Context, scope domain.TenantScope, identity domain.LocalAgent, backupID domain.ID) (agentproto.BackupKeyResponse, error)
+}
+
+// UpdateArtifactProvider returns a verified signed Agent update archive to an
+// authenticated Agent in the same tenant. Artifacts are public signed bundles;
+// they are still delivered only over mTLS.
+type UpdateArtifactProvider interface {
+	UpdateArtifactForAgent(ctx context.Context, scope domain.TenantScope, identity domain.LocalAgent, updateID domain.ID) ([]byte, string, error)
+}
+
 // Config configures the remote mTLS /agent/v1 gateway.
 type Config struct {
 	Store             store.Store
@@ -50,6 +64,8 @@ type Config struct {
 	AccountingTargets AccountingTargetsProvider
 	Usage             UsageIngest
 	AuthdState        AuthdStateProvider
+	BackupKeys        BackupKeyProvider
+	UpdateArtifacts   UpdateArtifactProvider
 	Logger            logging.Logger
 	MaxPollsPerAgent  int
 	CertificateTTL    time.Duration
@@ -169,7 +185,35 @@ func parseRoute(method, path string) (parsedRoute, result, bool) {
 	default:
 		const opsPrefix = "/agent/v1/operations/"
 		const desiredPrefix = "/agent/v1/desired-state/"
-		if strings.HasPrefix(path, opsPrefix) {
+		const backupsPrefix = "/agent/v1/backups/"
+		const updatesPrefix = "/agent/v1/updates/"
+		if strings.HasPrefix(path, backupsPrefix) {
+			rest := strings.TrimPrefix(path, backupsPrefix)
+			parts := strings.Split(rest, "/")
+			if len(parts) == 2 && parts[1] == "key" {
+				id, err := domain.ParseID(parts[0])
+				if err != nil {
+					return route, problemResult(http.StatusBadRequest, agentproto.ProblemInvalidRequest, "invalid backup id", ""), false
+				}
+				route.name = "backup-key"
+				route.taskID = id
+				requiredMethod = http.MethodGet
+				known = true
+			}
+		} else if strings.HasPrefix(path, updatesPrefix) {
+			rest := strings.TrimPrefix(path, updatesPrefix)
+			parts := strings.Split(rest, "/")
+			if len(parts) == 2 && parts[1] == "artifact" {
+				id, err := domain.ParseID(parts[0])
+				if err != nil {
+					return route, problemResult(http.StatusBadRequest, agentproto.ProblemInvalidRequest, "invalid update id", ""), false
+				}
+				route.name = "update-artifact"
+				route.taskID = id
+				requiredMethod = http.MethodGet
+				known = true
+			}
+		} else if strings.HasPrefix(path, opsPrefix) {
 			rest := strings.TrimPrefix(path, opsPrefix)
 			parts := strings.Split(rest, "/")
 			if len(parts) == 2 && (parts[1] == "ack" || parts[1] == "result") {
@@ -345,7 +389,7 @@ func (g *Gateway) process(r *http.Request, reqID string) result {
 	if d := g.now().Sub(ts); d > agentproto.MaxSkew || d < -agentproto.MaxSkew {
 		return problemResult(http.StatusUnauthorized, agentproto.ProblemAgentUnauthenticated, "timestamp skew exceeded", reqID)
 	}
-	readOnlyGET := route.name == "desired-state" || route.name == "accounting-targets" || route.name == "authd-state"
+	readOnlyGET := route.name == "desired-state" || route.name == "accounting-targets" || route.name == "authd-state" || route.name == "backup-key" || route.name == "update-artifact"
 	var body []byte
 	if !readOnlyGET {
 		mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -396,6 +440,10 @@ func (g *Gateway) process(r *http.Request, reqID string) result {
 	case "rotate":
 		if err := agentproto.DecodeStrict(body, &rotateReq, 8); err != nil {
 			return problemResult(http.StatusBadRequest, agentproto.ProblemSchemaInvalid, "invalid rotation body", reqID)
+		}
+	case "backup-key", "update-artifact":
+		if len(r.URL.RawQuery) > 0 {
+			return problemResult(http.StatusBadRequest, agentproto.ProblemSchemaInvalid, "unsupported query parameter", reqID)
 		}
 	}
 	principal := "agent:" + string(auth.Identity.AgentID)
@@ -495,6 +543,32 @@ func (g *Gateway) process(r *http.Request, reqID string) result {
 			break
 		}
 		res = jsonResult(http.StatusOK, out)
+	case "backup-key":
+		if g.cfg.BackupKeys == nil {
+			res = problemResult(http.StatusServiceUnavailable, agentproto.ProblemTemporarilyUnavail, "backup key provider unavailable", reqID)
+			break
+		}
+		out, keyErr := g.cfg.BackupKeys.BackupKeyForAgent(ctx, auth.Scope, auth.Identity, route.taskID)
+		if keyErr != nil {
+			res = g.mapError(keyErr, reqID)
+			break
+		}
+		res = jsonResult(http.StatusOK, out)
+	case "update-artifact":
+		if g.cfg.UpdateArtifacts == nil {
+			res = problemResult(http.StatusServiceUnavailable, agentproto.ProblemArtifactUnavailable, "update artifact provider unavailable", reqID)
+			break
+		}
+		data, sum, artErr := g.cfg.UpdateArtifacts.UpdateArtifactForAgent(ctx, auth.Scope, auth.Identity, route.taskID)
+		if artErr != nil {
+			res = g.mapError(artErr, reqID)
+			break
+		}
+		if len(data) == 0 || len(data) > 64*1024*1024 || sum == "" {
+			res = problemResult(http.StatusServiceUnavailable, agentproto.ProblemArtifactUnavailable, "update artifact unavailable", reqID)
+			break
+		}
+		res = result{status: http.StatusOK, contentType: "application/octet-stream", body: append([]byte(nil), data...)}
 	case "desired-state":
 		query := r.URL.Query()
 		if len(query) > 1 || (len(query) == 1 && query.Get("generation") == "") {

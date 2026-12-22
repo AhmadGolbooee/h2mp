@@ -170,6 +170,8 @@ type Config struct {
 	// M9 local backup/restore directories (server-controlled, never user paths).
 	BackupDir  string
 	RestoreDir string
+	// M12 remote update artifact storage directory (server-controlled).
+	UpdateDir string
 }
 
 // DefaultConfig returns secure M2 defaults.

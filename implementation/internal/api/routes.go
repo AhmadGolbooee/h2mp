@@ -155,6 +155,25 @@ func (h *Handler) registerRoutes() {
 		JSONBody: true, Documented: true, OperationID: "revokeServerAgent", Summary: "Revoke remote server Agent credentials", Tags: []string{"servers"}, RequestBody: "RevokeServerRequest"})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers/{id}/operations", Handler: h.handleListServerOperations, Auth: authAny, Permission: "server:read",
 		Documented: true, OperationID: "listServerOperations", Summary: "List operations for a server", Tags: []string{"servers"}})
+	// M12 closure: node-scoped backup/restore and coordinated signed Agent updates.
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/servers/{id}/backups", Handler: h.handleCreateNodeBackup, Auth: authAny, Permission: "backup:create",
+		Documented: true, OperationID: "createNodeBackup", Summary: "Queue an encrypted node backup via the server's Agent", Tags: []string{"servers", "backups"}, SuccessStatus: http.StatusAccepted})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers/{id}/backups", Handler: h.handleListNodeBackups, Auth: authAny, Permission: "backup:read",
+		Documented: true, OperationID: "listNodeBackups", Summary: "List node-scoped backups for a server", Tags: []string{"servers", "backups"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/backups/{id}/restore-remote", Handler: h.handleRestoreNodeBackup, Auth: authAny, Permission: "backup:restore",
+		JSONBody: true, Documented: true, OperationID: "restoreNodeBackup", Summary: "Queue a verified node restore via the owning Agent", Tags: []string{"servers", "backups"}, RequestBody: "RemoteRestoreRequest", SuccessStatus: http.StatusAccepted})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/updates/bundles", Handler: h.handleUploadUpdateBundle, Auth: authAny, Permission: "update:apply",
+		JSONBody: true, Documented: true, OperationID: "uploadUpdateBundle", Summary: "Verify and store a signed Agent-only update bundle", Tags: []string{"updates"}, RequestBody: "UploadUpdateBundleRequest", SuccessStatus: http.StatusCreated, MaxBodyBytes: 96 << 20})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/updates/bundles", Handler: h.handleListUpdateBundles, Auth: authAny, Permission: "update:read",
+		Documented: true, OperationID: "listUpdateBundles", Summary: "List verified signed Agent update bundles", Tags: []string{"updates"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/updates/plans", Handler: h.handleCreateUpdatePlan, Auth: authAny, Permission: "update:apply",
+		JSONBody: true, Documented: true, OperationID: "createUpdatePlan", Summary: "Create a canary/percentage/rest Agent update wave plan", Tags: []string{"updates"}, RequestBody: "UpdatePlanRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/updates/plans", Handler: h.handleListUpdatePlans, Auth: authAny, Permission: "update:read",
+		Documented: true, OperationID: "listUpdatePlans", Summary: "List coordinated update plans", Tags: []string{"updates"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/updates/plans/{id}", Handler: h.handleGetUpdatePlan, Auth: authAny, Permission: "update:read",
+		Documented: true, OperationID: "getUpdatePlan", Summary: "Get coordinated update plan and wave results", Tags: []string{"updates"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/updates/plans/{id}/abort", Handler: h.handleAbortUpdatePlan, Auth: authAny, Permission: "update:apply",
+		JSONBody: true, Documented: true, OperationID: "abortUpdatePlan", Summary: "Abort an update plan and halt later waves", Tags: []string{"updates"}, RequestBody: "AbortUpdatePlanRequest"})
 
 	// M5 local Hysteria core instances, typed config and lifecycle.
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/meta/core-versions", Handler: h.handleListCoreVersions, Auth: authAny,
@@ -562,6 +581,34 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 						"reason": map[string]any{"type": "string", "maxLength": 64, "description": "Audit reason token [a-z0-9_-]"},
 					},
 				},
+				"RemoteRestoreRequest": map[string]any{
+					"type": "object", "required": []string{"confirmation"},
+					"properties": map[string]any{
+						"confirmation": map[string]any{"type": "string", "description": "Must be exactly RESTORE <backup-id>"},
+					},
+				},
+				"UploadUpdateBundleRequest": map[string]any{
+					"type": "object", "required": []string{"public_key_hex", "archive_base64"},
+					"properties": map[string]any{
+						"public_key_hex": map[string]any{"type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Trusted Ed25519 release public key hex"},
+						"archive_base64": map[string]any{"type": "string", "contentEncoding": "base64", "description": "Signed Agent-only release tar.gz (max 64 MiB decoded)"},
+					},
+				},
+				"UpdatePlanRequest": map[string]any{
+					"type": "object", "required": []string{"artifact_id"},
+					"properties": map[string]any{
+						"artifact_id":         map[string]any{"type": "string"},
+						"canary_percent":      map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "default": 10},
+						"server_ids":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+						"health_gate_seconds": map[string]any{"type": "integer", "minimum": 10, "maximum": 3600, "default": 300},
+					},
+				},
+				"AbortUpdatePlanRequest": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"reason": map[string]any{"type": "string", "maxLength": 128},
+					},
+				},
 				"SubscriptionSecretEnvelope": map[string]any{
 					"type":     "object",
 					"required": []string{"subscription", "token", "url_path", "secret_shown"},
@@ -903,6 +950,8 @@ func openAPIQueryParams(path string) []string {
 		return []string{"dry_run"}
 	case "/api/v1/backups":
 		return []string{"status", "scope", "limit"}
+	case "/api/v1/servers/{id}/operations", "/api/v1/servers/{id}/backups", "/api/v1/updates/bundles", "/api/v1/updates/plans":
+		return []string{"limit"}
 	case "/api/v1/certificates":
 		return []string{"status", "origin", "instance_id", "limit"}
 	case "/api/v1/acme-accounts":

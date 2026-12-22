@@ -29,6 +29,9 @@ type Config struct {
 	AllowedGID         *uint32
 	RootDir            string
 	StateDir           string
+	AgentStateDir      string
+	AuthdRoot          string
+	AuthdStateDir      string
 	SystemctlPath      string
 	NFTablesPath       string
 	MaxFrame           int
@@ -43,6 +46,10 @@ type Config struct {
 	CoreBinaryPath     string
 	CoreUID            *uint32
 	CoreGID            *int
+	// UpdateApplier is wired by the h2mp-helper composition root to the
+	// existing signed Agent installer logic. It applies a verified staged
+	// Agent bundle without restarting services; the Agent activates afterward.
+	UpdateApplier func(ctx context.Context, updateID, archivePath, publicKeyPath string) (map[string]any, error)
 }
 
 // DefaultConfig returns the M3 fixed defaults. The installer/systemd unit must
@@ -55,6 +62,9 @@ func DefaultConfig() Config {
 		AllowedUID:         0,
 		RootDir:            "/etc/h2mp",
 		StateDir:           "/var/lib/h2mp/helper",
+		AgentStateDir:      "/var/lib/h2mp-agent",
+		AuthdRoot:          "/etc/h2mp-authd",
+		AuthdStateDir:      "/var/lib/h2mp-authd",
 		SystemctlPath:      "/usr/bin/systemctl",
 		NFTablesPath:       "/usr/sbin/nft",
 		MaxFrame:           DefaultMaxFrame,
@@ -100,6 +110,15 @@ func NewServer(cfg Config) (*Server, error) {
 	}
 	if cfg.StateDir == "" {
 		cfg.StateDir = DefaultConfig().StateDir
+	}
+	if cfg.AgentStateDir == "" {
+		cfg.AgentStateDir = DefaultConfig().AgentStateDir
+	}
+	if cfg.AuthdRoot == "" {
+		cfg.AuthdRoot = DefaultConfig().AuthdRoot
+	}
+	if cfg.AuthdStateDir == "" {
+		cfg.AuthdStateDir = DefaultConfig().AuthdStateDir
 	}
 	if cfg.SystemctlPath == "" {
 		cfg.SystemctlPath = DefaultConfig().SystemctlPath
@@ -500,6 +519,24 @@ func (s *Server) dispatch(ctx context.Context, req parsedRequest) (any, *RPCErro
 		return s.firewall(ctx, req.Op, req.Params)
 	case OpNetworkPortCheck:
 		return s.networkPortCheck(ctx, req.Params)
+	case OpNodeBackupCreate, OpNodeBackupVerify, OpNodeBackupRestore:
+		var params nodeBackupParams
+		if err := decodeParams(req.Params, &params); err != nil {
+			return nil, rpcErr(CodeInvalidParams, "invalid node backup params")
+		}
+		return s.nodeBackup(ctx, req.Op, params)
+	case OpNodeUpdateApply:
+		var params nodeUpdateParams
+		if err := decodeParams(req.Params, &params); err != nil {
+			return nil, rpcErr(CodeInvalidParams, "invalid node update params")
+		}
+		return s.nodeUpdateApply(ctx, params)
+	case OpNodeUpdateActivate:
+		var params emptyParams
+		if err := decodeParams(req.Params, &params); err != nil {
+			return nil, rpcErr(CodeInvalidParams, "invalid update activate params")
+		}
+		return s.nodeUpdateActivate()
 	case OpDiagnosticsRead:
 		var params diagnosticsParams
 		if err := decodeParams(req.Params, &params); err != nil {

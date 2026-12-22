@@ -63,6 +63,9 @@ func (rt *Runtime) executeAssignmentTask(ctx context.Context, a agentproto.Assig
 	if strings.HasPrefix(a.Type, "network.") {
 		return rt.executeNetworkTask(ctx, a, canonical)
 	}
+	if strings.HasPrefix(a.Type, "backup.") || strings.HasPrefix(a.Type, "update.") {
+		return rt.executeNodeLifecycleTask(ctx, a, canonical)
+	}
 	return executeTask(ctx, rt.helper, a.TaskID, a.Attempt, a.Type, canonical)
 }
 

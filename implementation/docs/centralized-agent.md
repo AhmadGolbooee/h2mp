@@ -39,3 +39,50 @@ This implementation note supplements `architecture/agent-protocol.md` and
 - PostgreSQL migration, contract, locking and centralized server-profile tests
   are run against real PostgreSQL 16.2 in the M12 evidence; WAL/PITR tooling is
   an operational prerequisite and not bundled by H2MP.
+
+
+## M12 closure additions
+
+- **Agent-only signed deployment:** `release.ChannelAgent` (`channel=agent`)
+  bundles contain `h2mp`, `h2mp-agent`, `h2mp-helper`, `h2mp-authd`, the pinned
+  Core and Agent/helper/authd/instance units, with no `h2mp-server` binary or
+  unit. Build with `scripts/release-build.ps1 -Channel agent` or
+  `H2MP_RELEASE_CHANNEL=agent scripts/release-build.sh`; output is
+  `h2mp-agent-<version>-linux-amd64`. `internal/release` provides safe
+  archive extraction/verification (`VerifyBundleArchive`) and channel layout
+  checks.
+- **Installer:** `h2mp-helper install|upgrade|rollback|uninstall|status|doctor
+  --mode agent` (see `internal/install/agent.go`) verifies signature/hash/Core
+  pin/channel layout before mutation, refuses standalone/mixed installs and
+  downgrades, writes remote config `/etc/h2mp/agent.json` (0600
+  `h2mp-agent`), pinned CP CA `/etc/h2mp/agent-cp-ca.pem`, and places the
+  one-time token/cert/key under `/var/lib/h2mp-agent/` (0700 state, 0700 tls
+  dir, 0600 files) so the hardened systemd unit can write/rotate/remove them.
+  Upgrade snapshots binaries/units/metadata and rolls back on failure; default
+  uninstall preserves config/data/token unless explicitly purged. The token is
+  accepted via 0600 file or `--enrollment-token-fd`, never argv.
+- **Node backup/restore:** helper typed RPCs `backup.create`, `backup.verify`,
+  `backup.restore` operate only on fixed node paths (agent/authd config,
+  instance configs/certs, authd state) and produce/consume encrypted
+  `h2mp-nodebackup-v1` archives in helper state (`0600`); restore creates a
+  durable encrypted pre-restore snapshot and rolls back on failure. The Agent
+  fetches per-backup keys over mTLS (`GET /agent/v1/backups/{id}/key`) and CP
+  stores them wrapped with the master key in durable lifecycle records.
+- **Signed updates:** Agent task `update.node.apply` downloads the verified
+  archive over mTLS (`GET /agent/v1/updates/{id}/artifact`), verifies SHA-256,
+  calls helper `update.apply` (which delegates to the existing installer
+  `ApplyAgentUpdateStage` logic, no duplicate installer), reports the result,
+  then requests `update.activate`. CP durable update plans use
+  canary -> percentage -> rest waves and only advance after target task
+  success **and** Agent heartbeat version matches the target; failures/timeouts
+  halt the wave; abort cancels safely cancelable queued tasks.
+- **Migration:** forward-only `0011_m12_lifecycle` adds the generic
+  `remote_lifecycle_records` table (backup keys, update artifacts, update
+  plans) in both SQLite and PostgreSQL; previous migrations are unchanged.
+- **Evidence:** real Linux integration covers installer+helper+Agent+gateway
+  backup/restore/update (`research/m12-evidence/closure/remote-lifecycle-integration.log`),
+  real PostgreSQL 16.2 backup/restore/PITR
+  (`research/m12-evidence/postgres-backup-restore-pitr.log`), and real
+  multi-process CP/2 Agents/authd outage/reconnect/TTL drill
+  (`research/m12-evidence/closure/resilience-summary.json`). Full VM/systemd
+  service activation matrix remains M13 scope.

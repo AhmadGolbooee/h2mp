@@ -85,6 +85,9 @@ type route struct {
 	Tags            []string
 	RequestBody     string
 	SuccessStatus   int
+	// MaxBodyBytes optionally overrides the global JSON body limit for a
+	// bounded upload route (for example a signed update bundle).
+	MaxBodyBytes int64
 }
 
 type ctxKey int
@@ -293,12 +296,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	if methodMayHaveBody(r.Method) && r.Body != nil {
-		body, err := io.ReadAll(io.LimitReader(r.Body, h.cfg.MaxBodyBytes+1))
+		bodyLimit := h.cfg.MaxBodyBytes
+		if rtPeek, _, _ := h.match(r.Method, r.URL.Path); rtPeek != nil && rtPeek.MaxBodyBytes > bodyLimit {
+			bodyLimit = rtPeek.MaxBodyBytes
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, bodyLimit+1))
 		if err != nil {
 			h.writeProblem(sw, r, domain.NewError(domain.ProblemPayloadTooLarge, "request body too large"))
 			return
 		}
-		if int64(len(body)) > h.cfg.MaxBodyBytes {
+		if int64(len(body)) > bodyLimit {
 			writeProblemCode(sw, r, domain.ProblemPayloadTooLarge, "request body exceeds limit")
 			return
 		}

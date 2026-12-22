@@ -215,14 +215,8 @@ func verifyLayout(v release.VerifiedBundle) error {
 	if v.Manifest.CoreVersion != pin.Version || v.Manifest.CoreCommit != pin.Commit || v.Manifest.CoreSHA256 != pin.SHA256 || v.Manifest.CoreSize != pin.Size {
 		return fmt.Errorf("bundle Core pin mismatch")
 	}
-	for _, required := range []string{
-		"bin/h2mp", "bin/h2mp-server", "bin/h2mp-agent", "bin/h2mp-helper", "bin/h2mp-authd",
-		"core/hysteria-linux-amd64", "units/h2mp-helper.service", "units/h2mp-server.service",
-		"units/h2mp-agent.service", "units/h2mp-authd.service", "units/h2mp-instance@.service",
-	} {
-		if _, ok := v.Artifacts[required]; !ok {
-			return fmt.Errorf("bundle missing required artifact %s", required)
-		}
+	if err := release.ValidateBundleArtifacts(v.Manifest); err != nil {
+		return err
 	}
 	for rel, artifact := range v.Artifacts {
 		want := fmt.Sprintf("%04o", expectedMode(rel))

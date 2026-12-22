@@ -87,6 +87,12 @@ type Options struct {
 	PurgeData    bool
 	RemoveUsers  bool
 	ConfirmPurge bool
+	// Agent-only Mode B installation inputs. The enrollment token is supplied
+	// via a 0600 file or caller-provided secret bytes, never logged/committed.
+	ControlPlaneURL      string
+	CPCAPath             string
+	EnrollmentTokenPath  string
+	EnrollmentTokenBytes []byte
 }
 
 // DefaultOptions returns secure production defaults.
@@ -187,6 +193,7 @@ type Metadata struct {
 
 // Result summarizes an install/upgrade operation.
 type Result struct {
+	Channel             string `json:"channel,omitempty"`
 	Version             string `json:"version"`
 	Commit              string `json:"commit"`
 	SchemaVersion       int    `json:"schema_version"`
@@ -409,7 +416,7 @@ func loadMetadata(path string) (Metadata, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return m, errors.New("install metadata invalid")
 	}
-	if m.Version == "" || m.Commit == "" || m.ManifestSHA256 == "" || m.SchemaVersion <= 0 {
+	if m.Version == "" || m.Commit == "" || m.ManifestSHA256 == "" || (m.Channel != "agent" && m.SchemaVersion <= 0) {
 		return m, errors.New("install metadata incomplete")
 	}
 	return m, nil

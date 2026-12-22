@@ -30,7 +30,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	rest := args
 	if len(args) > 0 {
 		switch args[0] {
-		case "serve", "install", "install-core", "upgrade", "uninstall", "doctor", "version":
+		case "serve", "install", "install-core", "upgrade", "uninstall", "doctor", "status", "version":
 			sub = args[0]
 			rest = args[1:]
 		}
@@ -49,6 +49,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return runUninstall(rest, stdout, stderr)
 	case "doctor":
 		return runDoctor(rest, stdout, stderr)
+	case "status":
+		return runStatus(rest, stdout, stderr)
 	default:
 		return runServe(rest, stdout, stderr)
 	}
@@ -133,6 +135,9 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	coreGID := fs.String("core-gid", "", "numeric core service GID (optional alternative to core-group)")
 	rootDir := fs.String("root-dir", cfg.RootDir, "fixed /etc/h2mp root")
 	stateDir := fs.String("state-dir", cfg.StateDir, "helper state directory")
+	agentStateDir := fs.String("agent-state-dir", cfg.AgentStateDir, "fixed Agent state directory (node backups)")
+	authdRoot := fs.String("authd-root", cfg.AuthdRoot, "fixed authd config root (node backups)")
+	authdStateDir := fs.String("authd-state-dir", cfg.AuthdStateDir, "fixed authd state directory (node backups)")
 	systemctl := fs.String("systemctl", cfg.SystemctlPath, "fixed systemctl binary")
 	nft := fs.String("nft", cfg.NFTablesPath, "fixed nftables binary")
 	maxFrame := fs.Int("max-frame", cfg.MaxFrame, "maximum request frame bytes")
@@ -261,6 +266,9 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	}
 	cfg.RootDir = *rootDir
 	cfg.StateDir = *stateDir
+	cfg.AgentStateDir = *agentStateDir
+	cfg.AuthdRoot = *authdRoot
+	cfg.AuthdStateDir = *authdStateDir
 	cfg.SystemctlPath = *systemctl
 	cfg.NFTablesPath = *nft
 	cfg.MaxFrame = *maxFrame
@@ -272,6 +280,34 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	cfg.CoreUID = resolvedCoreUID
 	cfg.CoreGID = resolvedCoreGID
 	cfg.Logger = logger
+	installOpts := install.DefaultOptions()
+	installOpts.ConfigRoot = cfg.RootDir
+	installOpts.AgentConfigPath = filepath.Join(cfg.RootDir, "agent.json")
+	stateRoot := cfg.StateDir
+	if filepath.Base(filepath.Clean(stateRoot)) == "helper" {
+		stateRoot = filepath.Dir(filepath.Clean(stateRoot))
+	}
+	installOpts.StateRoot = stateRoot
+	installOpts.AgentStateRoot = cfg.AgentStateDir
+	installOpts.AuthdRoot = cfg.AuthdRoot
+	installOpts.AuthdStateRoot = cfg.AuthdStateDir
+	installOpts.RuntimeRoot = filepath.Dir(cfg.SocketPath)
+	installOpts.AuthdRuntimeRoot = "/run/h2mp-authd"
+	installOpts.AgentRuntimeRoot = "/run/h2mp-agent"
+	installOpts.SystemdRoot = "/etc/systemd/system"
+	installOpts.BinaryRoot = "/usr/local/lib/h2mp"
+	installOpts.CLIBinDir = "/usr/local/bin"
+	cfg.UpdateApplier = func(ctx context.Context, updateID, archivePath, publicKeyPath string) (map[string]any, error) {
+		result, err := install.ApplyAgentUpdateStage(ctx, installOpts, archivePath, publicKeyPath)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"version": result.Version, "commit": result.Commit, "channel": result.Channel,
+			"core_installed_sha256": result.CoreInstalledSHA256, "manifest_sha256": result.ManifestSHA256,
+			"restart_required": true,
+		}, nil
+	}
 	server, err := helper.NewServer(cfg)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
@@ -330,11 +366,78 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 	tenantName := fs.String("tenant-name", "", "default tenant name")
 	instanceName := fs.String("instance-name", "", "installation display name")
 	jsonOut := fs.Bool("json", false, "emit JSON result (never contains secrets)")
+	mode := fs.String("mode", "standalone", "install mode: standalone or agent")
+	controlPlaneURL := fs.String("control-plane-url", "", "Control Plane HTTPS URL (agent mode)")
+	cpCAFile := fs.String("cp-ca-file", "", "pinned Control Plane TLS CA PEM file (agent mode)")
+	tokenFile := fs.String("enrollment-token-file", "", "0600 file containing one-time enrollment token (agent mode)")
+	tokenFD := fs.Int("enrollment-token-fd", 0, "read one-time enrollment token from this file descriptor (agent mode)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() > 0 {
 		_, _ = fmt.Fprintln(stderr, "error: unexpected positional arguments")
+		return 2
+	}
+	installMode := strings.ToLower(strings.TrimSpace(*mode))
+	if installMode != "standalone" && installMode != "agent" {
+		_, _ = fmt.Fprintln(stderr, "error: --mode must be standalone or agent")
+		return 2
+	}
+	if installMode == "agent" {
+		if strings.TrimSpace(*bundle) == "" || strings.TrimSpace(*publicKey) == "" {
+			_, _ = fmt.Fprintln(stderr, "error: Agent install requires --bundle and --public-key")
+			return 2
+		}
+		if *tokenFile != "" && *tokenFD > 0 {
+			_, _ = fmt.Fprintln(stderr, "error: use only one of --enrollment-token-file or --enrollment-token-fd")
+			return 2
+		}
+		opts := install.DefaultOptions()
+		opts.BundleDir = *bundle
+		opts.PublicKeyPath = *publicKey
+		opts.ConfigRoot = *rootDir
+		opts.AgentConfigPath = filepath.Join(*rootDir, "agent.json")
+		opts.StateRoot = *stateDir
+		opts.MetadataPath = filepath.Join(*stateDir, "install.json")
+		opts.RuntimeRoot = *runtimeDir
+		opts.SystemdRoot = *systemdDir
+		opts.BinaryRoot = *binaryDir
+		opts.CLIBinDir = *cliBinDir
+		opts.Start = *start
+		opts.Output = stdout
+		if *jsonOut {
+			opts.Output = stderr
+		}
+		opts.ControlPlaneURL = strings.TrimSpace(*controlPlaneURL)
+		opts.CPCAPath = strings.TrimSpace(*cpCAFile)
+		opts.EnrollmentTokenPath = strings.TrimSpace(*tokenFile)
+		if *tokenFD > 0 {
+			f := os.NewFile(uintptr(*tokenFD), "enrollment-token-fd")
+			if f == nil {
+				_, _ = fmt.Fprintln(stderr, "error: invalid enrollment-token-fd")
+				return 2
+			}
+			data, readErr := io.ReadAll(io.LimitReader(f, 1025))
+			_ = f.Close()
+			if readErr != nil || len(data) > 1024 {
+				_, _ = fmt.Fprintln(stderr, "error: could not read enrollment token from fd")
+				return 2
+			}
+			opts.EnrollmentTokenBytes = data
+		}
+		result, err := install.InstallAgent(context.Background(), opts)
+		for i := range opts.EnrollmentTokenBytes {
+			opts.EnrollmentTokenBytes[i] = 0
+		}
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+		writeResult(stdout, *jsonOut, result, fmt.Sprintf("installed agent version=%s core_sha256=%s services_started=%v", result.Version, result.CoreInstalledSHA256, result.ServicesStarted))
+		return 0
+	}
+	if strings.TrimSpace(*controlPlaneURL) != "" || strings.TrimSpace(*cpCAFile) != "" || strings.TrimSpace(*tokenFile) != "" || *tokenFD > 0 {
+		_, _ = fmt.Fprintln(stderr, "error: Agent enrollment/Control Plane flags require --mode agent")
 		return 2
 	}
 	if strings.TrimSpace(*bundle) == "" {
@@ -404,12 +507,18 @@ func runUpgrade(args []string, stdout, stderr io.Writer) int {
 	backupPath := fs.String("backup", "", "pre-upgrade encrypted backup archive")
 	snapshotDir := fs.String("snapshot-dir", "", "pre-upgrade binary/unit snapshot directory")
 	confirm := fs.Bool("confirm", false, "confirm explicit rollback")
+	mode := fs.String("mode", "standalone", "upgrade mode: standalone or agent")
 	jsonOut := fs.Bool("json", false, "emit JSON result")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() > 0 {
 		_, _ = fmt.Fprintln(stderr, "error: unexpected positional arguments")
+		return 2
+	}
+	upgradeMode := strings.ToLower(strings.TrimSpace(*mode))
+	if upgradeMode != "standalone" && upgradeMode != "agent" {
+		_, _ = fmt.Fprintln(stderr, "error: --mode must be standalone or agent")
 		return 2
 	}
 	opts := install.DefaultOptions()
@@ -423,6 +532,14 @@ func runUpgrade(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintln(stderr, "error: explicit rollback requires --confirm")
 			return 2
 		}
+		if upgradeMode == "agent" {
+			if err := install.RollbackAgentUpgrade(opts, *snapshotDir); err != nil {
+				_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
+				return 1
+			}
+			writeResult(stdout, *jsonOut, map[string]any{"rolled_back": true, "channel": "agent"}, "Agent rollback completed")
+			return 0
+		}
 		opts.BackupPath = *backupPath
 		if err := install.RollbackUpgrade(context.Background(), opts, *snapshotDir); err != nil {
 			_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
@@ -433,10 +550,20 @@ func runUpgrade(args []string, stdout, stderr io.Writer) int {
 	}
 	opts.BundleDir = *bundle
 	opts.PublicKeyPath = *publicKey
-	result, err := install.Upgrade(context.Background(), opts)
+	var result install.Result
+	var err error
+	if upgradeMode == "agent" {
+		result, err = install.UpgradeAgent(context.Background(), opts)
+	} else {
+		result, err = install.Upgrade(context.Background(), opts)
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
+	}
+	if upgradeMode == "agent" {
+		writeResult(stdout, *jsonOut, result, fmt.Sprintf("upgraded agent %s -> %s", result.UpgradedFrom, result.Version))
+		return 0
 	}
 	writeResult(stdout, *jsonOut, result, fmt.Sprintf("upgraded %s -> %s schema=%d backup=%s", result.UpgradedFrom, result.Version, result.SchemaVersion, result.PreUpgradeBackup))
 	return 0
@@ -449,12 +576,18 @@ func runUninstall(args []string, stdout, stderr io.Writer) int {
 	purgeData := fs.Bool("purge-data", false, "also delete /var/lib/h2mp (database, master key, certs/backups) and authd state")
 	removeUsers := fs.Bool("remove-users", false, "also remove fixed H2MP service users/groups")
 	confirmPurge := fs.Bool("confirm-purge", false, "explicit confirmation for destructive purge options")
+	mode := fs.String("mode", "standalone", "uninstall mode: standalone or agent")
 	jsonOut := fs.Bool("json", false, "emit JSON result")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() > 0 {
 		_, _ = fmt.Fprintln(stderr, "error: unexpected positional arguments")
+		return 2
+	}
+	uninstallMode := strings.ToLower(strings.TrimSpace(*mode))
+	if uninstallMode != "standalone" && uninstallMode != "agent" {
+		_, _ = fmt.Fprintln(stderr, "error: --mode must be standalone or agent")
 		return 2
 	}
 	opts := install.DefaultOptions()
@@ -466,11 +599,17 @@ func runUninstall(args []string, stdout, stderr io.Writer) int {
 	if *jsonOut {
 		opts.Output = stderr
 	}
-	if err := install.Uninstall(opts); err != nil {
+	var err error
+	if uninstallMode == "agent" {
+		err = install.UninstallAgent(opts)
+	} else {
+		err = install.Uninstall(opts)
+	}
+	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
-	writeResult(stdout, *jsonOut, map[string]any{"uninstalled": true, "purge_config": *purgeConfig, "purge_data": *purgeData, "remove_users": *removeUsers}, "uninstalled")
+	writeResult(stdout, *jsonOut, map[string]any{"uninstalled": true, "channel": uninstallMode, "purge_config": *purgeConfig, "purge_data": *purgeData, "remove_users": *removeUsers}, "uninstalled")
 	return 0
 }
 
@@ -478,6 +617,7 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	jsonOut := fs.Bool("json", false, "emit JSON checks")
+	mode := fs.String("mode", "standalone", "doctor mode: standalone or agent")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -485,12 +625,68 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "error: unexpected positional arguments")
 		return 2
 	}
+	doctorMode := strings.ToLower(strings.TrimSpace(*mode))
+	if doctorMode != "standalone" && doctorMode != "agent" {
+		_, _ = fmt.Fprintln(stderr, "error: --mode must be standalone or agent")
+		return 2
+	}
 	opts := install.DefaultOptions()
-	checks, ok := install.Doctor(context.Background(), opts)
+	var checks []install.Check
+	var ok bool
+	if doctorMode == "agent" {
+		checks, ok = install.DoctorAgent(context.Background(), opts)
+	} else {
+		checks, ok = install.Doctor(context.Background(), opts)
+	}
 	if *jsonOut {
-		raw, _ := json.Marshal(map[string]any{"ok": ok, "checks": checks})
+		raw, _ := json.Marshal(map[string]any{"ok": ok, "channel": doctorMode, "checks": checks})
 		_, _ = fmt.Fprintln(stdout, string(raw))
 	} else {
+		for _, check := range checks {
+			status := "PASS"
+			if !check.OK {
+				status = "FAIL"
+			}
+			_, _ = fmt.Fprintf(stdout, "%s %s: %s\n", status, check.Name, check.Detail)
+		}
+	}
+	if !ok {
+		return 1
+	}
+	return 0
+}
+
+func runStatus(args []string, stdout, stderr io.Writer) int {
+	// status is a read-only posture/health alias; no state is mutated.
+	fs := flag.NewFlagSet("status", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	jsonOut := fs.Bool("json", false, "emit JSON checks")
+	mode := fs.String("mode", "standalone", "status mode: standalone or agent")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() > 0 {
+		_, _ = fmt.Fprintln(stderr, "error: unexpected positional arguments")
+		return 2
+	}
+	modeVal := strings.ToLower(strings.TrimSpace(*mode))
+	if modeVal != "standalone" && modeVal != "agent" {
+		_, _ = fmt.Fprintln(stderr, "error: --mode must be standalone or agent")
+		return 2
+	}
+	opts := install.DefaultOptions()
+	var checks []install.Check
+	var ok bool
+	if modeVal == "agent" {
+		checks, ok = install.DoctorAgent(context.Background(), opts)
+	} else {
+		checks, ok = install.Doctor(context.Background(), opts)
+	}
+	if *jsonOut {
+		raw, _ := json.Marshal(map[string]any{"ok": ok, "channel": modeVal, "checks": checks})
+		_, _ = fmt.Fprintln(stdout, string(raw))
+	} else {
+		_, _ = fmt.Fprintf(stdout, "channel=%s ok=%v checks=%d\n", modeVal, ok, len(checks))
 		for _, check := range checks {
 			status := "PASS"
 			if !check.OK {

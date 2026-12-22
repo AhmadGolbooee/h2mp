@@ -214,6 +214,13 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	if appCfg.RestoreDir == "" && driver == "sqlite" {
 		appCfg.RestoreDir = filepath.Join(filepath.Dir(cfg.DBPath), "restore-workspace")
 	}
+	if appCfg.UpdateDir == "" {
+		if appCfg.BackupDir != "" {
+			appCfg.UpdateDir = filepath.Join(appCfg.BackupDir, "updates")
+		} else {
+			appCfg.UpdateDir = filepath.Join(filepath.Dir(cfg.DBPath), "updates")
+		}
+	}
 	svc, err := app.New(app.Options{
 		Store: data, Clock: cfg.Clock, MasterKey: master, Config: appCfg, Version: cfg.Version,
 	})
@@ -307,7 +314,8 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		remoteAgent, err = agentremote.NewGateway(agentremote.Config{
 			Store: data, Engine: svc.Ops(), Clock: cfg.Clock, IDs: svc.IDs(), CA: ca,
 			HashToken: svc.HashEnrollmentToken, DesiredState: svc, AccountingTargets: svc,
-			Usage: svc, AuthdState: svc, Logger: logger, MaxPollsPerAgent: cfg.AgentMaxPolls,
+			Usage: svc, AuthdState: svc, BackupKeys: svc, UpdateArtifacts: svc,
+			Logger: logger, MaxPollsPerAgent: cfg.AgentMaxPolls,
 			CertificateTTL: cfg.AgentCertificateTTL, RotationOverlap: cfg.AgentRotationOverlap,
 		})
 		if err != nil {
@@ -409,6 +417,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 				}
 				if _, err := s.svc.RunDueScheduledJobs(callCtx, "server"); err != nil && serveCtx.Err() == nil && s.cfg.Logger != nil {
 					s.cfg.Logger.Error("scheduled_jobs_tick_failed")
+				}
+				if _, err := s.svc.RunRemoteLifecycleTick(callCtx, "server"); err != nil && serveCtx.Err() == nil && s.cfg.Logger != nil {
+					s.cfg.Logger.Error("remote_lifecycle_tick_failed")
 				}
 				cancel()
 			}

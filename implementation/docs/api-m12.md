@@ -41,3 +41,24 @@ listener (`--agent-listen`, `--agent-ca-dir`):
 All non-enroll endpoints require `X-H2MP-Agent-Id`, `X-H2MP-Request-Id`,
 `X-H2MP-Timestamp` (±5 min), strict bounded JSON and per-Agent replay checks.
 Agent certificate revocation is checked on every request.
+
+
+## M12 closure lifecycle routes
+
+| Method and path | Permission | Behavior |
+|---|---|---|
+| `POST /api/v1/servers/{id}/backups` | `backup:create` | Queues encrypted node backup via the server's Agent; returns 202 `{backup, operation_task_id}`. Backup key is generated/wrapped server-side, never in task parameters. |
+| `GET /api/v1/servers/{id}/backups` | `backup:read` | Lists node-scoped backups for the server. |
+| `POST /api/v1/backups/{id}/restore-remote` | `backup:restore` | Requires `{"confirmation":"RESTORE <backup-id>"}`; queues target-side restore; only verified target result marks it succeeded. |
+| `POST /api/v1/updates/bundles` | `update:apply` | Accepts JSON `{public_key_hex, archive_base64}` up to 96 MiB request/64 MiB decoded; verifies signed Agent-only bundle/Core pin before storage. |
+| `GET /api/v1/updates/bundles` | `update:read` | Lists verified update artifacts (no secrets). |
+| `POST /api/v1/updates/plans` | `update:apply` | Creates durable canary -> percentage -> rest update plan (`artifact_id`, optional `canary_percent`, `server_ids`, `health_gate_seconds`). |
+| `GET /api/v1/updates/plans` / `GET /api/v1/updates/plans/{id}` | `update:read` | Plan/target/wave status, errors and observed target versions. |
+| `POST /api/v1/updates/plans/{id}/abort` | `update:apply` | Aborts plan, halts later waves and cancels safely cancelable queued tasks. |
+
+Agent mTLS additions: `GET /agent/v1/backups/{id}/key` (owning server only;
+returns key for assigned backup/restore), `GET /agent/v1/updates/{id}/artifact`
+(tenant-scoped signed archive bytes). OpenAPI schemas added:
+`RemoteRestoreRequest`, `UploadUpdateBundleRequest`, `UpdatePlanRequest`,
+`AbortUpdatePlanRequest`. CLI additions: `h2mp backup create-remote|list-remote|restore-remote`,
+`h2mp update upload-bundle|bundles|plan|plans|plan-status|plan-abort`.

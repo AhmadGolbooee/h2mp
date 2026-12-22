@@ -784,6 +784,9 @@ func (s *Service) onTerminalTask(ctx context.Context, tx store.Store, scope doma
 	if strings.HasPrefix(task.Type, "network.") {
 		return s.onTerminalNetworkTask(ctx, tx, scope, task, s.now())
 	}
+	if strings.HasPrefix(task.Type, "backup.node.") || strings.HasPrefix(task.Type, "update.node.") {
+		return s.onRemoteLifecycleTask(ctx, tx, scope, task)
+	}
 	if !strings.HasPrefix(task.Type, "core.") {
 		return nil
 	}

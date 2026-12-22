@@ -35,19 +35,20 @@ type KDFParams struct {
 }
 
 type Manifest struct {
-	Version         int       `json:"version"`
-	CreatedAt       time.Time `json:"created_at"`
-	Scope           string    `json:"scope"`
-	KeyMode         string    `json:"key_mode"`
-	KDF             string    `json:"kdf"`
-	SaltB64         string    `json:"salt_b64,omitempty"`
-	KDFParams       KDFParams `json:"kdf_params,omitempty"`
-	NonceB64        string    `json:"nonce_b64"`
-	PlaintextSHA256 string    `json:"plaintext_sha256"`
-	PlaintextSize   int64     `json:"plaintext_size"`
-	SchemaVersion   int       `json:"schema_version"`
-	PlatformVersion string    `json:"platform_version"`
-	Database        string    `json:"database"`
+	Version         int               `json:"version"`
+	CreatedAt       time.Time         `json:"created_at"`
+	Scope           string            `json:"scope"`
+	KeyMode         string            `json:"key_mode"`
+	KDF             string            `json:"kdf"`
+	SaltB64         string            `json:"salt_b64,omitempty"`
+	KDFParams       KDFParams         `json:"kdf_params,omitempty"`
+	NonceB64        string            `json:"nonce_b64"`
+	PlaintextSHA256 string            `json:"plaintext_sha256"`
+	PlaintextSize   int64             `json:"plaintext_size"`
+	SchemaVersion   int               `json:"schema_version"`
+	PlatformVersion string            `json:"platform_version"`
+	Database        string            `json:"database"`
+	Meta            map[string]string `json:"meta,omitempty"`
 }
 
 func writeAtomic(path string, data []byte, mode os.FileMode) error {

@@ -135,3 +135,59 @@ real pinned Core echo → doctor ok.
 - Do not delete `backup-*`/`pre-upgrade-*` archives until verification and
   retention policy permit.
 - PostgreSQL/node backup and cross-node DR are not implemented in Mode A M11.
+
+
+## M12 additions: PostgreSQL backup/PITR and remote node lifecycle
+
+### PostgreSQL backup and PITR (`scripts/pg-backup.sh`)
+
+Operational prerequisites: PostgreSQL client tools matching the server major
+version (`pg_dump`, `pg_restore`, `psql`), `pg_basebackup`/`pg_ctl` for PITR,
+and a least-privilege DSN supplied from a `0600` file. Recovery keys are
+supplied via an environment variable name (`--recovery-key-env`), never argv or
+logs.
+
+- `backup`: consistent `pg_dump --format=custom --no-owner --no-privileges`,
+  `pg_restore --list` validation, AES-256-GCM/Argon2id encrypted archive with
+  metadata (schema/platform/PG server/dump versions, source DB, hashes) written
+  `0600` in a `0700` directory, then re-verified by decrypt/inspect.
+- `verify`: decrypts with recovery key, checks hashes/authenticated encryption
+  and `pg_restore --list`.
+- `restore`: requires `--confirm "RESTORE <archive-basename>"`; decrypts to a
+  `0600` staging file, verifies PostgreSQL major/schema compatibility, refuses
+  non-empty target databases unless `--allow-existing`, restores with
+  `--single-transaction --exit-on-error --no-owner --no-privileges`, and
+  verifies restored schema version/tables. Wrong key/tampered archive fails
+  before target mutation.
+- `base-backup` + `pitr-restore`: requires `archive_mode=on` and a protected
+  `archive_command`; `base-backup` takes a gzip tar base backup; `pitr-restore`
+  extracts to a fresh isolated data directory, creates `recovery.signal`,
+  configures `restore_command`, `recovery_target_time` and
+  `recovery_target_action=promote`, waits for promotion, and reports JSON
+  evidence. Missing/corrupt base/WAL fails closed and never claims success.
+
+Real PostgreSQL 16.2 verification (isolated WSL): encrypted logical backup +
+verify, wrong-key/tamper rejection, transactional restore into fresh database
+with schema v11 and marker row comparison, and WAL PITR recovering a row before
+the selected target time while excluding a post-target row. Evidence:
+`research/m12-evidence/postgres-backup-restore-pitr.log`; harness:
+`research/m12-evidence/closure/run_pg_closure.sh`.
+
+### Remote node backup/restore and signed updates
+
+- CP routes/CLI queue typed durable `backup.node.create`, `backup.node.restore`
+  and `update.node.apply` tasks; keys are wrapped with the master key in
+  `remote_lifecycle_records`, never stored in task parameters/logs.
+- Helper typed RPCs `backup.create|verify|restore` snapshot only fixed node
+  files into encrypted `h2mp-nodebackup-v1` archives (`0600` in helper state),
+  verify manifests/hashes/allowlisted paths, create a durable encrypted
+  pre-restore snapshot and roll back atomically on write failure.
+- Signed Agent-only update bundles are verified by CP on upload and by the
+  Agent/Helper again on target before applying via existing installer logic;
+  plans execute canary -> percentage -> rest waves, halt on any target failure,
+  and advance only after target task success plus Agent heartbeat version
+  verification. Abort cancels safely cancelable queued tasks.
+- Verified end-to-end on Linux with real signed bundle, installer, helper,
+  Agent runtime and mTLS gateway
+  (`research/m12-evidence/closure/remote-lifecycle-integration.log`). Full VM
+  matrix live systemd activation remains M13 scope.

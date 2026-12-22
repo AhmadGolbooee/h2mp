@@ -392,3 +392,105 @@ func (r agentCredentialRepo) CreateAgent(ctx context.Context, scope domain.Tenan
 	})
 	return out, err
 }
+
+type remoteLifecycleRepo struct{ s *Store }
+
+func (s *Store) RemoteLifecycle() store.RemoteLifecycleRepository {
+	return remoteLifecycleRepo{s: s}
+}
+
+func (r remoteLifecycleRepo) Create(ctx context.Context, scope domain.TenantScope, record domain.RemoteLifecycleRecord) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if record.TenantID == "" {
+		record.TenantID = scope.TenantID
+	}
+	if record.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "record tenant does not match scope")
+	}
+	if err := record.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO remote_lifecycle_records
+		(tenant_id, kind, id, status, payload, created_at, updated_at, version)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		string(record.TenantID), record.Kind, record.ID, record.Status, record.Payload,
+		record.CreatedAt.UTC(), record.UpdatedAt.UTC(), record.Version)
+	return store.MapError(err)
+}
+
+func (r remoteLifecycleRepo) Get(ctx context.Context, scope domain.TenantScope, kind, id string) (domain.RemoteLifecycleRecord, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.RemoteLifecycleRecord{}, err
+	}
+	var out domain.RemoteLifecycleRecord
+	row := r.s.q().QueryRowContext(ctx, `SELECT tenant_id, kind, id, status, payload, created_at, updated_at, version
+		FROM remote_lifecycle_records WHERE tenant_id = $1 AND kind = $2 AND id = $3`,
+		string(scope.TenantID), strings.TrimSpace(kind), strings.TrimSpace(id))
+	if err := row.Scan(&out.TenantID, &out.Kind, &out.ID, &out.Status, &out.Payload, &out.CreatedAt, &out.UpdatedAt, &out.Version); err != nil {
+		return out, store.MapError(err)
+	}
+	out.CreatedAt = out.CreatedAt.UTC()
+	out.UpdatedAt = out.UpdatedAt.UTC()
+	return out, nil
+}
+
+func (r remoteLifecycleRepo) Update(ctx context.Context, scope domain.TenantScope, record domain.RemoteLifecycleRecord) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if record.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "record tenant does not match scope")
+	}
+	if err := record.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE remote_lifecycle_records
+		SET status = $1, payload = $2, updated_at = $3, version = version + 1
+		WHERE tenant_id = $4 AND kind = $5 AND id = $6 AND version = $7`,
+		record.Status, record.Payload, record.UpdatedAt.UTC(),
+		string(scope.TenantID), record.Kind, record.ID, record.Version)
+	if err != nil {
+		return store.MapError(err)
+	}
+	if err := requireAffected(res); err != nil {
+		return domain.ConflictError("remote lifecycle record changed concurrently")
+	}
+	return nil
+}
+
+func (r remoteLifecycleRepo) List(ctx context.Context, scope domain.TenantScope, kind string, limit int) ([]domain.RemoteLifecycleRecord, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	limit = pgLimit(limit, 50, 200)
+	query := `SELECT tenant_id, kind, id, status, payload, created_at, updated_at, version
+		FROM remote_lifecycle_records WHERE tenant_id = $1`
+	args := []any{string(scope.TenantID)}
+	if strings.TrimSpace(kind) != "" {
+		query += ` AND kind = $2`
+		args = append(args, strings.TrimSpace(kind))
+		query += ` ORDER BY updated_at DESC, id DESC LIMIT $3`
+		args = append(args, limit)
+	} else {
+		query += ` ORDER BY updated_at DESC, id DESC LIMIT $2`
+		args = append(args, limit)
+	}
+	rows, err := r.s.q().QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.RemoteLifecycleRecord
+	for rows.Next() {
+		var item domain.RemoteLifecycleRecord
+		if err := rows.Scan(&item.TenantID, &item.Kind, &item.ID, &item.Status, &item.Payload, &item.CreatedAt, &item.UpdatedAt, &item.Version); err != nil {
+			return nil, store.MapError(err)
+		}
+		item.CreatedAt = item.CreatedAt.UTC()
+		item.UpdatedAt = item.UpdatedAt.UTC()
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}

@@ -47,25 +47,30 @@ const (
 
 // Operation identifiers are a closed enum.
 const (
-	OpPing             = "ping"
-	OpStatusGet        = "status.get"
-	OpConfigWrite      = "config.write"
-	OpCertWrite        = "cert.write"
-	OpCoreConfigWrite  = "core.config.write"
-	OpCoreCertWrite    = "core.cert.write"
-	OpCoreBinaryVerify = "core.binary.verify"
-	OpServiceStart     = "service.start"
-	OpServiceStop      = "service.stop"
-	OpServiceRestart   = "service.restart"
-	OpServiceReload    = "service.reload"
-	OpServiceStatus    = "service.status"
-	OpFirewallSnapshot = "firewall.snapshot"
-	OpFirewallPlan     = "firewall.plan"
-	OpFirewallApply    = "firewall.apply"
-	OpFirewallRollback = "firewall.rollback"
-	OpFirewallObserve  = "firewall.observe"
-	OpNetworkPortCheck = "network.ports.check"
-	OpDiagnosticsRead  = "diagnostics.read"
+	OpPing               = "ping"
+	OpStatusGet          = "status.get"
+	OpConfigWrite        = "config.write"
+	OpCertWrite          = "cert.write"
+	OpCoreConfigWrite    = "core.config.write"
+	OpCoreCertWrite      = "core.cert.write"
+	OpCoreBinaryVerify   = "core.binary.verify"
+	OpServiceStart       = "service.start"
+	OpServiceStop        = "service.stop"
+	OpServiceRestart     = "service.restart"
+	OpServiceReload      = "service.reload"
+	OpServiceStatus      = "service.status"
+	OpFirewallSnapshot   = "firewall.snapshot"
+	OpFirewallPlan       = "firewall.plan"
+	OpFirewallApply      = "firewall.apply"
+	OpFirewallRollback   = "firewall.rollback"
+	OpFirewallObserve    = "firewall.observe"
+	OpNetworkPortCheck   = "network.ports.check"
+	OpDiagnosticsRead    = "diagnostics.read"
+	OpNodeBackupCreate   = "backup.create"
+	OpNodeBackupVerify   = "backup.verify"
+	OpNodeBackupRestore  = "backup.restore"
+	OpNodeUpdateApply    = "update.apply"
+	OpNodeUpdateActivate = "update.activate"
 )
 
 var knownOps = map[string]bool{
@@ -73,8 +78,13 @@ var knownOps = map[string]bool{
 	OpCoreConfigWrite: true, OpCoreCertWrite: true, OpCoreBinaryVerify: true,
 	OpServiceStart: true, OpServiceStop: true, OpServiceRestart: true, OpServiceReload: true, OpServiceStatus: true,
 	OpFirewallSnapshot: true, OpFirewallPlan: true, OpFirewallApply: true, OpFirewallRollback: true, OpFirewallObserve: true,
-	OpNetworkPortCheck: true,
-	OpDiagnosticsRead:  true,
+	OpNetworkPortCheck:   true,
+	OpDiagnosticsRead:    true,
+	OpNodeBackupCreate:   true,
+	OpNodeBackupVerify:   true,
+	OpNodeBackupRestore:  true,
+	OpNodeUpdateApply:    true,
+	OpNodeUpdateActivate: true,
 }
 
 var (
@@ -147,6 +157,17 @@ type rollbackParams struct {
 
 type diagnosticsParams struct {
 	Topic string `json:"topic"`
+}
+
+type nodeBackupParams struct {
+	BackupID string `json:"backup_id"`
+	KeyHex   string `json:"key_hex"`
+}
+
+type nodeUpdateParams struct {
+	UpdateID     string `json:"update_id"`
+	BundleSHA256 string `json:"bundle_sha256"`
+	PublicKeyHex string `json:"public_key_hex"`
 }
 
 type parsedRequest struct {

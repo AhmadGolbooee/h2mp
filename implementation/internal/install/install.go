@@ -41,10 +41,10 @@ var (
 	stopServicesForInstall    = stopServices
 )
 
-func validateVerifiedBundle(v release.VerifiedBundle) error {
+func validateVerifiedBundleForChannel(v release.VerifiedBundle, channel string) error {
 	m := v.Manifest
-	if m.Channel != "standalone" || m.OS != "linux" || m.Arch != "amd64" {
-		return fmt.Errorf("unsupported bundle target %s %s/%s (channel %s)", m.Channel, m.OS, m.Arch, m.Channel)
+	if m.Channel != channel || m.OS != "linux" || m.Arch != "amd64" {
+		return fmt.Errorf("unsupported bundle target %s %s/%s (channel %s, want %s)", m.Channel, m.OS, m.Arch, m.Channel, channel)
 	}
 	if _, err := release.CompareVersions(m.Version, m.Version); err != nil {
 		return errors.New("bundle version is not a supported semantic version")
@@ -56,20 +56,24 @@ func validateVerifiedBundle(v release.VerifiedBundle) error {
 	if m.CoreVersion != pin.Version || m.CoreCommit != pin.Commit || m.CoreSHA256 != pin.SHA256 || m.CoreSize != pin.Size {
 		return errors.New("bundle Core pin does not match the approved Hysteria v2.14.1 artifact")
 	}
-	for _, name := range requiredBinaries {
-		if _, ok := v.Artifacts["bin/"+name]; !ok {
-			return fmt.Errorf("bundle missing bin/%s", name)
-		}
+	return release.ValidateBundleArtifacts(m)
+}
+
+func validateVerifiedBundle(v release.VerifiedBundle) error {
+	return validateVerifiedBundleForChannel(v, release.ChannelStandalone)
+}
+
+// VerifyAgentBundle verifies a signed Agent-only release bundle and its
+// channel-specific layout (no h2mp-server binary or unit).
+func VerifyAgentBundle(bundleDir, publicKeyPath string) (release.VerifiedBundle, error) {
+	v, err := release.VerifyBundleDirectory(bundleDir, publicKeyPath)
+	if err != nil {
+		return v, err
 	}
-	if _, ok := v.Artifacts["core/hysteria-linux-amd64"]; !ok {
-		return errors.New("bundle missing core/hysteria-linux-amd64")
+	if err := validateVerifiedBundleForChannel(v, release.ChannelAgent); err != nil {
+		return v, err
 	}
-	for _, name := range requiredUnits {
-		if _, ok := v.Artifacts["units/"+name]; !ok {
-			return fmt.Errorf("bundle missing units/%s", name)
-		}
-	}
-	return nil
+	return v, nil
 }
 
 // VerifyBundle verifies a signed release bundle against an explicit trusted

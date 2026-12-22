@@ -26,7 +26,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	rest := args
 	if len(args) > 0 {
 		switch args[0] {
-		case "serve", "bootstrap", "keygen", "version":
+		case "serve", "bootstrap", "keygen", "version", "pg-archive":
 			sub = args[0]
 			rest = args[1:]
 		}
@@ -37,6 +37,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "keygen":
 		return runKeygen(rest, stdout, stderr)
+	case "pg-archive":
+		return runPGArchive(rest, stdout, stderr)
 	case "bootstrap":
 		return runBootstrap(rest, stdout, stderr)
 	default:

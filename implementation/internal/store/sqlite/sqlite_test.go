@@ -37,8 +37,8 @@ func newSQLiteEnv(t *testing.T) *storetest.Env {
 	if err != nil {
 		t.Fatalf("migrate sqlite: %v", err)
 	}
-	if version != 10 {
-		t.Fatalf("migrated version=%d, want 10", version)
+	if version != 11 {
+		t.Fatalf("migrated version=%d, want 11", version)
 	}
 	exec := func(t *testing.T, query string, args ...any) error {
 		t.Helper()
@@ -169,11 +169,11 @@ func TestSQLiteMigrationLifecycle(t *testing.T) {
 			t.Fatalf("tenants table missing after v1: %v", err)
 		}
 		v, err = st.Migrate(ctx, 0)
-		if err != nil || v != 10 {
+		if err != nil || v != 11 {
 			t.Fatalf("upgrade to latest: v=%d err=%v", v, err)
 		}
 		v, err = st.Migrate(ctx, 0)
-		if err != nil || v != 10 {
+		if err != nil || v != 11 {
 			t.Fatalf("rerun no-op: v=%d err=%v", v, err)
 		}
 		var tableCount int
@@ -431,7 +431,7 @@ func TestSQLiteM2MigrationBackfillsExistingAuditRows(t *testing.T) {
 	id1, id2 := mustNewID(t), mustNewID(t)
 	h1 := insertExisting(id1, now.Add(time.Second), "a.event", "")
 	insertExisting(id2, now.Add(2*time.Second), "b.event", h1)
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 10 {
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 11 {
 		t.Fatalf("upgrade to latest: v=%d err=%v", v, err)
 	}
 	var seq1, seq2 int64
@@ -482,7 +482,7 @@ func TestSQLiteM7MigrationUpgradeAndBackupRestore(t *testing.T) {
 	exec(`INSERT INTO traffic_quotas (id, tenant_id, subject_type, subject_id, period, limit_bytes, reset_anchor, action, enabled, created_at, updated_at, version) VALUES (?, ?, 'user', ?, 'monthly', 123456, '2026-01-01T00:00:00Z', 'block_auth', 1, ?, ?, 1)`, string(quotaID), string(tenantID), string(userID), ts, ts)
 	// Upgrade forward-only to M7 schema v6.
 	v, err := st.Migrate(ctx, 0)
-	if err != nil || v != 10 {
+	if err != nil || v != 11 {
 		t.Fatalf("upgrade M6->M7: v=%d err=%v", v, err)
 	}
 	// Existing quota data preserved; zero limit now accepted.
@@ -502,7 +502,7 @@ func TestSQLiteM7MigrationUpgradeAndBackupRestore(t *testing.T) {
 		}
 	}
 	// Rerun is a no-op and checksum guarded.
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 10 {
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 11 {
 		t.Fatalf("rerun migration: v=%d err=%v", v, err)
 	}
 	// Online backup of upgraded DB restores with M7 tables, quota and integrity.
@@ -518,7 +518,7 @@ func TestSQLiteM7MigrationUpgradeAndBackupRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer restored.Close()
-	if v, err := restored.SchemaVersion(ctx); err != nil || v != 10 {
+	if v, err := restored.SchemaVersion(ctx); err != nil || v != 11 {
 		t.Fatalf("backup schema version=%d err=%v", v, err)
 	}
 	var count int
@@ -568,7 +568,7 @@ func TestSQLiteM8MigrationUpgradeAndBackupRestore(t *testing.T) {
 		string(subID), string(tenantID), string(userID), string(profileID), hash, ts)
 	// Upgrade forward-only to M8 schema v7.
 	v, err := st.Migrate(ctx, 0)
-	if err != nil || v != 10 {
+	if err != nil || v != 11 {
 		t.Fatalf("upgrade M7->M8: v=%d err=%v", v, err)
 	}
 	scope := mustScope(t, tenantID)
@@ -592,7 +592,7 @@ func TestSQLiteM8MigrationUpgradeAndBackupRestore(t *testing.T) {
 	if err != nil || updated.Version != 2 {
 		t.Fatalf("updated version=%d err=%v", updated.Version, err)
 	}
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 10 {
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 11 {
 		t.Fatalf("rerun migration: v=%d err=%v", v, err)
 	}
 	backupPath := filepath.Join(dir, "backup-m8.db")
@@ -607,7 +607,7 @@ func TestSQLiteM8MigrationUpgradeAndBackupRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer restored.Close()
-	if v, err := restored.SchemaVersion(ctx); err != nil || v != 10 {
+	if v, err := restored.SchemaVersion(ctx); err != nil || v != 11 {
 		t.Fatalf("restored schema version=%d err=%v", v, err)
 	}
 	restoredSub, err := restored.Subscriptions().Get(ctx, scope, subID)

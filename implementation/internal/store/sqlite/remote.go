@@ -406,3 +406,115 @@ func (r agentCredentialRepo) CreateAgent(ctx context.Context, scope domain.Tenan
 	})
 	return out, err
 }
+
+type remoteLifecycleRepo struct{ s *Store }
+
+func (s *Store) RemoteLifecycle() store.RemoteLifecycleRepository {
+	return remoteLifecycleRepo{s: s}
+}
+
+func (r remoteLifecycleRepo) Create(ctx context.Context, scope domain.TenantScope, record domain.RemoteLifecycleRecord) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if record.TenantID == "" {
+		record.TenantID = scope.TenantID
+	}
+	if record.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "record tenant does not match scope")
+	}
+	if err := record.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO remote_lifecycle_records
+		(tenant_id, kind, id, status, payload, created_at, updated_at, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(record.TenantID), record.Kind, record.ID, record.Status, record.Payload,
+		formatTS(record.CreatedAt), formatTS(record.UpdatedAt), record.Version)
+	return store.MapError(err)
+}
+
+func (r remoteLifecycleRepo) Get(ctx context.Context, scope domain.TenantScope, kind, id string) (domain.RemoteLifecycleRecord, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.RemoteLifecycleRecord{}, err
+	}
+	var out domain.RemoteLifecycleRecord
+	var created, updated string
+	row := r.s.q().QueryRowContext(ctx, `SELECT tenant_id, kind, id, status, payload, created_at, updated_at, version
+		FROM remote_lifecycle_records WHERE tenant_id = ? AND kind = ? AND id = ?`,
+		string(scope.TenantID), strings.TrimSpace(kind), strings.TrimSpace(id))
+	if err := row.Scan(&out.TenantID, &out.Kind, &out.ID, &out.Status, &out.Payload, &created, &updated, &out.Version); err != nil {
+		return out, store.MapError(err)
+	}
+	var err error
+	if out.CreatedAt, err = parseTS(created); err != nil {
+		return out, err
+	}
+	if out.UpdatedAt, err = parseTS(updated); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+func (r remoteLifecycleRepo) Update(ctx context.Context, scope domain.TenantScope, record domain.RemoteLifecycleRecord) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if record.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "record tenant does not match scope")
+	}
+	if err := record.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE remote_lifecycle_records
+		SET status = ?, payload = ?, updated_at = ?, version = version + 1
+		WHERE tenant_id = ? AND kind = ? AND id = ? AND version = ?`,
+		record.Status, record.Payload, formatTS(record.UpdatedAt),
+		string(scope.TenantID), record.Kind, record.ID, record.Version)
+	if err != nil {
+		return store.MapError(err)
+	}
+	if err := requireAffected(res); err != nil {
+		return domain.ConflictError("remote lifecycle record changed concurrently")
+	}
+	return nil
+}
+
+func (r remoteLifecycleRepo) List(ctx context.Context, scope domain.TenantScope, kind string, limit int) ([]domain.RemoteLifecycleRecord, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	query := `SELECT tenant_id, kind, id, status, payload, created_at, updated_at, version
+		FROM remote_lifecycle_records WHERE tenant_id = ?`
+	args := []any{string(scope.TenantID)}
+	if strings.TrimSpace(kind) != "" {
+		query += ` AND kind = ?`
+		args = append(args, strings.TrimSpace(kind))
+	}
+	query += ` ORDER BY updated_at DESC, id DESC LIMIT ?`
+	args = append(args, limit)
+	rows, err := r.s.q().QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.RemoteLifecycleRecord
+	for rows.Next() {
+		var item domain.RemoteLifecycleRecord
+		var created, updated string
+		if err := rows.Scan(&item.TenantID, &item.Kind, &item.ID, &item.Status, &item.Payload, &created, &updated, &item.Version); err != nil {
+			return nil, store.MapError(err)
+		}
+		if item.CreatedAt, err = parseTS(created); err != nil {
+			return nil, err
+		}
+		if item.UpdatedAt, err = parseTS(updated); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}

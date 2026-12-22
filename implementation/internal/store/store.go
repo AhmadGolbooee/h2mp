@@ -45,6 +45,7 @@ type Store interface {
 	Assignments() AgentAssignmentRepository
 	Servers() ServerRepository
 	AgentCredentials() AgentCredentialRepository
+	RemoteLifecycle() RemoteLifecycleRepository
 	LocalAgents() LocalAgentRepository
 	CoreVersions() CoreVersionRepository
 	Instances() InstanceRepository
@@ -251,6 +252,15 @@ type AgentCredentialRepository interface {
 	Revoke(ctx context.Context, scope domain.TenantScope, id domain.ID, revokedAt time.Time, reason string) error
 	RevokeAllForServer(ctx context.Context, scope domain.TenantScope, serverID domain.ID, revokedAt time.Time, reason string) (int64, error)
 	CreateAgent(ctx context.Context, scope domain.TenantScope, serverID, agentID domain.ID, protocolVersion, agentVersion, osName, arch string, capabilities []string, at time.Time) (domain.LocalAgent, error)
+}
+
+// RemoteLifecycleRepository persists wrapped node-backup keys, signed update
+// artifacts and durable coordinated update plans.
+type RemoteLifecycleRepository interface {
+	Create(ctx context.Context, scope domain.TenantScope, record domain.RemoteLifecycleRecord) error
+	Get(ctx context.Context, scope domain.TenantScope, kind, id string) (domain.RemoteLifecycleRecord, error)
+	Update(ctx context.Context, scope domain.TenantScope, record domain.RemoteLifecycleRecord) error
+	List(ctx context.Context, scope domain.TenantScope, kind string, limit int) ([]domain.RemoteLifecycleRecord, error)
 }
 
 // LocalAgentRepository manages the Mode A local Server/ServerAgent identity.
