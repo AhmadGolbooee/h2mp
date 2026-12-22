@@ -1,0 +1,15 @@
+﻿===== HELPER WINDOW =====
+{"time":"2026-12-22T02:32:14.682059386Z","level":"INFO","msg":"helper_peer","service":"h2mp-helper","version":"1.0.0-m11","uid":994,"gid":988,"pid":2053,"allowed":true}
+{"time":"2026-12-22T02:32:14.682183536Z","level":"INFO","msg":"helper_request","service":"h2mp-helper","version":"1.0.0-m11","uid":994,"gid":988,"bytes":902}
+{"time":"2026-12-22T02:32:14.685960799Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11","id":"task-01a29b97-9e23-7d8e-8e54-67a31d589734-1-2","op":"core.cert.write","outcome":"ok","duration_ms":3}
+{"time":"2026-12-22T02:32:14.686212556Z","level":"INFO","msg":"helper_request","service":"h2mp-helper","version":"1.0.0-m11","uid":994,"gid":988,"bytes":448}
+{"time":"2026-12-22T02:32:14.689389162Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11","id":"task-01a29b97-9e23-7d8e-8e54-67a31d589734-1-3","op":"core.cert.write","outcome":"ok","duration_ms":3}
+{"time":"2026-12-22T02:32:14.689802111Z","level":"INFO","msg":"helper_request","service":"h2mp-helper","version":"1.0.0-m11","uid":994,"gid":988,"bytes":82}
+{"time":"2026-12-22T02:32:14.703084018Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11","id":"task-core-health-1-101","op":"service.status","outcome":"ok","duration_ms":13}
+===== AGENT STATUS FILE =====
+{"agent_version":"1.0.0-m11","protocol_version":"1.0","state":"running","agent_id":"01a29b93-e8dc-7b67-a53e-039272377173","server_id":"01a29b93-e8dc-74c4-98b2-91326f799b4e","capabilities":["diagnostics.collect","test.echo","test.helper_ping","core.config.apply","core.instance.start","core.instance.stop","core.instance.restart","core.instance.status","core.sessions.list","core.sessions.kick","network.firewall.observe","network.firewall.apply","network.firewall.rollback","network.ports.check"],"last_heartbeat_at":"2026-12-22T02:35:22.090941768Z","last_poll_at":"2026-12-22T02:32:14.658002975Z","pending_audit":43,"pending_usage":0,"journal_entries":2,"started_at":"2026-12-22T02:28:11.600044313Z","updated_at":"2026-12-22T02:35:22.093512432Z"}
+===== HELPER UNIT =====
+ExecStart=/usr/local/lib/h2mp/h2mp-helper serve --socket /run/h2mp/helper.sock --socket-mode 0660 --socket-group h2mp-agent --allowed-user h2mp-agent --root-dir /etc/h2mp --state-dir /var/lib/h2mp/helper --core-user hysteria --core-group hysteria
+ProtectSystem=strict
+ProtectControlGroups=yes
+ReadWritePaths=/etc/h2mp /var/lib/h2mp -/run/h2mp

@@ -1,0 +1,7 @@
+﻿PASS: backup create id=01a29ba7-a728-771b-a910-6eb620fa76cc top_keys=created_at,created_by,encryption,expires_at,id,key_fingerprint,location,manifest_sha256,platform_version,schema_version,scope,size_bytes,status,storage,tenant_id
+PASS: backup show id=01a29ba7-a728-771b-a910-6eb620fa76cc
+PASS: backup verify verified=true
+PASS: backup verify with wrong key rejected (verified=false)
+PASS: backup preview
+PASS: backup restore isolated workspace live_cutover=false
+PASS: backup restore-history items=1

@@ -1,0 +1,26 @@
+﻿[h2mp] platform check passed: Ubuntu 24.04 amd64, systemd 255 (255.4-1ubuntu8.1), nftables v1.0.9 (Old Doc Yak #3) (M11 tested matrix: Ubuntu 24.04 amd64 WSL2)
+[h2mp] disk space check passed: 7666704 KiB available on /var/lib
+[h2mp] using supplied local release archive
+[h2mp] VERIFIED version=1.0.0-m11.1 commit=f8c01fe07818fab9eb8750fe71c150df2e599373 manifest_sha256=53ffbfd96d2c207532df114664c9d4f364be9bb5c8236aef33cf774af8d943a7 public_key_fingerprint_sha256=ee3236d336f03518e2299a0b43eb9351a24ece9925c23be2cb10f88833f9d206
+[h2mp] invoking approved signed-bundle upgrade (h2mp-helper upgrade)
+UPGRADED from=1.0.0-m11 to=1.0.0-m11.1 schema=9 pre_upgrade_backup=/var/lib/h2mp/backups/pre-upgrade-1.0.0-m11-20261222T024825Z.h2mpbak
+[h2mp] pre-upgrade snapshot: /var/lib/h2mp/upgrade-snapshots/pre-20261222T024825Z
+[h2mp] upgrade completed: H2MP 1.0.0-m11.1 schema 9; Core pinned v2.14.1 verified; doctor passed
+UPGRADE_OK
+{
+  "version": "1.0.0-m11.1",
+  "commit": "f8c01fe07818fab9eb8750fe71c150df2e599373",
+  "build_date": "2026-12-22T02:45:38Z",
+  "channel": "standalone",
+  "os": "linux",
+  "arch": "amd64",
+  "min_version": "1.0.0-m10",
+  "schema_version": 9,
+  "manifest_sha256": "53ffbfd96d2c207532df114664c9d4f364be9bb5c8236aef33cf774af8d943a7",
+  "core_version": "v2.14.1",
+  "core_commit": "9e099131c474a699d2c310bab676d0d717c497f0",
+  "core_sha256": "a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2",
+  "core_size": 25313440,
+  "installed_at": "2026-12-22T02:28:09Z",
+  "updated_at": "2026-12-22T02:48:26Z"
+}

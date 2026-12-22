@@ -1,0 +1,48 @@
+﻿===== HELPER TASK =====
+{"time":"2026-12-22T02:32:14.685960799Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11","id":"task-01a29b97-9e23-7d8e-8e54-67a31d589734-1-2","op":"core.cert.write","outcome":"ok","duration_ms":3}
+{"time":"2026-12-22T02:32:14.689389162Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11","id":"task-01a29b97-9e23-7d8e-8e54-67a31d589734-1-3","op":"core.cert.write","outcome":"ok","duration_ms":3}
+===== AGENT TASK =====
+{"time":"2026-12-22T02:32:14.708162436Z","level":"ERROR","msg":"agent_task_failed","service":"h2mp-agent","version":"1.0.0-m11","task_id":"01a29b97-9e23-7d8e-8e54-67a31d589734","attempt":1,"type":"core.config.apply","error_class":"permanent","code":"core_config_write_failed"}
+===== CERT INVENTORY =====
+{
+  "id": "01a29b97-9e23-7d8e-8e54-67a31d589734",
+  "type": "core.config.apply",
+  "target_type": "instance",
+  "target_id": "01a29b95-a459-7587-a87a-905c66dcef33",
+  "server_id": "01a29b93-e8dc-74c4-98b2-91326f799b4e",
+  "status": "failed",
+  "attempt": 1,
+  "max_attempts": 1,
+  "parameters": {
+    "instance_id": "01a29b95-a459-7587-a87a-905c66dcef33",
+    "generation": 2,
+    "config_sha256": "76e5fb44806929faf7b202fe061dbbf8bdc75d76d8e7b04e9f4f2d2faf03b59c",
+    "certificate_fingerprint": "a82646d0214d307da1d3ee1e78ea0e16ee4f300ab3d4257bbbb1519c1d7910b3",
+    "previous_generation": 1,
+    "previous_config_sha256": "76e5fb44806929faf7b202fe061dbbf8bdc75d76d8e7b04e9f4f2d2faf03b59c",
+    "previous_certificate_fingerprint": "3f078a9cb0554d06e19d5f362afe6237165f0f144f6ff0267acea4e00188fcae"
+  },
+  "preconditions": {
+    "expected_generation": 1,
+    "expected_config_sha256": "76e5fb44806929faf7b202fe061dbbf8bdc75d76d8e7b04e9f4f2d2faf03b59c"
+  },
+  "result": {
+    "applied": false,
+    "certificate_fingerprint": "a82646d0214d307da1d3ee1e78ea0e16ee4f300ab3d4257bbbb1519c1d7910b3",
+    "certificate_reloaded": false,
+    "config_sha256": "76e5fb44806929faf7b202fe061dbbf8bdc75d76d8e7b04e9f4f2d2faf03b59c",
+    "generation": 2,
+    "healthy": false,
+    "instance_id": "01a29b95-a459-7587-a87a-905c66dcef33",
+    "instance_name": "edge",
+    "restarted": false,
+    "rolled_back": true,
+    "rolled_back_generation": 1,
+    "stats_ok": false
+  },
+  "error_code": "core_config_write_failed",
+  "error_message": "core certificate update failed; rolled back",
+  "created_at": "2026-12-22T02:32:14.627737747Z",
+  "started_at": "2026-12-22T02:32:14.649965745Z",
+  "completed_at": "2026-12-22T02:32:14.711855999Z"
+}

@@ -1,0 +1,97 @@
+﻿===== INSTALL =====
+{
+  "version": "1.0.0-m11.1",
+  "commit": "f8c01fe07818fab9eb8750fe71c150df2e599373",
+  "build_date": "2026-12-22T02:45:38Z",
+  "channel": "standalone",
+  "os": "linux",
+  "arch": "amd64",
+  "min_version": "1.0.0-m10",
+  "schema_version": 9,
+  "manifest_sha256": "53ffbfd96d2c207532df114664c9d4f364be9bb5c8236aef33cf774af8d943a7",
+  "core_version": "v2.14.1",
+  "core_commit": "9e099131c474a699d2c310bab676d0d717c497f0",
+  "core_sha256": "a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2",
+  "core_size": 25313440,
+  "installed_at": "2026-12-22T02:28:09Z",
+  "updated_at": "2026-12-22T02:48:26Z"
+}
+===== VERSION =====
+1.0.0-m11.1
+h2mp version 1.0.0-m11.1 (commit f8c01fe07818fab9eb8750fe71c150df2e599373, date 2026-12-22T02:45:38Z, dirty false, go1.27.3, linux/amd64)
+===== UNITS =====
+h2mp-authd.service active=active enabled=enabled
+h2mp-server.service active=active enabled=enabled
+h2mp-helper.service active=active enabled=enabled
+h2mp-agent.service active=active enabled=enabled
+h2mp-instance@edge.service active=active enabled=enabled
+===== HEALTH =====
+{"status":"ok"}
+{"status":"ready"}
+===== LISTENERS =====
+Netid State  Recv-Q Send-Q        Local Address:Port  Peer Address:PortProcess                                   
+udp   UNCONN 0      0                127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=291,fd=16))
+udp   UNCONN 0      0             127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=291,fd=14))
+udp   UNCONN 0      0      109.248.162.160%eth0:68         0.0.0.0:*    users:(("systemd-network",pid=398,fd=22))
+udp   UNCONN 0      0                   0.0.0.0:24443      0.0.0.0:*    users:(("hysteria",pid=3491,fd=3))       
+tcp   LISTEN 0      4096             127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=291,fd=17))
+tcp   LISTEN 0      128               127.0.0.1:29001      0.0.0.0:*    users:(("hysteria",pid=3491,fd=6))       
+tcp   LISTEN 0      128               127.0.0.1:8080       0.0.0.0:*    users:(("h2mp-server",pid=3433,fd=8))    
+tcp   LISTEN 0      128               127.0.0.1:20000      0.0.0.0:*    users:(("h2mp-authd",pid=3418,fd=6))     
+tcp   LISTEN 0      4096          127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=291,fd=15))
+tcp   LISTEN 0      4096                      *:22               *:*    users:(("sshd",pid=1340,fd=3),("systemd",pid=1,fd=92))
+===== FIREWALL =====
+table inet egress_guard
+===== CUSTODY =====
+751 root:root 4096 /etc/h2mp
+750 root:hysteria 4096 /etc/h2mp/instances/edge
+640 root:hysteria 442 /etc/h2mp/instances/edge/config.yaml
+640 root:hysteria 676 /etc/h2mp/instances/edge/tls/fullchain.pem
+600 hysteria:hysteria 227 /etc/h2mp/instances/edge/tls/privkey.pem
+700 h2mp:h2mp 4096 /var/lib/h2mp
+600 h2mp:h2mp 2670592 /var/lib/h2mp/h2mp.db
+600 h2mp:h2mp 32 /var/lib/h2mp/master.key
+700 h2mp:h2mp 4096 /var/lib/h2mp/backups
+700 root:root 4096 /var/lib/h2mp/upgrade-snapshots
+600 root:root 37 /root/h2mp-owner-password
+FIRST_RUN_SECRET_PRESENT=no
+===== SOCKETS =====
+660 root:h2mp-agent /run/h2mp/helper.sock
+660 h2mp:h2mp /run/h2mp/agent.sock
+660 h2mp:h2mp /run/h2mp/authd.sock
+660 h2mp-authd:h2mp /run/h2mp-authd/control.sock
+660 h2mp-agent:h2mp /run/h2mp-agent/accounting.sock
+===== DOCTOR =====
+{"checks":[{"name":"service_users","ok":true,"detail":"fixed service users present"},{"name":"install_metadata","ok":true,"detail":"installed version 1.0.0-m11.1 schema 9"},{"name":"core_binary","ok":true,"detail":"pinned v2.14.1 digest verified"},{"name":"binaries","ok":true,"detail":"all five release binaries present with root-owned 0755 mode"},{"name":"config_root","ok":true,"detail":"mode 0751 owner 0:0"},{"name":"instances_dir","ok":true,"detail":"mode 0750 owner 0:986"},{"name":"certs_dir","ok":true,"detail":"mode 0700 owner 0:0"},{"name":"state_root","ok":true,"detail":"mode 0700 owner 999:989"},{"name":"helper_state","ok":true,"detail":"mode 0700 owner 0:0"},{"name":"agent_state","ok":true,"detail":"mode 0700 owner 994:988"},{"name":"authd_root","ok":true,"detail":"mode 0750 owner 993:989"},{"name":"authd_state","ok":true,"detail":"mode 0700 owner 993:989"},{"name":"master_key","ok":true,"detail":"mode 0600 owner 999:989"},{"name":"database","ok":true,"detail":"mode 0600 owner 999:989"},{"name":"agent_config","ok":true,"detail":"mode 0600 owner 994:988"},{"name":"authd_config","ok":true,"detail":"mode 0600 owner 993:989"},{"name":"master_key_readable","ok":true,"detail":"master key format valid"},{"name":"agent_config_valid","ok":true,"detail":"strict Agent config valid"},{"name":"authd_config_valid","ok":true,"detail":"strict authd config valid"},{"name":"units_hardened","ok":true,"detail":"unit files present root-owned 0644 with hardening directives and disabled Core update check"},{"name":"panel_listener_policy","ok":true,"detail":"panel defaults to loopback HTTP or non-loopback requires TLS flags"},{"name":"helper_socket","ok":true,"detail":"Unix socket 0660 present"},{"name":"agent_socket","ok":true,"detail":"Unix socket 0660 present"},{"name":"authd_socket","ok":true,"detail":"Unix socket 0660 present"},{"name":"authd_control_socket","ok":true,"detail":"Unix socket 0660 present"},{"name":"agent_accounting_socket","ok":true,"detail":"Unix socket 0660 present"},{"name":"service_h2mp-authd.service","ok":true,"detail":"active"},{"name":"service_h2mp-server.service","ok":true,"detail":"active"},{"name":"service_h2mp-helper.service","ok":true,"detail":"active"},{"name":"service_h2mp-agent.service","ok":true,"detail":"active"},{"name":"user_h2mp","ok":true,"detail":"system service user present"},{"name":"user_h2mp-agent","ok":true,"detail":"system service user present"},{"name":"user_h2mp-authd","ok":true,"detail":"system service user present"},{"name":"user_hysteria","ok":true,"detail":"system service user present"}],"ok":true}
+
+===== HELPER FRESH CONNECTION EVIDENCE =====
+{"time":"2026-12-22T02:32:14.689389162Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11","id":"task-01a29b97-9e23-7d8e-8e54-67a31d589734-1-3","op":"core.cert.write","outcome":"ok","duration_ms":3}
+{"time":"2026-12-22T02:32:14.689802111Z","level":"INFO","msg":"helper_request","service":"h2mp-helper","version":"1.0.0-m11","uid":994,"gid":988,"bytes":82}
+{"time":"2026-12-22T02:32:14.703084018Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11","id":"task-core-health-1-101","op":"service.status","outcome":"ok","duration_ms":13}
+{"time":"2026-12-22T02:48:42.067199247Z","level":"INFO","msg":"helper_peer","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"pid":3101,"allowed":true}
+{"time":"2026-12-22T02:48:42.067807819Z","level":"INFO","msg":"helper_request","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"bytes":906}
+{"time":"2026-12-22T02:48:42.072857566Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11.1","id":"task-01a29ba6-af25-7814-aa40-0b13da60552f-1-1","op":"core.cert.write","outcome":"ok","duration_ms":4}
+{"time":"2026-12-22T02:48:42.073827917Z","level":"INFO","msg":"helper_peer","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"pid":3101,"allowed":true}
+{"time":"2026-12-22T02:48:42.073985228Z","level":"INFO","msg":"helper_request","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"bytes":448}
+{"time":"2026-12-22T02:48:42.076730763Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11.1","id":"task-01a29ba6-af25-7814-aa40-0b13da60552f-1-2","op":"core.cert.write","outcome":"ok","duration_ms":2}
+{"time":"2026-12-22T02:48:42.077314461Z","level":"INFO","msg":"helper_peer","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"pid":3101,"allowed":true}
+{"time":"2026-12-22T02:48:42.077540757Z","level":"INFO","msg":"helper_request","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"bytes":82}
+{"time":"2026-12-22T02:48:42.087144742Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11.1","id":"task-core-health-1-101","op":"service.status","outcome":"ok","duration_ms":9}
+{"time":"2026-12-22T02:48:42.816007691Z","level":"INFO","msg":"helper_peer","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"pid":3101,"allowed":true}
+{"time":"2026-12-22T02:48:42.816310868Z","level":"INFO","msg":"helper_request","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"bytes":288}
+{"time":"2026-12-22T02:48:42.833851797Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11.1","id":"task-01a29ba6-b214-7b69-84d8-71dc77335f4c-1-1","op":"firewall.apply","outcome":"ok","duration_ms":17}
+{"time":"2026-12-22T02:48:43.234547804Z","level":"INFO","msg":"helper_peer","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"pid":3101,"allowed":true}
+{"time":"2026-12-22T02:48:43.235444499Z","level":"INFO","msg":"helper_request","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"bytes":90}
+{"time":"2026-12-22T02:48:43.24067229Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11.1","id":"task-01a29ba6-b3c6-731e-b1ec-74ac46303b12-1-1","op":"firewall.observe","outcome":"ok","duration_ms":5}
+{"time":"2026-12-22T02:48:43.683423316Z","level":"INFO","msg":"helper_peer","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"pid":3101,"allowed":true}
+{"time":"2026-12-22T02:48:43.684029099Z","level":"INFO","msg":"helper_request","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"bytes":139}
+{"time":"2026-12-22T02:48:43.702503068Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11.1","id":"task-01a29ba6-b577-77e4-972c-04cf1bd1971b-1-1","op":"firewall.rollback","outcome":"ok","duration_ms":18}
+{"time":"2026-12-22T02:48:44.121728085Z","level":"INFO","msg":"helper_peer","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"pid":3101,"allowed":true}
+{"time":"2026-12-22T02:48:44.122377144Z","level":"INFO","msg":"helper_request","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"bytes":137}
+{"time":"2026-12-22T02:48:44.123836298Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11.1","id":"task-01a29ba6-b740-7cdb-b7ca-fb2dba27129a-1-1","op":"network.ports.check","outcome":"ok","duration_ms":1}
+{"time":"2026-12-22T02:48:44.627921569Z","level":"INFO","msg":"helper_peer","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"pid":3101,"allowed":true}
+{"time":"2026-12-22T02:48:44.629415218Z","level":"INFO","msg":"helper_request","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"bytes":325}
+{"time":"2026-12-22T02:48:44.69280286Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11.1","id":"task-01a29ba6-b930-7d68-842d-a71f9657df01-1-1","op":"firewall.apply","outcome":"ok","duration_ms":63}
+{"time":"2026-12-22T02:48:45.08640165Z","level":"INFO","msg":"helper_peer","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"pid":3101,"allowed":true}
+{"time":"2026-12-22T02:48:45.087551382Z","level":"INFO","msg":"helper_request","service":"h2mp-helper","version":"1.0.0-m11.1","uid":994,"gid":988,"bytes":111}
+{"time":"2026-12-22T02:48:45.103688621Z","level":"INFO","msg":"helper_result","service":"h2mp-helper","version":"1.0.0-m11.1","id":"task-01a29ba6-baeb-77de-93a6-23d4eaf6f4db-1-1","op":"firewall.apply","outcome":"ok","duration_ms":15}

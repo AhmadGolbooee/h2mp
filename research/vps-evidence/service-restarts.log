@@ -1,0 +1,9 @@
+﻿PASS: restart h2mp-authd.service active + health/ready
+PASS: restart h2mp-server.service active + health/ready
+PASS: restart h2mp-helper.service active + health/ready
+PASS: restart h2mp-agent.service active + health/ready
+PASS: restart h2mp-instance@edge.service active and listening on udp/24443
+PASS: CLI status
+PASS: doctor checks=34
+PASS: real pinned Core client echo (post-restart)
+RESTART_OK

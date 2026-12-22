@@ -61,8 +61,8 @@ database, Helper/Agent/Auth Daemon sockets are never exposed publicly.
 
 | Platform | Status |
 |---|---|
-| Ubuntu 24.04 LTS amd64, systemd 255, nftables 1.0.9, **WSL2 test environment** | **Tested and supported** for M11 (only platform with M11 executable evidence) |
-| Ubuntu 24.04 amd64 bare-metal/VPS with the same systemd 255/nftables 1.0.9 conditions | **Compatible by checks, not independently verified** in M11; installer permits matching platform checks but no bare-metal verification is claimed |
+| Ubuntu 24.04 LTS amd64, systemd 255, nftables 1.0.9, **WSL2 test environment** | **Tested and supported** for M11 |
+| Ubuntu 24.04 amd64 bare-metal/VPS with the same systemd 255/nftables 1.0.9 conditions | **Tested on one real VPS** (`109.248.162.160`, release `1.0.0-m11.1`, see `research/vps-installation-report.md`); broader bare-metal matrix not claimed |
 | Debian/RHEL/Ubuntu other versions, arm64, other systemd/nftables versions | **Unsupported / rejected** by the installers (broader matrix remains G-D03/M13) |
 
 Install scripts explicitly require: Ubuntu 24.04 (`/etc/os-release`), amd64/
@@ -424,11 +424,12 @@ More: [`implementation/docs/troubleshooting.md`](implementation/docs/troubleshoo
 
 ## 8. Known Limitations
 
-- **Platform matrix:** executable M11 verification was limited to **Ubuntu
-  24.04 amd64 under WSL2** (systemd 255, nftables 1.0.9). Matching bare-metal/
-  VPS hosts are not independently verified; Debian/RHEL/arm64/other versions are
-  unsupported and rejected. Do not claim bare-metal VPS verification merely
-  because WSL2 tests passed.
+- **Platform matrix:** executable M11 verification was originally performed on
+  **Ubuntu 24.04 amd64 under WSL2** (systemd 255, nftables 1.0.9). Patch release
+  `1.0.0-m11.1` was additionally installed and verified on one real Ubuntu 24.04
+  amd64 VPS (`109.248.162.160`; see `research/vps-installation-report.md`).
+  Broader bare-metal hardware, Debian/RHEL, arm64 and other systemd/nftables
+  versions remain unsupported/not verified.
 - **Reproducible build / race:** `go test -race ./...` is **NOT VERIFIED** in
   the project environment (no GCC/CGO). Release reproducibility and two clean
   builds are verified by release evidence, not all race/performance gates.

@@ -18,7 +18,7 @@ environments.
 | Target | Status | Installer behavior |
 |---|---|---|
 | Ubuntu 24.04 LTS amd64, WSL2, systemd 255, nftables 1.0.9 | **Tested/supported** (M11 executable evidence) | Allowed |
-| Ubuntu 24.04 amd64 bare-metal/VPS with systemd 255 + nftables 1.0.9 | **Compatible by checks, not independently verified** | Checks pass; no bare-metal verification claimed |
+| Ubuntu 24.04 amd64 bare-metal/VPS with systemd 255 + nftables 1.0.9 | **Tested on one real VPS** (`109.248.162.160`, release `1.0.0-m11.1`; see `research/vps-installation-report.md`) | Checks pass; broader bare-metal matrix not claimed |
 | Debian/RHEL/Ubuntu other releases, arm64/x86 differences, other systemd/nftables/service managers | **Unsupported** | Rejected fail-closed before mutation |
 
 The scripts also require host utilities `curl`, `python3`, `openssl` (OpenSSL 3
@@ -260,8 +260,10 @@ sudo /usr/local/lib/h2mp/h2mp-helper uninstall \
 
 ## 11. Limitations and verification status
 
-- Platform evidence remains **Ubuntu 24.04 amd64 under WSL2 only**; matching
-  bare-metal/VPS checks are compatible but not independently verified.
+- Platform evidence covers **Ubuntu 24.04 amd64 under WSL2** and one real
+  Ubuntu 24.04 amd64 VPS (`109.248.162.160`, release `1.0.0-m11.1`, see
+  `research/vps-installation-report.md`); broader bare-metal hardware remains
+  not independently verified.
 - `go test -race ./...` **NOT VERIFIED** (no GCC/CGO in project environment).
 - Public ACME staging/production issuance **NOT VERIFIED**; DNS-01 **BLOCKED**
   (G-B16/OQ-19); panel TLS runtime/ACME **DEFERRED**.

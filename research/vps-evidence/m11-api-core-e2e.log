@@ -1,0 +1,14 @@
+﻿active
+PASS: API owner login (session/CSRF cookies received)
+PASS: system health status=ok database=ok authd=ok local_agent=online
+PASS: real pinned Core client echo (pre-cert)
+PASS: user quota write/read
+PASS: traffic accounting recorded accepted_total_bytes=56 event_count=1
+PASS: certificate generate/verify/assign hot reload (PID 3113 unchanged, config hash stable, fingerprint updated)
+PASS: real pinned Core client echo (post-cert)
+PASS: managed firewall rule create/plan/apply/observe/real-nftables/rollback
+PASS: port allocate/real-helper-check/release
+PASS: hopping profile preview/apply-real-nftables/disable/delete
+PASS: audit query redaction
+M11 API/CORE E2E: PASS
+E2E_OK

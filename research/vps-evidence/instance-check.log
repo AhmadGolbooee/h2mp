@@ -1,0 +1,13 @@
+﻿CONFIG_APPLY status=succeeded applied=True healthy=True unit=active
+URI_RENDER_OK=True redaction=ok
+PUBLIC_SUB_FETCH_OK bytes=105
+UNIT active=active enabled=enabled
+750 root:hysteria /etc/h2mp/instances/edge
+640 root:hysteria /etc/h2mp/instances/edge/config.yaml
+640 root:hysteria /etc/h2mp/instances/edge/tls/fullchain.pem
+600 hysteria:hysteria /etc/h2mp/instances/edge/tls/privkey.pem
+STATS_LISTEN=1
+CORE_LISTEN=1
+listen: "0.0.0.0:24443"
+trafficStats:
+  listen: "127.0.0.1:29001"

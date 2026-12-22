@@ -7,7 +7,8 @@
 | Ubuntu 24.04 LTS (Noble), systemd 255, nftables 1.0.9, tested in WSL2 (`6.18` Microsoft kernel) | amd64 (x86_64) | **Supported for M11 Standalone (Mode A) raw-host candidate** within the tested WSL2 environment |
 | Debian 12+, Ubuntu 22.04, RHEL-family 9 | amd64/arm64 | **NOT VERIFIED / not claimed** (G-D03, M13) |
 | Ubuntu 24.04 | arm64 | **NOT VERIFIED / not claimed** (G-D03, M13) |
-| Bare-metal/physical host, non-WSL kernel, other systemd/nftables versions | any | **NOT VERIFIED / not claimed** |
+| Ubuntu 24.04 amd64 VPS, systemd 255, nftables 1.0.9 (one host: `109.248.162.160`, release `1.0.0-m11.1`) | amd64 (x86_64) | **Verified for the tested Mode A scenarios**; see `research/vps-installation-report.md` |
+| Other bare-metal/physical hosts, non-WSL kernels, other systemd/nftables versions | any | **NOT VERIFIED / not claimed** |
 
 The installer validates the host and **fails closed** with a clear error on
 unsupported distributions/architectures, missing systemd state, missing
