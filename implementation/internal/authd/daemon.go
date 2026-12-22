@@ -34,27 +34,27 @@ var (
 
 // Options configures the auth daemon. Zero values select secure defaults.
 type Options struct {
-	Logger            logging.Logger
-	ClockNow          func() time.Time
-	Monotonic            func() time.Duration
-	ControlAllowedUID    *uint32
-	ControlAllowedUIDs   []uint32
-	PeerCred             func(net.Conn) (uint32, uint32, error)
+	Logger             logging.Logger
+	ClockNow           func() time.Time
+	Monotonic          func() time.Duration
+	ControlAllowedUID  *uint32
+	ControlAllowedUIDs []uint32
+	PeerCred           func(net.Conn) (uint32, uint32, error)
 }
 
 // Daemon is the independent unprivileged h2mp-authd service.
 type Daemon struct {
-	cfg               Config
-	logger            logging.Logger
+	cfg                Config
+	logger             logging.Logger
 	nowFn              func() time.Time
 	monoFn             func() time.Duration
 	controlAllowedUIDs map[uint32]struct{}
 	peerCred           func(net.Conn) (uint32, uint32, error)
-	pki               *PKI
-	audit             *auditQueue
-	cp                *cpClient
-	offline           *OfflineAccounting
-	agentAccounting   *agentAccountingClient
+	pki                *PKI
+	audit              *auditQueue
+	cp                 *cpClient
+	offline            *OfflineAccounting
+	agentAccounting    *agentAccountingClient
 
 	mu              sync.RWMutex
 	instances       map[string]*instanceRuntime
