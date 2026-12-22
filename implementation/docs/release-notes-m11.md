@@ -6,6 +6,29 @@
 > SHA-256 `a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2`,
 > size `25313440`) and is not patched, replaced or upgraded in M11.
 
+## GitHub publication / rebuilt release note
+
+This release was rebuilt from the rewritten Git history published under
+`AhmadGolbooee/h2mp` (all project commit author/committer identities migrated to
+`AhmadGolbooee <golbouei@gmail.com>`; see `research/git-history-rewrite-map.csv`).
+The exact rewritten source commit is recorded in `manifest.json` and
+`docs/BUILD-INFO.txt`. The release is signed with the existing M11 Ed25519 test
+signing identity (public key raw hex
+`b7025ca7532d0affe81c5fbe6815815dd65cee341c491d9b572aec80e4d309a3`, fingerprint
+`SHA256:ee3236d336f03518e2299a0b43eb9351a24ece9925c23be2cb10f88833f9d206`);
+the private key is outside the repository and release assets. Production key
+ceremony/custody remains G-D10/M13 and is not claimed.
+
+The repository adds standalone server deployment wrappers (`scripts/install-server.sh`,
+`scripts/upgrade-server.sh`, `scripts/doctor-server.sh`, `scripts/backup-server.sh`,
+shared `scripts/lib/`) that reuse the approved `h2mp-helper` lifecycle and verify
+the pinned Ed25519 signature, artifact hashes/modes, Core pin and version before
+execution. The default administration panel remains loopback-only
+`http://127.0.0.1:8080`; use SSH forwarding (`ssh -L 18080:127.0.0.1:8080
+USER@SERVER`). Public panel TLS/ACME runtime remains deferred and is not
+implemented by these scripts. M11 executable platform verification remains
+Ubuntu 24.04 amd64 under WSL2 only; bare-metal VPS is not claimed as verified.
+
 ## Highlights
 
 - **Signed standalone release bundle** (`manifest.json` format 1, detached
@@ -90,8 +113,10 @@
 - **Supported:** Ubuntu 24.04 LTS amd64 (WSL2 tested, systemd 255, nftables
   1.0.9) only; installer fails closed on other distros/arch. Debian/RHEL/arm64/
   bare-metal are **NOT VERIFIED** (G-D03/M13).
-- **Production signing key ceremony** is NOT DONE (G-D10/M13); evidence uses a
-  disposable test key.
+- **Production signing key ceremony** is NOT DONE (G-D10/M13); this rebuilt
+  release uses the existing M11 disposable/test Ed25519 signing identity
+  documented above (public key/fingerprint published; private key never
+  committed or included in release assets).
 - **ACME/TLS:** HTTP-01 implemented/mock-CA verified; public staging/production
   issuance **NOT VERIFIED**; DNS-01 **BLOCKED** (G-B16/OQ-19); panel TLS
   runtime/ACME deferred. Default panel listener is loopback

@@ -1,0 +1,51 @@
+# Repository-root publication safety (implementation/.gitignore covers build/test outputs)
+# Never commit environment files, private keys, local databases, encrypted backups or recovery material.
+.env
+.env.*
+!.env.example
+
+# Private signing keys / certificates / SSH keys
+*.key
+!public.key
+!**/public.key
+*.pem
+*.p12
+*.pfx
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+*.ppk
+master.key
+master.key.*
+
+# H2MP encrypted backups, local databases and restore/upgrade snapshots
+*.h2mpbak
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite3-wal
+.pre-restore-*
+upgrade-snapshots/
+restore-workspace/
+backups/
+*.kdbx
+
+# Local release/install working artifacts not intended for publication
+/dist/
+/dist-*
+release-signing.*
+release-signing.pub
+*.tar.gz
+*.zip
+
+# Local tooling / OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+__pycache__/
+*.pyc
