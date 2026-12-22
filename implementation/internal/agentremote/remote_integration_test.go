@@ -506,17 +506,22 @@ func TestRemoteGatewayReplayStaleTamperPollLimitsAndWrongCA(t *testing.T) {
 		t.Fatal("client trusted a different server CA")
 	}
 	// Concurrent poll bound per Agent.
+	longClient, err := agent.NewRemoteHTTPClient(cfgA, 15*time.Second, e.clock, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer longClient.Close()
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
 	for i := 0; i < 2; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := clientA.Poll(e.ctx, hbA.AgentID, agentproto.PollRequest{WaitSeconds: 1, MaxItems: 1})
+			_, err := longClient.Poll(e.ctx, hbA.AgentID, agentproto.PollRequest{WaitSeconds: 10, MaxItems: 1})
 			errs <- err
 		}()
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for e.gateway.ActivePollCount(hbA.AgentID) < 2 {
 		if time.Now().After(deadline) {
 			t.Fatalf("first two polls did not become active: active=%d", e.gateway.ActivePollCount(hbA.AgentID))

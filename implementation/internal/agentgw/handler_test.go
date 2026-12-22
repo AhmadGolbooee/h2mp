@@ -68,6 +68,11 @@ type adapterEnv struct {
 
 func newAdapterEnv(t *testing.T) *adapterEnv {
 	t.Helper()
+	return newAdapterEnvWithPollWait(t, time.Second)
+}
+
+func newAdapterEnvWithPollWait(t *testing.T, maxPollWait time.Duration) *adapterEnv {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	clock := testutil.NewFixedClock(time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC))
@@ -88,7 +93,7 @@ func newAdapterEnv(t *testing.T) *adapterEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng, err := ops.New(ops.Options{Store: st, Clock: clock, LeaseDuration: 30 * time.Second, MaxPollWait: time.Second, MaxPollItems: 4})
+	eng, err := ops.New(ops.Options{Store: st, Clock: clock, LeaseDuration: 30 * time.Second, MaxPollWait: maxPollWait, MaxPollItems: 4})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -443,9 +448,9 @@ func TestDesiredStateEndpointAuthBoundsAndNoReplayPersistence(t *testing.T) {
 }
 
 func TestPollConcurrencyLimit(t *testing.T) {
-	e := newAdapterEnv(t)
+	e := newAdapterEnvWithPollWait(t, 10*time.Second)
 	e.bootstrap()
-	body := e.jsonBody(agentproto.PollRequest{WaitSeconds: 1, MaxItems: 1})
+	body := e.jsonBody(agentproto.PollRequest{WaitSeconds: 10, MaxItems: 1})
 	reqIDs := []string{e.nextReqID(), e.nextReqID()}
 	var wg sync.WaitGroup
 	results := make(chan int, 2)
@@ -457,7 +462,7 @@ func TestPollConcurrencyLimit(t *testing.T) {
 			results <- rec.Code
 		}(reqIDs[i])
 	}
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for {
 		e.srv.pollMu.Lock()
 		active := e.srv.activePoll[e.agentID]
