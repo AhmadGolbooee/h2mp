@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 )
 
 type contextEntry struct {
@@ -197,6 +198,28 @@ func httpTLSConfig(caFile string) (*tls.Config, error) {
 	return cfg, nil
 }
 
+var borrowedSecretFiles struct {
+	mu    sync.Mutex
+	files []*os.File
+}
+
+// borrowedSecretFile wraps a caller-owned file descriptor for reading/writing
+// without taking ownership of it. os.NewFile installs a finalizer on its
+// internal file object that would otherwise close the descriptor when the
+// wrapper is collected, potentially closing an unrelated descriptor that reused
+// the same number in-process (for example an HTTP connection or test server).
+// The CLI is a short-lived command process, so retaining wrappers until process
+// exit prevents the finalizer from ever closing a borrowed descriptor.
+func borrowedSecretFile(fd int) *os.File {
+	file := os.NewFile(uintptr(fd), "secret-fd")
+	if file != nil {
+		borrowedSecretFiles.mu.Lock()
+		borrowedSecretFiles.files = append(borrowedSecretFiles.files, file)
+		borrowedSecretFiles.mu.Unlock()
+	}
+	return file
+}
+
 // readSecret reads a secret from an environment variable, fd, stdin or TTY
 // prompt without ever accepting it through argv.
 func readSecret(stderr io.Writer, purpose, envName string, fd int, useStdin bool, required bool) (string, error) {
@@ -208,7 +231,7 @@ func readSecret(stderr io.Writer, purpose, envName string, fd int, useStdin bool
 		return value, nil
 	}
 	if fd > 0 {
-		file := os.NewFile(uintptr(fd), "secret-fd")
+		file := borrowedSecretFile(fd)
 		if file == nil {
 			return "", errors.New("invalid secret file descriptor")
 		}

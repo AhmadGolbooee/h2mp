@@ -234,7 +234,7 @@ func (c *commandContext) deliverSecretBody(raw []byte, secretField string, warni
 		return raw, nil
 	}
 	if c.secretFD > 0 {
-		f := os.NewFile(uintptr(c.secretFD), "secret-fd")
+		f := borrowedSecretFile(c.secretFD)
 		if f == nil {
 			return nil, usageErr("invalid --secret-fd")
 		}
@@ -283,7 +283,7 @@ func redactSecretStrings(value any, secret string) {
 // to --secret-fd or requires a TTY before writing to stdout.
 func (c *commandContext) deliverStandaloneSecret(secret string) error {
 	if c.secretFD > 0 {
-		f := os.NewFile(uintptr(c.secretFD), "secret-fd")
+		f := borrowedSecretFile(c.secretFD)
 		if f == nil {
 			return usageErr("invalid --secret-fd")
 		}
