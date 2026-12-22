@@ -1,0 +1,42 @@
+
+===== Reset disposable host =====
+PASS: disposable host clean
+
+===== Release verification positive and negative cases =====
+PASS: valid signed release archive verified (signature, hashes, modes, Core pin, version, SBOM/BUILD-INFO)
+PASS: release verification rejected: invalid manifest signature
+PASS: release verification rejected: modified artifact hash
+PASS: release verification rejected: missing artifact
+PASS: release verification rejected: wrong version
+PASS: release verification rejected: wrong platform architecture
+PASS: release verification rejected: wrong Core identity metadata
+PASS: failed release verification made no host mutation
+
+===== Platform, dependency and privilege rejection =====
+PASS: wrong architecture (aarch64) rejected fail-closed
+PASS: unsupported distribution (Debian 12) rejected fail-closed
+PASS: missing dependency rejected fail-closed
+PASS: insufficient privileges rejected before mutation
+
+===== Fresh install through install-server.sh =====
+PASS: fresh install: signature-verified release, services/health/doctor/loopback/socket/master-key checks passed; secret not leaked
+PASS: ordinary-user CLI login/password-change/re-login/status/doctor passed
+PASS: doctor-server wrapper (JSON and human modes) passed
+
+===== Repeated install and interrupted-install resume =====
+PASS: repeated install idempotent: data/master key/credentials/secret preserved
+PASS: interrupted/partial install resumed without resetting data/master key/credentials
+
+===== Backup, upgrade and explicit rollback wrappers =====
+PASS: backup-server.sh created and verified encrypted backup without key leakage
+PASS: upgrade-server.sh created encrypted pre-upgrade backup/snapshot, upgraded, health/doctor/login passed
+PASS: explicit rollback wrapper restored pre-upgrade snapshot/backup and passed health/doctor/login
+
+===== Default uninstall retention + reinstall through wrapper + purge cleanup =====
+H2MP application removed; configuration/data/master key/certificates/backups preserved unless explicitly purged.
+PASS: default uninstall preserved data; reinstall wrapper reused preserved installation and credentials
+H2MP application removed; configuration/data/master key/certificates/backups preserved unless explicitly purged.
+PASS: purge uninstall removed H2MP assets; disposable host reset
+
+SERVER DEPLOYMENT TESTS: PASS=23 FAIL=0
+RC=0

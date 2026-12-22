@@ -81,3 +81,25 @@ not secret material.
 **No actual secret or private key exists in reachable H2MP history or current
 project files. Publication is safe from a secret-exposure standpoint**, with
 the root `.gitignore` hardening added before push. No stop condition triggered.
+
+## Post-rewrite pre-publication scan (2026-12-22)
+
+Re-ran the same scan after Git identity rewrite and addition of README,
+deployment wrappers, `.gitignore`, evidence and tests:
+
+- Exact `.env` values in working tree: **0**; in all reachable history blobs: **0**.
+- Release signing key seed in working tree/history: **0**; its public key only
+  is tracked (`research/m11-evidence/release/public.key` and
+  `research/publication-evidence/release/public.key`).
+- Token patterns (GitHub/AWS/JWT): **0**.
+- Private-key block pattern matches: the same two benign Certificates import UI
+  placeholders plus the two documentation reports that quote the placeholder
+  string while classifying it; no key material.
+- `.env`/private-key filenames in reachable history: **0**.
+- Root `.gitignore` now ignores `.env`, `.env.*` (except `.env.example`),
+  private keys/certificates, databases, `.h2mpbak` backups, recovery/restore/
+  snapshot artifacts, local tooling/build artifacts; `public.key` verification
+  material remains allowed/tracked. Tested with `git check-ignore`.
+- Full output: `research/publication-evidence/logs/secret-scan-prepublication.log`.
+- **Conclusion: still no actual secret in project tree or reachable history;
+  safe to publish.**

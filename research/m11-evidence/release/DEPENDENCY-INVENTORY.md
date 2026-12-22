@@ -129,6 +129,39 @@ M11 changes are additive; `internal/testutil/repo_constraints_test.go` remains
 the enforcement point for module/import allowlists and secret/provenance scans.
 No GPL-3.0/unlicensed Phase 2 code was copied.
 
+### M11 GitHub publication / server deployment addendum
+
+- Git history was rewritten on 2026-12-22 so every reachable project commit has
+  author/committer `AhmadGolbooee <golbouei@gmail.com>`; trees, messages,
+  timestamps and parent relationships were preserved. Mapping and verification
+  records: `research/git-history-rewrite-map.csv`,
+  `research/github-publication-report.md`. Historical reports retain their
+  original commit identifiers as historical pre-rewrite references.
+- Repository-root `scripts/install-server.sh`, `upgrade-server.sh`,
+  `doctor-server.sh`, `backup-server.sh` and `scripts/lib/{common.sh,verify-release.py}`
+  add deployment wrappers only; they reuse the existing signed-bundle
+  `h2mp-helper` install/upgrade/doctor lifecycle and CLI backup API. They add
+  **no Go module, no third-party package, and no new runtime daemon**. Runtime
+  verification uses host Ubuntu 24.04 tools already present in the supported
+  matrix: `bash`, `curl`, `python3` (stdlib), `openssl` 3 (Ed25519 verification),
+  `tar`, `sha256sum`, `systemctl`, nftables and shadow/coreutils. No new
+  compiled dependency is shipped by these scripts.
+- Root `.gitignore`/`.gitattributes` harden publication (`.env`, private keys,
+  certificates, databases, `.h2mpbak` backups, recovery material and local build
+  artifacts excluded; public `public.key` verification material allowed).
+- Release rebuilt from the rewritten clean commit with the existing M11 Ed25519
+  test signing identity (public key raw hex
+  `b7025ca7532d0affe81c5fbe6815815dd65cee341c491d9b572aec80e4d309a3`,
+  fingerprint `SHA256:ee3236d336f03518e2299a0b43eb9351a24ece9925c23be2cb10f88833f9d206`);
+  production signing key ceremony remains G-D10/M13 and is not claimed.
+- Deployment scripts are tested only in disposable Ubuntu 24.04 amd64 WSL2
+  environments; no production server was contacted or modified. Platform
+  limitations remain as recorded (Ubuntu 24.04 amd64 WSL2 verified only;
+  bare-metal/VPS compatible by checks but not independently verified; Debian/
+  RHEL/arm64 unsupported; `go test -race` NOT VERIFIED; public ACME staging
+  NOT VERIFIED; DNS-01 BLOCKED; panel TLS runtime/ACME deferred; full-node DR
+  not claimed; M12/M13 not implemented).
+
 M0 was stdlib-only; M1 added only the two persistence drivers and their transitive requirements. `internal/testutil/repo_constraints_test.go` enforces the module allowlist and restricts third-party imports to the corresponding adapter packages.
 
 ## Personal-use scope note

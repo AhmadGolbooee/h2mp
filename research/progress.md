@@ -651,3 +651,22 @@ Phase 2 progress, per-group findings, and remaining work are tracked in `researc
 - **NOT VERIFIED / deferred:** `go test -race ./...` (no GCC/CGO); broader Debian/RHEL/arm64/bare-metal/non-WSL matrix (G-D03/M13); production signing key ceremony/custody (G-D10/M13); public ACME staging/production issuance (mock CA only); DNS-01 provider automation (G-B16/OQ-19); panel TLS runtime/ACME; full-node/PostgreSQL DR (M12/M13); external outbound notification channel (G-B21/F-02); generated SDK/full M9 CLI parity F-14; performance/scale/pen-test/disk-fill/production hardening gates. M12/M13 not authorized/implemented.
 - **Git:** M11 implementation commits `c31cfaa`, `4da177d`, `51cf6ff`, `d00ba3a`, `b1343db`, `3ab5465`, `ce7b6e8`, `b49c7c7`, `36cb17a`, `9b69e50` + docs/evidence/completion commit `be974d5` and hash-record follow-up; prior M0–M10 history/ADRs preserved; untracked `research/m2-fast-verification-*` files preserved untouched. Final release artifact built clean from `d00ba3a` (manifest/tar hashes above); later commits are test harness/evidence/docs only.
 - **M12–M13 NOT STARTED / NOT AUTHORIZED. Stop after M11 and await explicit M12 authorization.**
+
+### Post-M11 GitHub publication addendum (2026-12-22)
+
+- All pre-publication commits were identity-migrated to author/committer
+  `AhmadGolbooee <golbouei@gmail.com>` (73 original commits mapped in
+  `research/git-history-rewrite-map.csv`; trees/messages/timestamps/parents
+  verified unchanged; original backup bundle outside the project). Historical
+  commit identifiers in the M11 report/logs remain historical pre-rewrite
+  provenance.
+- Active M11 release rebuilt from rewritten commit `88eaf67`
+  (`dirty:false`; manifest SHA-256 `26d243…48f45`, tar.gz SHA-256 `927dec…cf361`)
+  with the existing M11 Ed25519 test signing identity; two clean builds matched
+  exactly (`research/publication-evidence/`). GitHub repository
+  `AhmadGolbooee/h2mp` (Private), tag `v1.0.0-m11`, release assets and server
+  deployment wrappers/README/docs added and verified in disposable WSL2.
+- M11 functional/gate status is unchanged (Ubuntu 24.04 amd64 WSL2 verified
+  only; race NOT VERIFIED; public ACME staging NOT VERIFIED; DNS-01 BLOCKED;
+  panel TLS runtime/ACME deferred; full-node DR not claimed; M12/M13 not
+  implemented or authorized).

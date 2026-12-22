@@ -1,0 +1,172 @@
+
+===== Environment and supported platform evidence =====
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+VERSION_ID="24.04"
+ID=ubuntu
+Linux DESKTOP-PIT2MF0 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+systemd 255 (255.4-1ubuntu8.17)
+nftables v1.0.9 (Old Doc Yak #3)
+systemd state: running
+
+===== Reset disposable host =====
+PASS: clean disposable host baseline
+
+===== Extract and verify release bundle =====
+VERIFIED 1.0.0-m11 commit=88eaf677b912970e1abe0bd20bc9f1850ad5d64e linux/amd64 artifacts=15 manifest_sha256=26d24390b2802dadb173185093d9702d8a2a34905716a6e8802119c9d5d48f45
+PASS: bundle signature, manifest and SHA256SUMS verified
+Version:	v2.14.1
+CommitHash:	9e099131c474a699d2c310bab676d0d717c497f0
+Platform:	linux
+Architecture:	amd64
+PASS: bundle layout, Core pin (v2.14.1 sha256/size), no dev assets/private keys
+manifest.json sha256: 26d24390b2802dadb173185093d9702d8a2a34905716a6e8802119c9d5d48f45
+tar.gz sha256: 927decac21b8e6d946bf35d64350bd49d1005e41ace46b01d8b109130e3cf361
+
+===== Negative install checks (fail closed, no mutation) =====
+PASS: non-interactive first-run install without --secret-fd rejected before mutation
+PASS: wrong trusted public key rejected with no mutation
+PASS: unsigned bundle rejected
+PASS: tampered bundle artifact rejected with no mutation
+PASS: non-root install rejected
+PASS: unsupported Linux distribution fails closed
+PASS: conflicting foreign file rejected without overwrite
+PASS: symlink config target refused and not overwritten
+
+===== Fresh install from signed bundle (--secret-fd) =====
+H2MP 1.0.0-m11 installed (schema 9, core a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2 verified)
+First-run administrator created; one-time password delivered only to the secret output channel.
+PASS: fresh install JSON result schema=9 bootstrapped=true services_started=true core=pinned
+PASS: one-time admin credential delivered only via --secret-fd (bytes=32)
+PASS: four fixed units active and enabled
+PASS: healthz/readyz HTTP 200
+
+===== Filesystem custody, users, units, listeners =====
+PASS: all directory/file/socket modes and owners verified
+PASS: fixed service users exist with nologin shell
+PASS: panel listens only on loopback 127.0.0.1:8080; no public management listeners
+
+===== Doctor, lifecycle and first-run CLI =====
+PASS: h2mp-helper doctor all 34 checks ok
+PASS: health status=ok dependencies database=ok authd=ok local_agent=online
+PASS: CLI login/change-password/status/doctor/server list
+PASS: CLI context/session files contain no raw password
+
+===== Idempotent reinstall and interrupted-install resume =====
+H2MP 1.0.0-m11 installed (schema 9, core a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2 verified)
+Existing installation preserved; first-run secrets were not reset.
+PASS: idempotent same-version rerun preserved installation (no secret reset)
+H2MP 1.0.0-m11 installed (schema 9, core a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2 verified)
+PASS: interrupted/partial install resumed without resetting DB/master key/credentials
+PASS: doctor ok after resume
+
+===== Secret canary scan (journal, configs, state, logs, CLI outputs) =====
+PASS: secret canary scan clean (journal, configs, state, CLI outputs, harness outputs)
+
+===== Posture tamper detection and socket peer credentials =====
+PASS: doctor detects loose database mode
+PASS: doctor detects loose master key mode
+PASS: doctor detects tampered Core binary
+PASS: doctor detects unhardened unit content
+PASS: doctor detects loose helper socket mode
+PASS: doctor restored to ok after reverting tamper checks
+PASS: socket peer permissions enforced (nobody denied; h2mp-agent allowed)
+
+===== systemd hardening analysis (informational + directive checks) =====
+--- h2mp-authd.service
+→ Overall exposure level for h2mp-authd.service: 2.8 OK 🙂
+--- h2mp-server.service
+→ Overall exposure level for h2mp-server.service: 4.6 OK 🙂
+--- h2mp-helper.service
+→ Overall exposure level for h2mp-helper.service: 3.8 OK 🙂
+--- h2mp-agent.service
+→ Overall exposure level for h2mp-agent.service: 2.9 OK 🙂
+PASS: systemd unit verification clean (hardening directives verified above)
+
+===== Create instance/profile/user/subscription and run real Core API E2E =====
+instance_id=01a29b69-addf-7ff0-b84a-8e2706eaa351
+PASS: instance config applied, unit active and files materialized
+PASS: profile/user/subscription created; URI/Clash render and public subscription fetch verified
+PASS: API owner login (session/CSRF cookies received)
+PASS: system health status=ok database=ok authd=ok local_agent=online
+PASS: real pinned Core client echo (pre-cert)
+PASS: user quota write/read
+PASS: traffic accounting recorded accepted_total_bytes=56 event_count=1
+PASS: certificate generate/verify/assign hot reload (PID 2435 unchanged, config hash stable, fingerprint updated)
+PASS: real pinned Core client echo (post-cert)
+PASS: managed firewall rule create/plan/apply/observe/real-nftables/rollback
+PASS: port allocate/real-helper-check/release
+PASS: hopping profile preview/apply-real-nftables/disable/delete
+PASS: audit query redaction
+M11 API/CORE E2E: PASS
+PASS: M11 API/Core E2E (real Core echo, accounting/quota, cert hot reload, firewall, ports, hopping)
+
+===== Service lifecycle, outage survival, crash/WAL recovery =====
+PASS: authd outage health honest (degraded) and recovery
+PASS: real pinned Core client echo (outage-cp)
+PASS: Core/authd offline path survived CP outage; Core process independent of Agent/Helper outage and all services recovered
+PASS: h2mp-server SIGKILL restarted by systemd with WAL recovery and session access
+PASS: h2mp-agent SIGKILL restarted and heartbeated online
+PASS: h2mp-helper SIGKILL stale socket cleanup and doctor ok
+PASS: real pinned Core client echo (restarted)
+PASS: instance unit restart and real Core echo
+
+===== CLI backup verify/preview/isolated restore and offline restore =====
+backup_id=01a29b6a-3baa-72b9-9d7b-13a40ae4a1fc
+PASS: manual encrypted backup verify (key/hash/SQLite integrity)
+PASS: wrong recovery key rejected (verified=false)
+PASS: restore preview compatible=true key_verified=true
+PASS: isolated restore workspace succeeded (live_cutover=false)
+PASS: backup archive/API redaction and recovery key canary clean
+PASS: offline restore refuses while H2MP services are active
+PASS: offline restore wrong key rejected before writing DB
+PASS: offline restore to separate DB integrity_ok=true schema=9
+PASS: restored separate DB contains pre-backup data and excludes post-backup marker
+PASS: live DB untouched by verify/preview/isolated/separate offline restore
+
+===== Upgrade negative checks, same-version upgrade and v8->v9 migration test =====
+PASS: upgrade rejected - downgrade bundle (error: refusing downgrade from 1.0.0-m11 to 1.0.0-m10)
+PASS: upgrade rejected - min_version newer than installed (error: installed version 1.0.0-m11 is older than bundle minimum 1.0.0-m12)
+PASS: upgrade rejected - bundle with missing unit (error: release bundle verification failed: bundle missing units/h2mp-agent.service)
+PASS: upgrade rejected - bundle with unhardened unit (error: upgrade failed and was rolled back: unit h2mp-server.service is missing hardening directive NoNewPrivileges=yes)
+PASS: upgrade rejected - wrong public key (error: release bundle verification failed: invalid manifest signature)
+PASS: upgrade rejected - tampered bundle (error: release bundle verification failed: artifact bin/h2mp-server size mismatch)
+PASS: upgrade rejected - invalid existing agent config (error: existing agent config is invalid: config: invalid strict JSON)
+H2MP upgraded 1.0.0-m11 -> 1.0.0-m11 (schema 9); pre-upgrade backup: /var/lib/h2mp/backups/pre-upgrade-1.0.0-m11-20261222T014252Z.h2mpbak
+PASS: doctor ok after same-version upgrade
+PASS: real pinned Core client echo (post-upgrade)
+PASS: same-version upgrade: pre-upgrade encrypted backup, data/secrets preserved, services healthy, real Core echo
+
+===== Uninstall --purge test and clean-host recovery drill =====
+H2MP application removed; configuration/data/master key/certificates/backups preserved unless explicitly purged.
+PASS: purge uninstall JSON result
+PASS: purge uninstall removed only H2MP assets/users/table (unrelated nft table/file intact, rerun idempotent)
+H2MP 1.0.0-m11 installed (schema 9, core a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2 verified)
+First-run administrator created; one-time password delivered only to the secret output channel.
+PASS: clean-host offline restore into live DB preserved previous DB and verified integrity
+PASS: clean-host restore: old owner login works, pre-backup users restored, post-backup marker absent
+PASS: API owner login (session/CSRF cookies received)
+PASS: re-materialized instance config generation=3 via PUT config + apply (applied=true healthy=true)
+PASS: real pinned Core client echo (cleanhost)
+PASS: doctor ok after clean-host restore/re-materialization
+PASS: clean-host recovery drill (separate master key escrow + encrypted backup + instance/authd re-materialization)
+
+===== Default uninstall retention and reinstall preserving data =====
+H2MP application removed; configuration/data/master key/certificates/backups preserved unless explicitly purged.
+PASS: default uninstall JSON result
+H2MP application removed; configuration/data/master key/certificates/backups preserved unless explicitly purged.
+PASS: default uninstall removed app/runtime/h2mp nft only; config/data/master key/certs/backups/users preserved; rerun idempotent
+H2MP 1.0.0-m11 installed (schema 9, core a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2 verified)
+PASS: reinstall after default uninstall reused preserved DB/master key/config (no bootstrap reset)
+PASS: doctor ok after retained-data reinstall
+PASS: retained-data reinstall preserved credentials/data/instance config
+
+===== Final purge, final fresh install for browser + reboot persistence checks =====
+H2MP application removed; configuration/data/master key/certificates/backups preserved unless explicitly purged.
+H2MP 1.0.0-m11 installed (schema 9, core a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2 verified)
+First-run administrator created; one-time password delivered only to the secret output channel.
+PASS: real pinned Core client echo (final)
+PASS: final installed state doctor ok
+final instance enabled: enabled
+PASS: final fresh install ready for Playwright and reboot verification
+M11 PART1: PASS (host left installed for browser + reboot checks; script=/mnt/d/Project/hy/research/m11-evidence/run_m11_e2e.sh)
+RC=0

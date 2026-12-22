@@ -1,19 +1,19 @@
 === RUN   TestVerifyBundleLayoutAndUnitValidation
---- PASS: TestVerifyBundleLayoutAndUnitValidation (0.03s)
+--- PASS: TestVerifyBundleLayoutAndUnitValidation (0.06s)
 === RUN   TestOfflineRestoreManualAndAutomatedBackup
---- PASS: TestOfflineRestoreManualAndAutomatedBackup (1.03s)
+--- PASS: TestOfflineRestoreManualAndAutomatedBackup (1.04s)
 === RUN   TestUninstallPreservesDataByDefaultAndRequiresConfirmation
---- PASS: TestUninstallPreservesDataByDefaultAndRequiresConfirmation (0.59s)
+--- PASS: TestUninstallPreservesDataByDefaultAndRequiresConfirmation (0.56s)
 === RUN   TestUpgradeRollbackOnMigrationAndHealthFailure
 === RUN   TestUpgradeRollbackOnMigrationAndHealthFailure/migration_failure
 === RUN   TestUpgradeRollbackOnMigrationAndHealthFailure/post-upgrade_health_failure
---- PASS: TestUpgradeRollbackOnMigrationAndHealthFailure (0.79s)
-    --- PASS: TestUpgradeRollbackOnMigrationAndHealthFailure/migration_failure (0.28s)
-    --- PASS: TestUpgradeRollbackOnMigrationAndHealthFailure/post-upgrade_health_failure (0.51s)
+--- PASS: TestUpgradeRollbackOnMigrationAndHealthFailure (0.74s)
+    --- PASS: TestUpgradeRollbackOnMigrationAndHealthFailure/migration_failure (0.26s)
+    --- PASS: TestUpgradeRollbackOnMigrationAndHealthFailure/post-upgrade_health_failure (0.48s)
 === RUN   TestUpgradeSuccessPreservesDataAndPreUpgradeBackup
---- PASS: TestUpgradeSuccessPreservesDataAndPreUpgradeBackup (0.21s)
+--- PASS: TestUpgradeSuccessPreservesDataAndPreUpgradeBackup (0.26s)
 === RUN   TestUpgradeMigratesSchemaV8ToV9AndPreservesData
---- PASS: TestUpgradeMigratesSchemaV8ToV9AndPreservesData (0.28s)
+--- PASS: TestUpgradeMigratesSchemaV8ToV9AndPreservesData (0.22s)
 === RUN   TestCheckNoForeignFiles
 --- PASS: TestCheckNoForeignFiles (0.00s)
 PASS

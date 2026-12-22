@@ -12,15 +12,15 @@ systemd state: running
 PASS: clean disposable host baseline
 
 ===== Extract and verify release bundle =====
-VERIFIED 1.0.0-m11 commit=d00ba3a74aa190aa8135e97e7cb152c59e1f0539 linux/amd64 artifacts=15 manifest_sha256=cd1350836138d976db38f2b007d32541e52211538f1fd247a4dc5b1d1768382d
+VERIFIED 1.0.0-m11 commit=88eaf677b912970e1abe0bd20bc9f1850ad5d64e linux/amd64 artifacts=15 manifest_sha256=26d24390b2802dadb173185093d9702d8a2a34905716a6e8802119c9d5d48f45
 PASS: bundle signature, manifest and SHA256SUMS verified
 Version:	v2.14.1
 CommitHash:	9e099131c474a699d2c310bab676d0d717c497f0
 Platform:	linux
 Architecture:	amd64
 PASS: bundle layout, Core pin (v2.14.1 sha256/size), no dev assets/private keys
-manifest.json sha256: cd1350836138d976db38f2b007d32541e52211538f1fd247a4dc5b1d1768382d
-tar.gz sha256: c4f22f9d74a08084e9b8d2ad1ad746a959807315f205905bba19a4de8b64faaf
+manifest.json sha256: 26d24390b2802dadb173185093d9702d8a2a34905716a6e8802119c9d5d48f45
+tar.gz sha256: 927decac21b8e6d946bf35d64350bd49d1005e41ace46b01d8b109130e3cf361
 
 ===== Negative install checks (fail closed, no mutation) =====
 PASS: non-interactive first-run install without --secret-fd rejected before mutation
@@ -83,7 +83,7 @@ PASS: socket peer permissions enforced (nobody denied; h2mp-agent allowed)
 PASS: systemd unit verification clean (hardening directives verified above)
 
 ===== Create instance/profile/user/subscription and run real Core API E2E =====
-instance_id=01a29b36-63b2-7f37-8e95-43d646ddb762
+instance_id=01a29b69-addf-7ff0-b84a-8e2706eaa351
 PASS: instance config applied, unit active and files materialized
 PASS: profile/user/subscription created; URI/Clash render and public subscription fetch verified
 PASS: API owner login (session/CSRF cookies received)
@@ -91,7 +91,7 @@ PASS: system health status=ok database=ok authd=ok local_agent=online
 PASS: real pinned Core client echo (pre-cert)
 PASS: user quota write/read
 PASS: traffic accounting recorded accepted_total_bytes=56 event_count=1
-PASS: certificate generate/verify/assign hot reload (PID 2431 unchanged, config hash stable, fingerprint updated)
+PASS: certificate generate/verify/assign hot reload (PID 2435 unchanged, config hash stable, fingerprint updated)
 PASS: real pinned Core client echo (post-cert)
 PASS: managed firewall rule create/plan/apply/observe/real-nftables/rollback
 PASS: port allocate/real-helper-check/release
@@ -111,7 +111,7 @@ PASS: real pinned Core client echo (restarted)
 PASS: instance unit restart and real Core echo
 
 ===== CLI backup verify/preview/isolated restore and offline restore =====
-backup_id=01a29b36-f1e3-7244-b904-9794f39e26e4
+backup_id=01a29b6a-3baa-72b9-9d7b-13a40ae4a1fc
 PASS: manual encrypted backup verify (key/hash/SQLite integrity)
 PASS: wrong recovery key rejected (verified=false)
 PASS: restore preview compatible=true key_verified=true
@@ -131,7 +131,7 @@ PASS: upgrade rejected - bundle with unhardened unit (error: upgrade failed and 
 PASS: upgrade rejected - wrong public key (error: release bundle verification failed: invalid manifest signature)
 PASS: upgrade rejected - tampered bundle (error: release bundle verification failed: artifact bin/h2mp-server size mismatch)
 PASS: upgrade rejected - invalid existing agent config (error: existing agent config is invalid: config: invalid strict JSON)
-H2MP upgraded 1.0.0-m11 -> 1.0.0-m11 (schema 9); pre-upgrade backup: /var/lib/h2mp/backups/pre-upgrade-1.0.0-m11-20261222T004650Z.h2mpbak
+H2MP upgraded 1.0.0-m11 -> 1.0.0-m11 (schema 9); pre-upgrade backup: /var/lib/h2mp/backups/pre-upgrade-1.0.0-m11-20261222T014252Z.h2mpbak
 PASS: doctor ok after same-version upgrade
 PASS: real pinned Core client echo (post-upgrade)
 PASS: same-version upgrade: pre-upgrade encrypted backup, data/secrets preserved, services healthy, real Core echo

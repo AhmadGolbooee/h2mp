@@ -432,3 +432,28 @@ Evidence pointers:
   key ceremony, no production firewall/cert/port/service changes and no
   product-wide MCPR claim were made.
 - **STOP after M11 and await explicit M12 authorization.**
+
+## Post-M11 GitHub publication addendum (2026-12-22)
+
+- This report was written for the pre-publication M11 delivery and is retained
+  with its original commit identifiers as historical provenance. All existing
+  project commits were subsequently rewritten on 2026-12-22 to author/
+  committer `AhmadGolbooee <golbouei@gmail.com>`; complete mapping is in
+  `research/git-history-rewrite-map.csv`, and trees/messages/timestamps/parents
+  were verified unchanged.
+- The active M11 release was rebuilt from rewritten clean commit
+  `88eaf677b912970e1abe0bd20bc9f1850ad5d64e` (manifest SHA-256
+  `26d24390b2802dadb173185093d9702d8a2a34905716a6e8802119c9d5d48f45`,
+  tar.gz SHA-256
+  `927decac21b8e6d946bf35d64350bd49d1005e41ace46b01d8b109130e3cf361`) and
+  published under `AhmadGolbooee/h2mp` (Private) with tag `v1.0.0-m11`.
+  Reproducible-build verification showed zero differences between two clean
+  builds. Current publication/deployment reports and logs are under
+  `research/publication-evidence/`, `research/github-publication-report.md` and
+  `research/server-deployment-test-report.md`.
+- Root deployment wrappers, README and `docs/deployment/standalone-server.md`
+  were added after the rewrite; M11 platform/signing/ACME/DR/M12/M13
+  limitations remain unchanged (Ubuntu 24.04 amd64 WSL2 verified only; existing
+  M11 Ed25519 test signing identity; `go test -race` NOT VERIFIED; public ACME
+  staging NOT VERIFIED; DNS-01 BLOCKED; panel TLS runtime/ACME deferred;
+  full-node DR not claimed; M12/M13 not implemented/authorized).

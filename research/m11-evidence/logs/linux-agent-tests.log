@@ -1,5 +1,5 @@
 === RUN   TestAgentAccountingManagerPollsCoreUploadsAndPreservesOutageWAL
---- PASS: TestAgentAccountingManagerPollsCoreUploadsAndPreservesOutageWAL (0.04s)
+--- PASS: TestAgentAccountingManagerPollsCoreUploadsAndPreservesOutageWAL (0.05s)
 === RUN   TestAccountingWALDeltasResetReplayAndPersistence
 --- PASS: TestAccountingWALDeltasResetReplayAndPersistence (0.01s)
 === RUN   TestAccountingWALInitialNonzeroGapAndOverflowBackpressure
@@ -17,11 +17,11 @@
 === RUN   TestRuntimeEchoEndToEndJournalAuditStatusAndNoSecretLeak
 --- PASS: TestRuntimeEchoEndToEndJournalAuditStatusAndNoSecretLeak (0.03s)
 === RUN   TestRuntimeHelperPingDiagnosticsAndUnauthorizedOps
---- PASS: TestRuntimeHelperPingDiagnosticsAndUnauthorizedOps (0.05s)
+--- PASS: TestRuntimeHelperPingDiagnosticsAndUnauthorizedOps (0.06s)
 === RUN   TestRuntimeReportsHelperTimeout
 --- PASS: TestRuntimeReportsHelperTimeout (0.03s)
 === RUN   TestRuntimeCrashRecoveryFailClosedAndCompletedReplay
---- PASS: TestRuntimeCrashRecoveryFailClosedAndCompletedReplay (0.04s)
+--- PASS: TestRuntimeCrashRecoveryFailClosedAndCompletedReplay (0.05s)
 === RUN   TestRuntimeCPBackoffMalformedResponseAndRecovery
 --- PASS: TestRuntimeCPBackoffMalformedResponseAndRecovery (0.07s)
 === RUN   TestRuntimePreconditionAndDeadlineFailures
@@ -64,14 +64,14 @@
 --- PASS: TestStateCacheIntegrityBoundsAndPersistence (0.00s)
 PASS
 === RUN   TestAgentAccountingTargetsAndUsageEndpoint
---- PASS: TestAgentAccountingTargetsAndUsageEndpoint (0.16s)
+--- PASS: TestAgentAccountingTargetsAndUsageEndpoint (0.18s)
 === RUN   TestHeartbeatBootstrapAuthLimitsAndReplay
 --- PASS: TestHeartbeatBootstrapAuthLimitsAndReplay (0.13s)
 === RUN   TestPollAckResultFlowAndReplayConflict
---- PASS: TestPollAckResultFlowAndReplayConflict (0.18s)
+--- PASS: TestPollAckResultFlowAndReplayConflict (0.17s)
 === RUN   TestDesiredStateEndpointAuthBoundsAndNoReplayPersistence
 --- PASS: TestDesiredStateEndpointAuthBoundsAndNoReplayPersistence (0.11s)
 === RUN   TestPollConcurrencyLimit
---- PASS: TestPollConcurrencyLimit (1.16s)
+--- PASS: TestPollConcurrencyLimit (1.14s)
 PASS
 RC=0

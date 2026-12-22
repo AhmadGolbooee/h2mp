@@ -1,13 +1,27 @@
 # M11 Evidence Index — Standalone Release (Mode A)
 
+> **Git identity migration / rebuilt release note (2026-12-22):** all existing
+> project commits were rewritten to author/committer `AhmadGolbooee
+> <golbouei@gmail.com>` (mapping in
+> `research/git-history-rewrite-map.csv`). The active M11 release was rebuilt
+> from rewritten commit `88eaf677b912970e1abe0bd20bc9f1850ad5d64e`
+> (`dirty:false`, manifest SHA-256
+> `26d24390b2802dadb173185093d9702d8a2a34905716a6e8802119c9d5d48f45`, tar.gz
+> SHA-256 `927decac21b8e6d946bf35d64350bd49d1005e41ace46b01d8b109130e3cf361`)
+> with the existing M11 Ed25519 test signing identity. The logs and small
+> release evidence in this directory were refreshed from that rewritten clean
+> build; earlier pre-rewrite commit identifiers in historical reports are
+> retained for provenance and mapped in the rewrite CSV. Current publication
+> evidence is under `research/publication-evidence/`.
+
 All executable evidence below was produced from the committed M11
-implementation (release bundle built from commit `d00ba3a`, clean tree,
-version `1.0.0-m11`, build date `2026-12-22T00:23:27Z`) on Windows + Go 1.27.3
-and disposable WSL2 Ubuntu 24.04.5 LTS root (systemd 255, nftables 1.0.9,
-PostgreSQL 16.2). No production firewall, certificate, CA, port or service was
-modified; no production ACME CA was contacted; no production signing key was
-used or committed. The WSL environment was reset/purged between scenarios and
-at completion.
+implementation (current rewritten release built from commit `88eaf67`, clean
+tree, version `1.0.0-m11`, build date `2026-12-22T01:37:31Z`) on Windows + Go
+1.27.3 and disposable WSL2 Ubuntu 24.04.5 LTS root (systemd 255, nftables
+1.0.9, PostgreSQL 16.2). No production firewall, certificate, CA, port or
+service was modified; no production ACME CA was contacted; no production
+signing key was used or committed. The WSL environment was reset/purged
+between scenarios and at completion.
 
 ## Evidence files (`research/m11-evidence/logs/`)
 

@@ -1,6 +1,6 @@
 version=1.0.0-m11
-commit=d00ba3a74aa190aa8135e97e7cb152c59e1f0539
-build_date=2026-12-22T00:23:27Z
+commit=88eaf677b912970e1abe0bd20bc9f1850ad5d64e
+build_date=2026-12-22T01:37:31Z
 dirty=false
 core_version=v2.14.1
 core_commit=9e099131c474a699d2c310bab676d0d717c497f0

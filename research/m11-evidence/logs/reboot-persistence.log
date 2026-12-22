@@ -1,6 +1,6 @@
 
 ===== Reboot verification (after WSL shut down/relaunched) =====
-boot_id=4a94f0b7-01a1-428b-83b2-a18b2bd1e682 uptime=6.19
+boot_id=cf1020e5-b270-4e8c-9f56-050b5b2cdfa7 uptime=6.42
 PASS: post-reboot unit active: h2mp-authd.service
 PASS: post-reboot unit enabled: h2mp-authd.service
 PASS: post-reboot unit active: h2mp-server.service
