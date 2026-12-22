@@ -18,7 +18,7 @@ if (-not (Test-Path $SigningKeyFile)) { throw "signing key file not found: $Sign
 
 $commit = (& git rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $commit -eq "") { throw "unable to determine git commit" }
-$dirty = ((& git status --porcelain) | Out-String).Trim()
+$dirty = ((& git status --porcelain -- .) | Out-String).Trim()
 if ($dirty -ne "" -and -not $AllowDirty -and $env:H2MP_ALLOW_DIRTY -ne "1") {
     throw "working tree is dirty; commit changes or set H2MP_ALLOW_DIRTY=1 for non-release test builds"
 }
