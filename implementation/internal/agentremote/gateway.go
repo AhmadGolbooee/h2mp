@@ -851,6 +851,14 @@ func (g *Gateway) releasePoll(agentID string) {
 	g.activePoll[agentID]--
 }
 
+// ActivePollCount reports the current in-flight poll count for an Agent. It is
+// used by integration tests to synchronize on the per-Agent concurrency cap.
+func (g *Gateway) ActivePollCount(agentID string) int {
+	g.pollMu.Lock()
+	defer g.pollMu.Unlock()
+	return g.activePoll[agentID]
+}
+
 func (g *Gateway) claimReplay(ctx context.Context, scope domain.TenantScope, principal, reqID, requestHash string) (bool, result, error) {
 	record, err := g.cfg.Store.Idempotency().Get(ctx, scope, principal, remoteEndpointScope, reqID)
 	if err == nil {

@@ -516,7 +516,13 @@ func TestRemoteGatewayReplayStaleTamperPollLimitsAndWrongCA(t *testing.T) {
 			errs <- err
 		}()
 	}
-	time.Sleep(250 * time.Millisecond)
+	deadline := time.Now().Add(5 * time.Second)
+	for e.gateway.ActivePollCount(hbA.AgentID) < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("first two polls did not become active: active=%d", e.gateway.ActivePollCount(hbA.AgentID))
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	_, thirdErr := clientA.Poll(e.ctx, hbA.AgentID, agentproto.PollRequest{WaitSeconds: 0, MaxItems: 1})
 	var apiErr *agent.APIError
 	if !errors.As(thirdErr, &apiErr) || apiErr.Status != http.StatusTooManyRequests || apiErr.Code != agentproto.ProblemTooManyPolls {
