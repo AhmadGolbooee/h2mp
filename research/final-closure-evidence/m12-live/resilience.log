@@ -1,0 +1,9 @@
+[resilience] authd snapshot synchronized and fresh before outage
+[resilience] initial accounting upload observed (150 bytes)
+[resilience] authd snapshot expired and fail-closed during CP outage
+[resilience] independent Agents survived outage; pending tasks queued for both nodes
+[resilience] reconnect executed both pending tasks exactly once with correct server binding
+[resilience] accounting WAL reconciled after reconnect exactly once (340 bytes)
+[resilience] authd snapshot recovered and fresh after CP recovery
+[resilience] revoked Agent credentials rejected and queued task not executed
+[resilience] ALL MULTI-NODE RESILIENCE CHECKS PASSED

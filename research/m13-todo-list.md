@@ -39,8 +39,9 @@ Evidence: `research/final-closure-evidence/`; definitive report:
 - [x] Frontend typecheck/lint/Vitest 23/23/build + Playwright 5/5 (including step-up restore UI) — PASS.
 - [x] ACME HTTP-01/DNS-01 mock CA/provider issue/renew/cleanup/redaction — PASS.
 - [ ] ACME public staging/production and real Cloudflare DNS-01 — `NOT VERIFIED` (no public domain/credentials; do not ask owner for secrets).
-- [ ] M11.1 full original M11 WSL operational harness rerun — `DEFERRED`; only M11.1 baseline install/Core/instance/user/subscription + schema 9->12 upgrade repeated in M13 E2E.
-- [ ] M12 live multi-node/Agent/NAT VM E2E rerun on post-audit commit — `NOT VERIFIED` (historical M12 PASS at 8e0eebb; current-code Go race/PG/profile/crash/PITR PASS).
+- [x] M11.1 full M11 WSL artifact harness on official `1.0.0-m11.1` - `PASS` (`run_m11_e2e.sh` part1 + Playwright 5/5 + reboot/post; evidence `research/final-closure-evidence/m11.1-full/`).
+- [x] M12 live multi-node Agent/Control Plane E2E on current HEAD (WSL2 systemd + isolated netns/processes + PG16.2 + 2 Agents/authd) - `PASS` (evidence `research/final-closure-evidence/m12-live/`).
+- [ ] M12 independent-VM-level multi-node E2E (separate hypervisor VMs) - `NOT VERIFIED`; exact blocker: no QEMU/VirtualBox/VMware/Hyper-V management environment available, only WSL2 shared-kernel distro. WSL2+netns PASS is not claimed as independent VM-level.
 - [ ] External HTTP proxy load benchmark / saturation / long soak with owner-approved capacity targets — `NOT VERIFIED`/owner decision (G-D05/G-B12.).
 - [ ] Independent third-party penetration test — `NOT VERIFIED` (G-D06).
 - [ ] arm64 / physical bare-metal / independent-hypervisor VM matrix — `NOT VERIFIED` (G-D03; amd64 four-distro WSL2 historical + current Ubuntu 24.04 evidence).

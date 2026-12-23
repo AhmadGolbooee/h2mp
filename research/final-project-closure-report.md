@@ -11,12 +11,12 @@
 ## 1. Definitive conclusion
 
 - **Implementation complete:** **YES** for the M13/MCPR baseline scope. All audit-identified M13 P0/P1 implementation gaps are implemented in `9dec17e` (schema 12, notification channel, step-up, cert_renew, DNS-01 provider surface, panel redirect, audit/usage retention, full master-key rotation); F-04 remote metrics and F-14 CLI parity/SDK remain explicitly deferred backlog/owner scope, not implemented.
-- **Technical verification complete:** **NO** — all feasible local/disposable technical verification was executed and passed, but these remain unverified: independent third-party penetration test, arm64/physical/independent-hypervisor matrix, public ACME staging/real Cloudflare DNS-01, owner-approved capacity/load/soak + external proxy load, and current-commit live multi-node M12 VM rerun. The original M11.1 full M11 WSL harness remains deferred (relevant install/upgrade subset was repeated).
+- **Technical verification complete:** **NO** — M11.1 full artifact harness and current-HEAD live multi-node Agent/CP E2E (WSL2 systemd + isolated netns/processes) now pass, but these remain unverified: independent third-party penetration test, arm64/physical/independent-hypervisor matrix, public ACME staging/real Cloudflare DNS-01, owner-approved capacity/load/soak + external proxy load, and **independent-VM-level** M12 multi-node E2E (no independent hypervisor/VM tooling available; WSL2 shared-kernel host + netns is not claimed as independent VM-level).
 - **Milestone acceptance complete:** **NO** — owner MCPR acceptance, documentation sign-off, accepted-risk/key-loss acknowledgment, and production signing ceremony are pending.
 - **Release ready:** **NO — `RELEASE NOT READY`**.
 - **M13 status label:** **`M13 IMPLEMENTED — VERIFICATION INCOMPLETE`**
-- **M12 status:** **`M12 COMPLETE`** (historical closure; current-code regression PASS; live VM rerun not repeated)
-- **M11.1 status:** released/published artifact (`v1.0.0-m11.1`); M11.1→M13 path re-verified; full M11.1 harness rerun `DEFERRED`.
+- **M12 status:** **`M12 COMPLETE`** (historical closure; current-code regression PASS; current-HEAD live multi-node WSL2/netns harness PASS; independent-VM-level rerun `NOT VERIFIED`)
+- **M11.1 status:** released/published artifact (`v1.0.0-m11.1`); full M11.1 artifact harness (`part1` + Playwright 5/5 + reboot/post) **PASS** against official M11.1 bundle.
 
 No production VPS `109.248.162.160`, production credentials/databases, push, tag/release publication or history rewrite was used or performed.
 
@@ -24,8 +24,8 @@ No production VPS `109.248.162.160`, production credentials/databases, push, tag
 
 | Milestone | Status | What current campaign established | Remaining |
 |---|---|---|---|
-| **M11.1** | Released; upgrade path re-verified; full harness `DEFERRED` | M11.1 `1.0.0-m11.1` signed bundle verified (manifest `53ffbfd9...`), installed schema 9, real pinned Core echo, instance/profile/user/subscription setup, upgraded to M13 schema 12 with data/instance/cert/Core echo preserved (`standalone-e2e.log`). | Original full M11 WSL operational harness on M11.1 not rerun (`DEFERRED`); no production VPS touched. |
-| **M12** | `M12 COMPLETE` (historical); current regression PASS; live VM rerun not repeated | Current full Go race suite, PG store suite, PG production profile/crash, PG backup/restore/PITR, and M13 PG integration PASS. M12 mandatory gaps were closed in prior final campaign at `8e0eeb`. | Live centralized multi-node/NAT/Agent VM E2E was not rerun on `d8d7915` (`NOT VERIFIED` for current-commit rerun, historical PASS at `8e0eebb`); P2/P3 backlog `DEFERRED`. |
+| **M11.1** | Released; full artifact harness **PASS** | Official M11.1 bundle (manifest `53ffbfd9...`, tar `b7ddf50a...`) verified; full `run_m11_e2e.sh` part1 PASS (negative installs, fresh install schema 9, custody/doctor, API/Core E2E, outage/crash, backup/restore/clean-host DR, upgrade negatives/same-version upgrade, uninstall/reinstall/final install), Playwright 5/5 against M11.1 panel PASS, WSL shutdown/reboot persistence + Core echo post-check PASS. Evidence: `research/final-closure-evidence/m11.1-full/`. | No production VPS touched; original orchestrator's historical Go test binaries were not used as artifact tests, but current full race suite covers current code. |
+| **M12** | `M12 COMPLETE` (historical); current regression + live WSL2/netns multi-node harness **PASS**; independent-VM-level `NOT VERIFIED` | Current full Go race suite, PG store suite/profile/crash/backup/PITR/app integration PASS; current-HEAD live centralized Mode B E2E (Agent-only systemd, PostgreSQL 16.2 CP in isolated netns, real Core/client, crash/stop survival, second Agent isolation, revocation) PASS; real CP outage/reconnect, accounting WAL, authd TTL sync/recovery, revocation resilience harness PASS (`m12-live/`). | Independent-VM-level multi-node E2E `NOT VERIFIED`: no independent hypervisor VM tooling (QEMU/VirtualBox/VMware/Hyper-V management) available; only WSL2 shared-kernel Ubuntu 24.04 + isolated netns/processes, not claimed as independent VM-level. P2/P3 backlog `DEFERRED`. |
 | **M13** | `M13 IMPLEMENTED — VERIFICATION INCOMPLETE`; release `NOT READY` | All implementation gaps implemented/tested; full race/PG/SQLite/live E2E/posture/redirect/rollback/frontend verification PASS; docs/gate matrix/TODO updated. | Independent pen-test, arm64/bare-metal/independent VM, public ACME DNS-01, owner performance/load envelope, production signing ceremony, owner sign-offs (`NOT VERIFIED`/`BLOCKED`/`DEFERRED` as listed below). |
 
 ## 3. Outstanding items and final status
@@ -44,8 +44,9 @@ No production VPS `109.248.162.160`, production credentials/databases, push, tag
 | Frontend/browser regression | **PASS** | `vue-tsc`, ESLint zero warnings, Vitest 23/23, Vite build, Playwright 5/5 (including step-up restore UI) against current SPA; logs in `final-closure-evidence/`. |
 | ACME HTTP-01 + DNS-01 mock/provider tests | **PASS (mock/local scope)** | HTTP-01 mock CA and DNS-01 mock CA/Cloudflare provider issue/renew/cleanup/redaction/secret encryption tests in full race/focused suites. |
 | ACME public staging / real Cloudflare DNS-01 | **NOT VERIFIED** | No public domain/credentials were available; per boundary, no owner secrets requested/invented and no external credentials exposed. |
-| M11.1 full original M11 WSL harness rerun | **DEFERRED** | Only M11.1 baseline install/Core/instance/user/subscription + schema 9→12 upgrade repeated; original full M11 operational harness on M11.1 not rerun (owner-deferred historically). |
-| M12 live multi-node/Agent/NAT VM E2E on current commit | **NOT VERIFIED** | Historical live M12 evidence at `8e0eebb` remains valid for M12 completion; current-code regression passed via full race/PG store/profile/crash/PITR/integration, but live multi-node VM E2E was not repeated on `d8d7915`. |
+| M11.1 full M11 WSL artifact harness on official `1.0.0-m11.1` | **PASS** | Complete `run_m11_e2e.sh` part1 (negative installs, fresh install schema 9, custody/doctor, API/Core E2E, outage/crash, backup/restore/clean-host DR, upgrade negatives/same-version upgrade, uninstall/reinstall/final install) PASS; historical M11.1 Playwright 5/5 PASS; WSL shutdown/reboot persistence/Core echo PASS; evidence `research/final-closure-evidence/m11.1-full/{part1,playwright,post}.log`. |
+| M12 live multi-node Agent/Control Plane E2E on current HEAD (WSL2 systemd + isolated netns/processes) | **PASS** | Current HEAD (commit `963eee6`, production code same as `9dec17e`) live centralized Mode B harness: Agent-only systemd enrollment/mTLS, CP+PostgreSQL 16.2 in isolated netns, real Core/client E2E, Agent SIGKILL/stop survival, network exposure/port scan, two independent Agents/task server isolation, revocation; resilience harness: CP outage/reconnect, pending tasks exactly-once, accounting WAL reconciliation, authd sync/TTL fail-closed/recovery, revoked Agent no dispatch. Evidence: `research/final-closure-evidence/m12-live/centralized-vm-e2e.log`, `resilience.log` and summaries. |
+| M12 independent-VM-level multi-node E2E (separate hypervisor VMs) | **NOT VERIFIED** | Exact blocker: no independent hypervisor/VM management environment available (no QEMU/VirtualBox/VMware/Hyper-V management tooling; only WSL2 Ubuntu 24.04 shared-kernel distro). WSL2+netns live harness PASS is not claimed as independent VM-level verification. |
 | External HTTP proxy load / saturation / long soak + owner capacity targets | **NOT VERIFIED** | Functional G-B12 short-poll fallback PASS in current race suite; owner-approved numeric capacity targets (G-D05), external proxy load benchmark, saturation and long soak not executed. |
 | Independent third-party penetration test (G-D06) | **NOT VERIFIED** | Internal security regression/scans/fuzz/canary/TLS/port/E2E PASS; no independent assessor engaged. Owner must commission or explicitly accept risk. |
 | ARM64 / bare-metal / independent-hypervisor VM matrix (G-D03) | **NOT VERIFIED** | Historical four-distro amd64 WSL2 PASS and current Ubuntu 24.04 amd64 live verification PASS; arm64, physical/bare-metal, non-WSL kernels, independent hypervisor VMs not verified. Owner scope/waiver required or real environments provided. |
@@ -93,6 +94,15 @@ m13_pg_profile_crash.sh (TLS/SCRAM/roles/crash)             -> PASS
 m13_standalone_e2e.sh (M11.1 schema 9 -> M13 schema 12; API/Core E2E; backup/restore/clean-host; purge) -> PASS
 run_upgrade_rollback.sh (M13 v1 install -> v2 upgrade -> explicit rollback -> purge) -> PASS
 m13_posture_tls.sh (fresh install posture + TLS/redirect/port scan) -> PASS
+
+# M11.1 official-artifact full harness (disposable Ubuntu 24.04 WSL2)
+H2MP_M11_DISPOSABLE=1 run_m11_e2e.sh part1 <official-m11.1.tar.gz> <m11.pub> <variant-key> <release-tool> -> PASS
+npx playwright test --config <historical-m11.1-config> (against installed M11.1 panel) -> PASS (5/5)
+wsl --shutdown; H2MP_M11_DISPOSABLE=1 run_m11_e2e.sh post ... -> PASS
+
+# M12 current-HEAD live multi-node Agent/CP harness (WSL2 systemd + isolated netns/PG)
+m13_centralized_vm_e2e.sh -> PASS (Agent-only systemd/mTLS/Core E2E/crash/2-Agent isolation/revocation)
+run_m13_resilience.sh -> PASS (PG16.2 + 2 Agents + authd: outage/reconnect/WAL/authd TTL/revocation)
 go test -count=1 -v ./internal/install -run 'TestUpgradeRollbackOnMigrationAndHealthFailure|TestAgentOnlyInstallUpgradeRollbackAndUninstall|TestAgentOnlyInstallUpgradeRollbackAndUninstall|TestUpgradeSuccessPreservesDataAndPreUpgradeBackup' -> PASS
 go test -count=1 -v ./internal/server -run 'TestM13PanelHTTPRedirectToHTTPS|TestM13RedirectListenerRequiresTLSAndDistinctAddress|TestServeTLSAndCLIHelpers' -> PASS
 
@@ -113,6 +123,8 @@ Evidence files:
 - `research/final-closure-evidence/posture-tls-port-scan.log`, `posture-static-scan.log`
 - `research/final-closure-evidence/targeted-tests.log`
 - `research/final-closure-evidence/frontend-*.log`
+- `research/final-closure-evidence/m11.1-full/part1.log`, `playwright.log`, `post.log`
+- `research/final-closure-evidence/m12-live/centralized-vm-e2e.log`, `centralized-vm-e2e-summary.json`, `resilience.log`, `resilience-summary.json`
 
 ## 6. Defects found / remediation in this campaign
 
@@ -141,7 +153,7 @@ Technical and process actions genuinely requiring owner/external party:
 5. **Performance envelope:** approve concrete capacity targets and run external proxy/load/saturation/soak verification, or explicitly accept the documented envelope (G-D05/G-B12).
 6. **ACME/DNS public validation:** provide disposable public domain/provider access if public ACME staging/real Cloudflare DNS-01 is required, or record explicit limitation/waiver (CORE-12/G-B16); do not supply secrets to the repository.
 7. **Scope decision:** confirm F-04 remote metrics and F-14 CLI parity/SDK remain backlog (DEFERRED) or authorize implementation.
-8. **Optional completeness:** rerun live M12 multi-node VM E2E on final commit and/or full M11.1 original WSL harness if current-commit/historical artifact revalidation is required; current regression suites already pass.
+8. **Independent VM-level M12 E2E (if owner requires):** provide an independent disposable hypervisor VM environment (two separate VMs or equivalent) because none is available in this host; WSL2 shared-kernel + netns live multi-node harness already PASS for current HEAD but is not claimed as independent VM-level. M11.1 official-artifact harness and current-HEAD WSL2/netns M12 harness are complete.
 
 ## 9. Repository and boundary confirmations
 
@@ -149,3 +161,4 @@ Technical and process actions genuinely requiring owner/external party:
 - Tags unchanged: `v1.0.0-m11`, `v1.0.0-m11.1`.
 - No push, tag/release creation, history rewrite, production signing, production VPS access, or production credential/database use.
 - Disposable WSL/PostgreSQL/test release resources cleaned (no H2MP units/listeners/PG test clusters/temporary release keys remain).
+- Independent-VM blocker recorded exactly: no QEMU/VirtualBox/VMware/Hyper-V management environment; only WSL2 Ubuntu 24.04 shared-kernel distro. No network-namespace run is claimed as independent VM-level verification.

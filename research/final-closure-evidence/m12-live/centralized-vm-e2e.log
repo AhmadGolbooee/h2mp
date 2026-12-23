@@ -1,0 +1,14 @@
+[vm-e2e] create isolated CP network namespace (10.210.0.1 <-> 10.210.0.2)
+[vm-e2e] start disposable PostgreSQL 16.2 inside CP namespace
+[vm-e2e] PostgreSQL 16.2 ready inside namespace
+[vm-e2e] bootstrap and start PostgreSQL-backed Control Plane inside namespace
+[vm-e2e] Control Plane + PostgreSQL ready in isolated namespace
+[vm-e2e] PASS live Agent-only install, systemd start, outbound mTLS enrollment
+[vm-e2e] PASS remote core.config.apply materialized config and h2mp-instance@corenode.service is active
+[vm-e2e] PASS real pinned Hysteria 2 client connected and echoed data through the managed Core instance
+[vm-e2e] PASS Agent SIGKILL: Core/authd PIDs survived; persistent client echoed during crash; systemd restarted Agent and traffic recovered (28/28 samples ok)
+[vm-e2e] PASS controlled Agent stop: existing stream and a brand-new Hysteria client connection continued via Core/authd; Agent restarted online
+[vm-e2e] PASS network exposure: Agent/helper no listeners; authd/Core/stats loopback-only; CP only on isolated veth; CP-originated scan refused
+[vm-e2e] PASS two independent Agents received server-scoped tasks exactly once with zero cross-server binding
+[vm-e2e] PASS revoked Agent B credentials rejected and queued task not executed
+[vm-e2e] ALL LIVE CENTRALIZED MODE B VM CHECKS PASSED

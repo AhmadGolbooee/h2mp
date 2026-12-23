@@ -1,0 +1,168 @@
+{
+  "environment": {
+    "os": "Ubuntu 24.04.5 LTS (WSL2)",
+    "systemd": "255",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "architecture": "x86_64",
+    "topology": "Agent-only systemd node on host VM; Control Plane + PostgreSQL 16.2 in isolated network namespace; real pinned Hysteria 2 Core + real client"
+  },
+  "checks": {
+    "live_agent_only_install_enrollment": true,
+    "real_core_instance_applied_and_active": true,
+    "real_hysteria2_client_connection": true,
+    "agent_crash_data_plane_survival_and_recovery": true,
+    "agent_stop_existing_and_new_traffic_survive": true,
+    "network_exposure_outbound_only_port_scan": true,
+    "multi_node_server_scoped_task_isolation": true,
+    "revoked_agent_no_work": true
+  },
+  "crash_observation": {
+    "core_pid_unchanged": 766,
+    "authd_pid_unchanged": 657,
+    "agent_pid_killed": 820,
+    "echo_samples": [
+      {
+        "t": 0.0,
+        "ok": true
+      },
+      {
+        "t": 0.11,
+        "ok": true
+      },
+      {
+        "t": 0.21,
+        "ok": true
+      },
+      {
+        "t": 0.31,
+        "ok": true
+      },
+      {
+        "t": 0.42,
+        "ok": true
+      },
+      {
+        "t": 0.52,
+        "ok": true
+      },
+      {
+        "t": 0.62,
+        "ok": true
+      },
+      {
+        "t": 0.72,
+        "ok": true
+      },
+      {
+        "t": 0.82,
+        "ok": true
+      },
+      {
+        "t": 0.93,
+        "ok": true
+      },
+      {
+        "t": 1.03,
+        "ok": true
+      },
+      {
+        "t": 1.13,
+        "ok": true
+      },
+      {
+        "t": 1.23,
+        "ok": true
+      },
+      {
+        "t": 1.34,
+        "ok": true
+      },
+      {
+        "t": 1.44,
+        "ok": true
+      },
+      {
+        "t": 1.54,
+        "ok": true
+      },
+      {
+        "t": 1.64,
+        "ok": true
+      },
+      {
+        "t": 1.74,
+        "ok": true
+      },
+      {
+        "t": 1.85,
+        "ok": true
+      },
+      {
+        "t": 1.95,
+        "ok": true
+      },
+      {
+        "t": 2.05,
+        "ok": true
+      },
+      {
+        "t": 2.16,
+        "ok": true
+      },
+      {
+        "t": 2.26,
+        "ok": true
+      },
+      {
+        "t": 2.36,
+        "ok": true
+      },
+      {
+        "t": 2.46,
+        "ok": true
+      },
+      {
+        "t": 2.57,
+        "ok": true
+      },
+      {
+        "t": 2.67,
+        "ok": true
+      },
+      {
+        "t": 2.77,
+        "ok": true
+      }
+    ]
+  },
+  "network_exposure": {
+    "h2mp_listeners": [
+      "udp   UNCONN 0      0           127.0.0.1:24443      0.0.0.0:*    users:((\"hysteria\",pid=766,fd=3))        ",
+      "tcp   LISTEN 0      128         127.0.0.1:29001      0.0.0.0:*    users:((\"hysteria\",pid=766,fd=6))        ",
+      "tcp   LISTEN 0      128         127.0.0.1:20000      0.0.0.0:*    users:((\"h2mp-authd\",pid=657,fd=7))      "
+    ],
+    "agent_outbound_estab": [
+      "ESTAB 0      0         10.210.0.1:52938   10.210.0.2:18445 users:((\"h2mp-agent\",pid=891,fd=7))",
+      "ESTAB 0      0         10.210.0.1:52942   10.210.0.2:18445 users:((\"h2mp-agent\",pid=891,fd=3))",
+      "ESTAB 0      0         10.210.0.1:52954   10.210.0.2:18445 users:((\"h2mp-agent\",pid=891,fd=9))",
+      "ESTAB 0      0          127.0.0.1:51144    127.0.0.1:29001 users:((\"h2mp-agent\",pid=891,fd=8))"
+    ],
+    "cp_namespace_listeners": [
+      "State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                              ",
+      "LISTEN 0      4096      10.210.0.2:18083      0.0.0.0:*    users:((\"h2mp-server\",pid=521,fd=6))",
+      "LISTEN 0      4096      10.210.0.2:18445      0.0.0.0:*    users:((\"h2mp-server\",pid=521,fd=7))",
+      "LISTEN 0      200        127.0.0.1:55461      0.0.0.0:*    users:((\"postgres\",pid=479,fd=8))   "
+    ],
+    "cp_to_agent_host_scan": {
+      "18445": "closed",
+      "18083": "closed",
+      "24443": "closed",
+      "29001": "closed",
+      "8080": "closed",
+      "22": "closed"
+    },
+    "nft_host": [],
+    "nft_cp_namespace": []
+  },
+  "result": "PASS"
+}
