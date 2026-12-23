@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -12,7 +11,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,7 +51,7 @@ func m13BenchOpenStore(b *testing.B, ctx context.Context, clock *testutil.FixedC
 		}
 		return st
 	}
-	admin, err := sql.Open("pgx", dsn)
+	admin, err := postgres.Open(ctx, dsn, store.Options{Clock: clock, IDs: domain.NewIDGenerator(clock)})
 	if err != nil {
 		b.Fatalf("open postgres admin: %v", err)
 	}
@@ -63,20 +61,17 @@ func m13BenchOpenStore(b *testing.B, ctx context.Context, clock *testutil.FixedC
 		b.Fatal(err)
 	}
 	schema := "m13_api_" + hex.EncodeToString(buf)
-	if _, err := admin.ExecContext(ctx, "CREATE SCHEMA "+schema); err != nil {
+	if _, err := admin.DB().ExecContext(ctx, "CREATE SCHEMA "+schema); err != nil {
 		b.Fatalf("create schema: %v", err)
 	}
 	b.Cleanup(func() {
-		_, _ = admin.ExecContext(context.Background(), "DROP SCHEMA IF EXISTS "+schema+" CASCADE")
+		_, _ = admin.DB().ExecContext(context.Background(), "DROP SCHEMA IF EXISTS "+schema+" CASCADE")
 	})
-	parsed, err := url.Parse(dsn)
-	if err != nil {
-		b.Fatalf("parse postgres dsn: %v", err)
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
 	}
-	q := parsed.Query()
-	q.Set("search_path", schema)
-	parsed.RawQuery = q.Encode()
-	st, err := postgres.Open(ctx, parsed.String(), store.Options{Clock: clock, IDs: domain.NewIDGenerator(clock)})
+	st, err := postgres.Open(ctx, dsn+sep+"search_path="+schema, store.Options{Clock: clock, IDs: domain.NewIDGenerator(clock)})
 	if err != nil {
 		b.Fatalf("open postgres: %v", err)
 	}
