@@ -255,6 +255,18 @@ func (r userCredentialRepo) Revoke(ctx context.Context, scope domain.TenantScope
 	return requireAffected(res)
 }
 
+func (r userCredentialRepo) UpdateSecretCiphertext(ctx context.Context, scope domain.TenantScope, id domain.ID, ciphertext []byte) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE user_credentials SET secret_ciphertext = $1 WHERE tenant_id = $2 AND id = $3`,
+		ciphertext, string(scope.TenantID), string(id))
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
 // --- access profiles ---
 
 type accessProfileRepo struct{ s *Store }

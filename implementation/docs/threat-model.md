@@ -16,9 +16,13 @@
   cover cross-tenant 404s and Viewer/owner permission boundaries. Port check is
   a local bounded bind probe (no remote scan). Port allocation rows are not
   treated as proof of availability; failed probes keep `unknown`.
-- **Honest partial scope:** DNS-01 provider automation is blocked (G-B16/OQ-19)
-  and has no fake controls; panel TLS runtime/ACME and M12 remote execution are
-  out of scope; public CA issuance is not verified by automated tests. (M0 placeholder)
+- **M13 update:** DNS-01 Cloudflare adapter with encrypted credentials and
+  mock-provider tests is implemented; public staging/real-zone issuance remains
+  NOT VERIFIED. Minimal webhook notifications use SSRF/DNS-rebinding/redirect
+  controls and encrypted HMAC secrets; sensitive restore/update routes require
+  session-bound step-up. Panel TLS uses operator/startup certificate plus
+  optional HTTP→HTTPS redirect; panel ACME runtime is still not implemented.
+  Independent pen-test and arm64/bare-metal validation remain NOT VERIFIED.
 
 - This is a placeholder reference; the full H2MP threat model and control mapping live in the approved Phase 3/4 documents:
   - `architecture/security-architecture.md` (trust boundaries, T1–T11 controls, auth/session/RBAC, secrets, TLS, firewall, backup, updates, audit);

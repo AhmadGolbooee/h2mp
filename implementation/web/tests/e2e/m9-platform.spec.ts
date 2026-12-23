@@ -320,6 +320,7 @@ test('monitoring, alerts, plans, analytics, backups, settings and developer tool
   await restoreDialog.locator('#rs-key').fill(recoveryKey)
   const confirmationText = (await restoreDialog.locator('label[for="rs-confirm"] .mono').innerText()).trim()
   await restoreDialog.locator('#rs-confirm').fill(confirmationText)
+  await restoreDialog.locator('#rs-stepup').fill(PASSWORD)
   const restoreResponse = page.waitForResponse((r) => r.url().includes('/restore') && r.request().method() === 'POST' && !r.url().includes('preview'))
   await restoreDialog.getByRole('button', { name: 'Execute restore' }).click()
   expect((await restoreResponse).status()).toBe(200)

@@ -39,21 +39,29 @@ The installer refuses to loosen or overwrite an existing key.
 
 ## 3. Rotation / rewrap
 
-- **Master key rotation:** envelope rewrapping is implemented by
-  `crypto.EnvelopeCipher.Rewrap` and `app.Service.RewrapSecret` (AES-256-GCM,
-  record AAD binding); tests verify rewrapped ciphertext fails under the old key
-  and decrypts under the new key, and wrong AAD fails closed. To rotate:
-  1. take a verified fresh encrypted backup and confirm escrow of the current
-     key;
-  2. generate a new 32-byte master key outside the running service;
-  3. for each encrypted row/secret, decrypt/rewrap under the new key using its
-     AAD, verify integrity and update atomically, recording the operation in
-     audit; do not delete the old key until all rewraps and a test restore pass;
-  4. replace `/var/lib/h2mp/master.key` atomically (`h2mp:h2mp 0600`) and
-     restart services; verify doctor/health and decrypt of certificates/Agent
-     credentials;
-  5. update offline escrow (and automated backups; old automated backups require
-     the old master key, so retain old key escrow until those expire).
+- **Master key rotation:** use the maintenance command introduced in M13:
+  `h2mp-server rotate-key --db <path> --master-key /var/lib/h2mp/master.key
+  --new-master-key <offline-new.key> [--dry-run]` (or `--db-driver postgres
+  --postgres-dsn-file <0600 file>`). The command:
+  1. validates that every persisted envelope-encrypted value (TOTP secrets,
+     certificate/ACME keys, DNS-provider credentials, client credentials,
+     notification webhook secrets, remote backup keys and instance config
+     revisions) decrypts under the old key and re-wraps under the new key,
+     verifying decryption under the new key before any write;
+  2. runs all updates transactionally on SQLite or PostgreSQL (`--dry-run`
+     validates without writing);
+  3. writes the new key atomically to the old key path (`0600`) and preserves
+     the previous key as `<old-path>.previous` (or `.previous.<timestamp>` if a
+     backup already exists); a swap failure attempts rollback of DB rows to
+     the old key;
+  4. reports only counts (never key material) as JSON.
+  Before running, take a verified fresh encrypted backup and confirm escrow of
+  the current key. Generate the new 32-byte key offline via `h2mp-server keygen
+  --path <new.key>`. Stop/restart services/authd after the swap and verify
+  doctor/health and decrypt of certificates/Agent credentials. Keep old key
+  escrow until old automated backups expire. Tests cover CLI dry-run/real swap
+  and real SQLite secret rewrap; PostgreSQL/host drill execution remains an
+  owner-environment step.
 - **Recovery-key rotation:** create new manual backups with a new strong
   recovery key; verify them; securely retire old archives per retention.
 - **Agent/client credentials:** rotate via Agent certificate rotation and user/

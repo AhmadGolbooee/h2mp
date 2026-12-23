@@ -82,7 +82,9 @@ in `docs/helper-protocol.md`; persistence details are in `docs/persistence.md`.
 - `RenewCertificate` supports optional apply (creates certificate-only revision
   through the assignment path). `RenewDueCertificates` is the scheduled job
   entry point using the system actor with only the required permissions.
-- **Blocked/partial:** DNS-01 automation (G-B16/OQ-19) is not implemented; no
+- **M13 update:** DNS-01 Cloudflare adapter + encrypted `dns-providers` API is
+  implemented and mock-tested; public staging/real provider validation remains
+  NOT VERIFIED. Historical M10 note: **Blocked/partial:** DNS-01 automation (G-B16/OQ-19) is not implemented; no
   provider credentials/SDK/inert UI. Real public CA staging/production issuance
   is not exercised by tests (local RFC 8555 mock CA only); public issuance is
   **NOT VERIFIED**. Panel TLS runtime/ACME is an explicit M11 boundary.
@@ -195,7 +197,8 @@ in `docs/helper-protocol.md`; persistence details are in `docs/persistence.md`.
 
 ## 8. Limitations
 
-- DNS-01 provider integration blocked (G-B16/OQ-19).
+- DNS-01 provider public/staging validation remains NOT VERIFIED (G-B16/OQ-19);
+  mock-provider integration is covered by tests.
 - Real public ACME (Let's Encrypt staging/production) issuance not verified in
   this environment; local RFC 8555 mock CA tests cover HTTP-01 issuance,
   renewal, redaction and failure preservation.

@@ -119,6 +119,29 @@ func (h *Handler) handleVerifyTOTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type stepUpRequest struct {
+	CurrentPassword string `json:"current_password"`
+	Code            string `json:"code"`
+}
+
+func (h *Handler) handleStepUp(w http.ResponseWriter, r *http.Request) {
+	var req stepUpRequest
+	if err := decodeJSON(r, &req, true); err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	if req.CurrentPassword == "" {
+		h.writeProblem(w, r, domain.ValidationError("current_password", "must not be empty"))
+		return
+	}
+	expires, err := h.svc.StepUp(r.Context(), principalFromContext(r.Context()), req.CurrentPassword, req.Code)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"step_up_expires_at": expires.UTC()})
+}
+
 func (h *Handler) handleLogout(w http.ResponseWriter, r *http.Request) {
 	principal := principalFromContext(r.Context())
 	if err := h.svc.Logout(r.Context(), principal); err != nil {

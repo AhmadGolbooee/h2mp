@@ -36,19 +36,20 @@ var Version = buildversion.Build().Version
 
 // Config configures the HTTP server.
 type Config struct {
-	ListenAddr     string
-	DBDriver       string // sqlite (default) or postgres
-	PostgresDSN    string // secret; supplied from a 0600 file or environment, never logged
-	DBPath         string
-	MasterKeyPath  string
-	TrustedProxies []netip.Prefix
-	TLSCertFile    string
-	TLSKeyFile     string
-	Version        string
-	Logger         logging.Logger
-	LogBuffer      *logging.Buffer
-	Clock          domain.Clock
-	AppConfig      app.Config
+	ListenAddr       string
+	DBDriver         string // sqlite (default) or postgres
+	PostgresDSN      string // secret; supplied from a 0600 file or environment, never logged
+	DBPath           string
+	MasterKeyPath    string
+	TrustedProxies   []netip.Prefix
+	TLSCertFile      string
+	TLSKeyFile       string
+	HTTPRedirectAddr string // optional plain-HTTP listener that redirects to HTTPS
+	Version          string
+	Logger           logging.Logger
+	LogBuffer        *logging.Buffer
+	Clock            domain.Clock
+	AppConfig        app.Config
 
 	// Mode A local Agent adapter (optional; disabled when AgentSocketPath is empty).
 	AgentSocketPath string
@@ -94,19 +95,20 @@ func DefaultConfig() Config {
 
 // Server owns the persistence store, application service and HTTP servers.
 type Server struct {
-	cfg           Config
-	store         *sqlite.Store // SQLite handle retained for Mode A compatibility; nil in PostgreSQL mode.
-	data          store.Store
-	dbDriver      string
-	svc           *app.Service
-	handler       http.Handler
-	httpServer    *http.Server
-	agent         *agentgw.Server
-	remoteAgent   *agentremote.Gateway
-	remoteTLS     *tls.Config
-	authdInternal *authdInternalServer
-	authdCoord    *authdCoordinator
-	authdSyncStop chan struct{}
+	cfg            Config
+	store          *sqlite.Store // SQLite handle retained for Mode A compatibility; nil in PostgreSQL mode.
+	data           store.Store
+	dbDriver       string
+	svc            *app.Service
+	handler        http.Handler
+	httpServer     *http.Server
+	redirectServer *http.Server
+	agent          *agentgw.Server
+	remoteAgent    *agentremote.Gateway
+	remoteTLS      *tls.Config
+	authdInternal  *authdInternalServer
+	authdCoord     *authdCoordinator
+	authdSyncStop  chan struct{}
 }
 
 // IsLoopbackListen reports whether addr binds only to a loopback interface.
@@ -141,6 +143,14 @@ func validateListener(cfg Config) error {
 	}
 	if !loopback && !hasCert {
 		return errors.New("server: refusing non-loopback plain HTTP; configure TLS certificate and key")
+	}
+	if strings.TrimSpace(cfg.HTTPRedirectAddr) != "" {
+		if !hasCert {
+			return errors.New("server: HTTP redirect listener requires TLS certificate and key")
+		}
+		if strings.TrimSpace(cfg.HTTPRedirectAddr) == strings.TrimSpace(cfg.ListenAddr) {
+			return errors.New("server: HTTP redirect listener must differ from HTTPS listener")
+		}
 	}
 	return nil
 }
@@ -335,7 +345,38 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
-	return &Server{cfg: cfg, store: st, data: data, dbDriver: driver, svc: svc, handler: handler, httpServer: httpSrv, agent: agentServer, remoteAgent: remoteAgent, remoteTLS: remoteTLS, authdInternal: authdInternal, authdCoord: authdCoord}, nil
+	var redirectSrv *http.Server
+	if strings.TrimSpace(cfg.HTTPRedirectAddr) != "" {
+		redirectSrv = &http.Server{
+			Addr:              cfg.HTTPRedirectAddr,
+			Handler:           http.HandlerFunc(redirectToHTTPS),
+			ReadHeaderTimeout: 5 * time.Second,
+			ReadTimeout:       10 * time.Second,
+			WriteTimeout:      10 * time.Second,
+			IdleTimeout:       30 * time.Second,
+			MaxHeaderBytes:    1 << 16,
+		}
+	}
+	return &Server{cfg: cfg, store: st, data: data, dbDriver: driver, svc: svc, handler: handler, httpServer: httpSrv, redirectServer: redirectSrv, agent: agentServer, remoteAgent: remoteAgent, remoteTLS: remoteTLS, authdInternal: authdInternal, authdCoord: authdCoord}, nil
+}
+
+// redirectToHTTPS issues a permanent redirect for any plaintext HTTP request,
+// preserving host and path and never accepting credentials over plaintext.
+func redirectToHTTPS(w http.ResponseWriter, r *http.Request) {
+	host := strings.TrimSpace(r.Host)
+	if host == "" {
+		http.Error(w, "host required", http.StatusBadRequest)
+		return
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if strings.ContainsAny(host, "/\\\r\n\x00") {
+		http.Error(w, "invalid host", http.StatusBadRequest)
+		return
+	}
+	target := "https://" + host + r.URL.RequestURI()
+	http.Redirect(w, r, target, http.StatusPermanentRedirect)
 }
 
 // Handler returns the API HTTP handler.
@@ -468,6 +509,20 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		}()
 		s.cfg.Logger.Info("agentgw_remote_started", "listen", s.cfg.AgentListenAddr)
 	}
+	if s.redirectServer != nil {
+		redirectLn, listenErr := net.Listen("tcp", s.cfg.HTTPRedirectAddr)
+		if listenErr != nil {
+			return fmt.Errorf("server: listen HTTP redirect %s: %w", s.cfg.HTTPRedirectAddr, listenErr)
+		}
+		go func() {
+			if err := s.redirectServer.Serve(redirectLn); err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
+				if s.cfg.Logger != nil {
+					s.cfg.Logger.Error("http_redirect_failed")
+				}
+			}
+		}()
+		s.cfg.Logger.Info("http_redirect_started", "listen", s.cfg.HTTPRedirectAddr)
+	}
 	errCh := make(chan error, 1)
 	go func() {
 		var err error
@@ -485,6 +540,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer shutdownCancel()
 		mainErr := s.httpServer.Shutdown(shutdownCtx)
+		if s.redirectServer != nil {
+			_ = s.redirectServer.Shutdown(shutdownCtx)
+		}
 		if remoteHTTP != nil {
 			remoteCtx, remoteCancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer remoteCancel()

@@ -37,11 +37,11 @@ Deterministic, explainable rules per tenant:
 ## 4. Defaults and external channels
 
 - Server tenant automation initialization seeds safe default rules (e.g., resource/health checks) idempotently.
-- External channels (email, Telegram, webhook, SMS) are deliberately deferred; there are no fake/mock delivery endpoints or "sent" claims. In-app notification is the only M9 channel. See `future-platform-capabilities.md` F-02.
+- M9 baseline: in-app alerts only; external channels were deferred. M13 now adds a minimal SSRF-hardened webhook delivery channel with encrypted signing secret, durable retries/test-send/delivery history (`/api/v1/notification-channels`). Email, Telegram/SMS, full catalogue/templates/routing remain post-MCPR backlog (F-02); no mock delivery claims.
 
 ## 5. Verification
 
 - API tests cover rule creation, evaluation (deterministic open-gaps rule), listing, unread count, read/ack/silence/resolve and rule deletion, plus secret/tenant isolation.
 - Playwright creates an alert rule via UI, evaluates, checks the alert item, marks read and acknowledges via confirm dialog, and checks the notification bell/drawer.
 - Store contract tests cover alert rules, alerts, user states and tenant scope on SQLite and PostgreSQL 16.2.
-- Limitations: evaluation is single-process scheduled/triggered (no distributed alert workers until multi-node work); external delivery deferred.
+- Limitations: evaluation is single-process scheduled/triggered (no distributed alert workers until multi-node work); external delivery is limited to the M13 webhook channel.

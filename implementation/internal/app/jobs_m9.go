@@ -304,8 +304,8 @@ func (s *Service) CreateScheduledJob(ctx context.Context, principal *Principal, 
 	if !domain.ValidScheduledJobKind(kind) {
 		return domain.ScheduledJob{}, domain.ValidationError("kind", "unsupported scheduled job kind")
 	}
-	if kind == "update_check" || kind == "cert_renew" {
-		return domain.ScheduledJob{}, domain.ValidationError("kind", "job kind is not enabled in M9")
+	if kind == "update_check" {
+		return domain.ScheduledJob{}, domain.ValidationError("kind", "job kind is not enabled")
 	}
 	expr := strings.TrimSpace(input.ScheduleCron)
 	if _, err := schedule.Parse(expr); err != nil {
@@ -503,20 +503,10 @@ func (s *Service) executeScheduledJob(ctx context.Context, job domain.ScheduledJ
 		_, err = s.collectLocalMetrics(ctx, scope)
 	case "backup":
 		err = s.runScheduledBackup(ctx, tenantID)
+	case "cert_renew":
+		_, err = s.RenewDueCertificates(ctx, tenantID, 30*24*time.Hour)
 	case "retention":
-		tenant, terr := s.store.Tenants().Get(ctx, tenantID)
-		if terr != nil {
-			return terr
-		}
-		settings := s.tenantSystemSettings(tenant)
-		now := s.now()
-		_, err = s.store.Monitoring().DeleteMetricsBefore(ctx, scope, now.AddDate(0, 0, -settings.MetricsRetentionDays))
-		if err == nil {
-			_, err = s.store.Alerts().DeleteOldResolvedAlerts(ctx, scope, now.AddDate(-1, 0, 0))
-		}
-		if err == nil {
-			err = s.cleanupExpiredBackups(ctx, scope, now)
-		}
+		err = s.runRetention(ctx, tenantID, scope, s.now())
 	default:
 		return domain.ValidationError("kind", "unsupported scheduled job kind")
 	}
@@ -626,6 +616,7 @@ func (s *Service) EnsureDefaultScheduledJobs(ctx context.Context, tenantID domai
 		{"quota-sweep", "quota_sweep", "*/5 * * * *", "UTC"},
 		{"expiry-sweep", "expiry_sweep", "*/5 * * * *", "UTC"},
 		{"health-check", "health_check", "*/2 * * * *", "UTC"},
+		{"cert-renew", "cert_renew", "30 3 * * *", "UTC"},
 		{"retention", "retention", "0 3 * * *", "UTC"},
 	}
 	if settings.BackupScheduleCron != "" {

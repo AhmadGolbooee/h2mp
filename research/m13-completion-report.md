@@ -69,3 +69,21 @@ templates while unit tests retain negative enforcement.
   acceptance; platform scope decision for arm64/bare-metal; production signing
   key ceremony/final artifact signing; sign MCPR acceptance, docs checklist and
   G-E01..G-E12 accepted-risk register; then release via normal owner process.
+
+## 5. Post-audit remediation update (2026-12-23)
+
+The M13 audit found seven implementation areas not covered by the earlier report:
+external alert channel, step-up re-auth, `cert_renew`, DNS-01 provider surface,
+panel HTTP→HTTPS redirect, real audit/usage retention, and full master-key
+rotation tooling. These were implemented in the working tree after baseline
+`05467d5`; see `research/m13-remediation-implementation-report.md` and
+`research/m13-evidence/remediation-post-audit/` for exact tests and limitations.
+Full Windows Go suite, vet/gofmt, frontend checks and Playwright 5/5 pass on the
+new code.
+
+Remaining non-implementation gaps: Linux race coverage for the remediation diff,
+PostgreSQL integration drill for retention/rotation, public ACME staging/real
+Cloudflare DNS-01, independent pen-test, arm64/bare-metal/independent VM matrix,
+real-host failed-update and Core+masquerade/hopping posture/redirect scan,
+production signing ceremony and owner sign-offs. Status therefore remains
+`M13 IMPLEMENTED — VERIFICATION INCOMPLETE` / `RELEASE NOT READY`.

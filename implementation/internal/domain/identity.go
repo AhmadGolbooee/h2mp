@@ -224,6 +224,7 @@ type AdminSession struct {
 	UserAgent       string            `json:"user_agent"`
 	AuthMethod      SessionAuthMethod `json:"auth_method"`
 	IP              *string           `json:"ip,omitempty"`
+	StepUpExpiresAt *time.Time        `json:"step_up_expires_at,omitempty"`
 }
 
 func (s AdminSession) Validate() error {

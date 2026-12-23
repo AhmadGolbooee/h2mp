@@ -51,7 +51,9 @@ restore it. Paths are fixed and absolute; symlinks are rejected.
   put it behind a plain-HTTP proxy.
 - Panel TLS runtime/ACME is deferred for M11. ACME HTTP-01 issuance for
   managed certificates is implemented and mock-CA verified; public staging
-  issuance is NOT VERIFIED and DNS-01 is blocked (G-B16/OQ-19). Certificate
+  issuance is NOT VERIFIED. M13 adds a DNS-01 Cloudflare adapter with encrypted
+credentials and mock-provider tests; public staging/real-zone validation
+remains NOT VERIFIED. Certificate
   inventory private keys are envelope-encrypted; generated hot-reload
   material is written by the Helper under the instance directory and is never
   returned by the API.

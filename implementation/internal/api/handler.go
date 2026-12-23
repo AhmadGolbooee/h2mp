@@ -88,6 +88,8 @@ type route struct {
 	// MaxBodyBytes optionally overrides the global JSON body limit for a
 	// bounded upload route (for example a signed update bundle).
 	MaxBodyBytes int64
+	// StepUp requires a valid recent session step-up re-authentication grant.
+	StepUp bool
 }
 
 type ctxKey int
@@ -370,6 +372,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if rt.StepUp && !principal.HasValidStepUp(h.cfg.Clock.Now().UTC()) {
+			err := domain.NewError(domain.ProblemStepUpRequired, "recent step-up re-authentication is required")
+			h.auditDenied(r, principal, "step_up_required", err)
+			h.writeProblem(sw, r, err)
+			return
+		}
 	}
 
 	if isUnsafeMethod(r.Method) {
@@ -644,6 +652,8 @@ func (h *Handler) checkRateLimit(r *http.Request, kind string) error {
 		key, limit, window = "login:"+ip, h.cfg.LoginRateLimit, h.cfg.LoginRateWindow
 	case "totp":
 		key, limit, window = "totp:"+ip, h.cfg.TOTPRateLimit, h.cfg.TOTPRateWindow
+	case "stepup":
+		key, limit, window = "stepup:"+ip, h.cfg.TOTPRateLimit, h.cfg.TOTPRateWindow
 	case "public_subscription":
 		token := subscriptionPathToken(r.URL.Path)
 		sum := sha256.Sum256([]byte(token))

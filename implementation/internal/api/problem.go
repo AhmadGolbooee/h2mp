@@ -50,6 +50,7 @@ var problemStatus = map[domain.ProblemCode]int{
 	domain.ProblemPayloadTooLarge:        http.StatusRequestEntityTooLarge,
 	domain.ProblemMethodNotAllowed:       http.StatusMethodNotAllowed,
 	domain.ProblemPasswordChangeRequired: http.StatusForbidden,
+	domain.ProblemStepUpRequired:         http.StatusForbidden,
 	domain.ProblemServiceUnavailable:     http.StatusServiceUnavailable,
 }
 
@@ -76,6 +77,7 @@ var problemTitles = map[domain.ProblemCode]string{
 	domain.ProblemPayloadTooLarge:        "Payload too large",
 	domain.ProblemMethodNotAllowed:       "Method not allowed",
 	domain.ProblemPasswordChangeRequired: "Password change required",
+	domain.ProblemStepUpRequired:         "Step-up authentication required",
 	domain.ProblemServiceUnavailable:     "Service unavailable",
 }
 

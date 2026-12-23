@@ -87,7 +87,7 @@ Remote Agent/multi-server metrics remain M12; M9 never fabricates remote values.
 | `POST` | `/api/v1/alerts/{id}/resolve` | Resolves with optional resolution/evidence; audited. |
 | `GET` | `/api/v1/alerts/unread-count` | Bounded unread count for the notification bell. |
 
-External channels (email/Telegram/webhook) are deliberately not implemented; no fake delivery endpoints exist. See `future-platform-capabilities.md`.
+M9 baseline had in-app alerts only. M13 adds minimal external webhook channels via `/api/v1/notification-channels` (encrypted signing secret, SSRF/DNS-rebinding/redirect protections, retry/backoff/dead-letter, test-send, delivery history). Email/Telegram/full catalogue remain backlog; see `m13-hardening-implementation.md`.
 
 ## 7. Operation templates, scheduled jobs and bulk instance operations
 
@@ -95,7 +95,7 @@ External channels (email/Telegram/webhook) are deliberately not implemented; no 
 |---|---|---|
 | `GET`/`POST` | `/api/v1/operation-templates` | Allowlisted typed operation templates (start/stop/restart config apply etc.) with validated parameter schema, no arbitrary command/shell/URL. |
 | `GET`/`PATCH`/`DELETE` | `/api/v1/operation-templates/{id}` | Versioned CRUD, soft delete. |
-| `GET`/`POST` | `/api/v1/scheduled-jobs` | Allowlisted kinds only: `alert_eval\|quota_sweep\|expiry_sweep\|health_check\|backup\|retention`; 5-field cron and IANA timezone validation; bounded payload. |
+| `GET`/`POST` | `/api/v1/scheduled-jobs` | Allowlisted kinds only: `alert_eval\|quota_sweep\|expiry_sweep\|health_check\|backup\|cert_renew\|retention`; 5-field cron and IANA timezone validation; bounded payload. `update_check` remains disabled by default. |
 | `GET`/`PATCH`/`DELETE` | `/api/v1/scheduled-jobs/{id}` | Versioned CRUD; delete stops future leases. |
 | `POST` | `/api/v1/scheduled-jobs/{id}/run?dry_run=true` | Computes next run without executing; real run uses the DB lease/job model and returns status. |
 | `POST` | `/api/v1/operations/bulk/preview` | Dry-run instance bulk actions from the existing allowlist. |

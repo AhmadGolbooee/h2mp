@@ -35,6 +35,15 @@ type ACMEAccountRepository interface {
 	Update(ctx context.Context, scope domain.TenantScope, account domain.ACMEAccount) error
 }
 
+// DNSProviderRepository manages tenant-scoped DNS-01 provider metadata and
+// encrypted credentials.
+type DNSProviderRepository interface {
+	Create(ctx context.Context, scope domain.TenantScope, provider domain.DNSProvider) error
+	Get(ctx context.Context, scope domain.TenantScope, id domain.ID) (domain.DNSProvider, error)
+	List(ctx context.Context, scope domain.TenantScope, limit int) ([]domain.DNSProvider, error)
+	Update(ctx context.Context, scope domain.TenantScope, provider domain.DNSProvider) error
+}
+
 // FirewallRepository manages H2MP-owned desired firewall rules.
 type FirewallRepository interface {
 	ListRules(ctx context.Context, scope domain.TenantScope, serverID *domain.ID, limit int) ([]domain.FirewallRule, error)

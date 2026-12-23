@@ -33,16 +33,20 @@ type ACMEAccountView struct {
 
 // ACMEIssueInput requests an HTTP-01 ACME certificate.
 type ACMEIssueInput struct {
-	Name         string
-	AccountID    domain.ID
-	Domains      []string
-	HTTP01Listen string
-	AutoRenew    bool
+	Name          string
+	AccountID     domain.ID
+	Domains       []string
+	HTTP01Listen  string
+	Challenge     string
+	DNSProviderID *domain.ID
+	AutoRenew     bool
 }
 
 // ACMERenewInput renews an existing ACME certificate.
 type ACMERenewInput struct {
 	HTTP01Listen   string
+	Challenge      string
+	DNSProviderID  *domain.ID
 	Apply          bool
 	IdempotencyKey *string
 }
@@ -140,7 +144,17 @@ func (s *Service) ListACMEAccounts(ctx context.Context, principal *Principal, li
 	return out, nil
 }
 
-func (s *Service) issueACME(ctx context.Context, scope domain.TenantScope, account domain.ACMEAccount, name string, domains []string, listen string, autoRenew bool, existingID *domain.ID) (domain.Certificate, error) {
+func (s *Service) issueACME(ctx context.Context, scope domain.TenantScope, account domain.ACMEAccount, name string, domains []string, listen, challenge string, dnsProviderID *domain.ID, autoRenew bool, existingID *domain.ID) (domain.Certificate, error) {
+	challenge = strings.ToLower(strings.TrimSpace(challenge))
+	if challenge == "" {
+		challenge = "http01"
+	}
+	if challenge != "http01" && challenge != "dns01" {
+		return domain.Certificate{}, domain.ValidationError("challenge", "must be http01 or dns01")
+	}
+	if challenge == "dns01" && dnsProviderID == nil {
+		return domain.Certificate{}, domain.ValidationError("dns_provider_id", "DNS provider is required for dns01")
+	}
 	normalized := make([]string, 0, len(domains))
 	seen := map[string]bool{}
 	for _, raw := range domains {
@@ -166,9 +180,20 @@ func (s *Service) issueACME(ctx context.Context, scope domain.TenantScope, accou
 	}
 	issueCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	issued, err := acme.IssueHTTP01(issueCtx, accountKey, acme.IssueRequest{
-		DirectoryURL: account.DirectoryURL, Email: account.ContactEmail, Domains: normalized, HTTP01Listen: listen,
-	})
+	var issued acme.IssueResult
+	if challenge == "dns01" {
+		provider, providerErr := s.dnsProviderFor(ctx, scope, *dnsProviderID)
+		if providerErr != nil {
+			return domain.Certificate{}, providerErr
+		}
+		issued, err = acme.IssueDNS01(issueCtx, accountKey, acme.DNS01Request{
+			DirectoryURL: account.DirectoryURL, Email: account.ContactEmail, Domains: normalized, Provider: provider,
+		})
+	} else {
+		issued, err = acme.IssueHTTP01(issueCtx, accountKey, acme.IssueRequest{
+			DirectoryURL: account.DirectoryURL, Email: account.ContactEmail, Domains: normalized, HTTP01Listen: listen,
+		})
+	}
 	if err != nil {
 		return domain.Certificate{}, domain.ValidationError("acme", "%s", redactACMEError(err))
 	}
@@ -200,6 +225,8 @@ func (s *Service) issueACME(ctx context.Context, scope domain.TenantScope, accou
 		if info.NotAfter.Sub(now) <= 30*24*time.Hour {
 			c.Status = "expiring"
 		}
+		c.Challenge = challenge
+		c.DNSProviderRef = dnsProviderID
 		c.KeyAlgorithm = info.KeyAlgorithm
 		c.LastRenewError = ""
 		c.RenewalStatus = "succeeded"
@@ -219,12 +246,13 @@ func (s *Service) issueACME(ctx context.Context, scope domain.TenantScope, accou
 		return c, nil
 	}
 	// Create new ACME certificate row through the shared validated path.
-	existing, createErr := s.newCertificate(ctx, scope, name, "acme", string(domain.CertificateOriginACME), "http01", issued.CertPEM, issued.KeyPEM, nil)
+	existing, createErr := s.newCertificate(ctx, scope, name, "acme", string(domain.CertificateOriginACME), challenge, issued.CertPEM, issued.KeyPEM, nil)
 	if createErr != nil {
 		return domain.Certificate{}, createErr
 	}
 	existing.AutoRenew = autoRenew
 	existing.ACMEAccountRef = &account.ID
+	existing.DNSProviderRef = dnsProviderID
 	existing.RenewalStatus = "none"
 	next := info.NotAfter.Add(-30 * 24 * time.Hour)
 	if next.Before(now) {
@@ -274,7 +302,7 @@ func (s *Service) IssueACMECertificate(ctx context.Context, principal *Principal
 		return result, domain.ConflictError("ACME account is not active")
 	}
 	name := strings.TrimSpace(input.Name)
-	c, err := s.issueACME(ctx, scope, account, name, input.Domains, input.HTTP01Listen, input.AutoRenew, nil)
+	c, err := s.issueACME(ctx, scope, account, name, input.Domains, input.HTTP01Listen, input.Challenge, input.DNSProviderID, input.AutoRenew, nil)
 	if err != nil {
 		return result, err
 	}
@@ -321,7 +349,15 @@ func (s *Service) RenewCertificate(ctx context.Context, principal *Principal, id
 	c.RenewalAttempts++
 	c.UpdatedAt = s.now()
 	_ = s.store.Certificates().Update(ctx, scope, c)
-	updated, err := s.issueACME(ctx, scope, account, c.Name, c.SANs, input.HTTP01Listen, c.AutoRenew, &id)
+	challenge := strings.TrimSpace(input.Challenge)
+	if challenge == "" {
+		challenge = c.Challenge
+	}
+	providerID := input.DNSProviderID
+	if providerID == nil {
+		providerID = c.DNSProviderRef
+	}
+	updated, err := s.issueACME(ctx, scope, account, c.Name, c.SANs, input.HTTP01Listen, challenge, providerID, c.AutoRenew, &id)
 	if err != nil {
 		c.RenewalStatus = "failed"
 		c.LastRenewError = redactACMEError(err)
@@ -382,7 +418,7 @@ func (s *Service) RenewDueCertificates(ctx context.Context, tenantID domain.ID, 
 		c.RenewalAttempts++
 		c.UpdatedAt = s.now()
 		_ = s.store.Certificates().Update(ctx, scope, c)
-		updated, issueErr := s.issueACME(ctx, scope, account, c.Name, c.SANs, "", c.AutoRenew, &c.ID)
+		updated, issueErr := s.issueACME(ctx, scope, account, c.Name, c.SANs, "", c.Challenge, c.DNSProviderRef, c.AutoRenew, &c.ID)
 		if issueErr != nil {
 			c.RenewalStatus = "failed"
 			c.LastRenewError = redactACMEError(issueErr)

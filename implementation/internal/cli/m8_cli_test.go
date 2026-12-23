@@ -128,6 +128,13 @@ func (e *cliEnv) loginAndChangePassword() {
 	if code != 0 {
 		t.Fatalf("cli re-login code=%d stdout=%s stderr=%s", code, stdout, stderr)
 	}
+	// Sensitive CLI operations require a step-up grant; acquire it with the
+	// current password via the dedicated env channel.
+	t.Setenv("H2MP_STEP_UP_PASSWORD", e.password)
+	code, stdout, stderr = runCLI("--output", "json", "auth", "step-up", "--password-env", "H2MP_STEP_UP_PASSWORD")
+	if code != 0 {
+		t.Fatalf("cli step-up code=%d stdout=%s stderr=%s", code, stdout, stderr)
+	}
 }
 
 func TestM8CLIHelpVersionAndSecurityBoundaries(t *testing.T) {
@@ -205,7 +212,7 @@ func TestM8CLIInitLocalBootstrapSecretFDFirst(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open init database: %v", err)
 	}
-	if v, err := st.SchemaVersion(ctx); err != nil || v != 11 {
+	if v, err := st.SchemaVersion(ctx); err != nil || v != 12 {
 		_ = st.Close()
 		t.Fatalf("init schema version=%d err=%v", v, err)
 	}

@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"h2mp.local/h2mp/internal/app"
 	"h2mp.local/h2mp/internal/domain"
@@ -36,17 +37,21 @@ type acmeAccountRequest struct {
 }
 
 type acmeIssueRequest struct {
-	Name         string   `json:"name"`
-	AccountID    string   `json:"account_id"`
-	Domains      []string `json:"domains"`
-	HTTP01Listen string   `json:"http01_listen"`
-	AutoRenew    bool     `json:"auto_renew"`
+	Name          string   `json:"name"`
+	AccountID     string   `json:"account_id"`
+	Domains       []string `json:"domains"`
+	HTTP01Listen  string   `json:"http01_listen"`
+	Challenge     string   `json:"challenge"`
+	DNSProviderID string   `json:"dns_provider_id"`
+	AutoRenew     bool     `json:"auto_renew"`
 }
 
 type acmeRenewRequest struct {
-	HTTP01Listen string `json:"http01_listen"`
-	Apply        bool   `json:"apply"`
-	Confirm      bool   `json:"confirm"`
+	HTTP01Listen  string `json:"http01_listen"`
+	Challenge     string `json:"challenge"`
+	DNSProviderID string `json:"dns_provider_id"`
+	Apply         bool   `json:"apply"`
+	Confirm       bool   `json:"confirm"`
 }
 
 func (h *Handler) handleListCertificates(w http.ResponseWriter, r *http.Request) {
@@ -258,8 +263,18 @@ func (h *Handler) handleIssueACMECertificate(w http.ResponseWriter, r *http.Requ
 		h.writeProblem(w, r, domain.ValidationError("account_id", "invalid account id"))
 		return
 	}
+	var dnsProviderID *domain.ID
+	if raw := strings.TrimSpace(req.DNSProviderID); raw != "" {
+		id, parseErr := domain.ParseID(raw)
+		if parseErr != nil {
+			h.writeProblem(w, r, domain.ValidationError("dns_provider_id", "invalid DNS provider id"))
+			return
+		}
+		dnsProviderID = &id
+	}
 	result, err := h.svc.IssueACMECertificate(r.Context(), principalFromContext(r.Context()), app.ACMEIssueInput{
-		Name: req.Name, AccountID: accountID, Domains: req.Domains, HTTP01Listen: req.HTTP01Listen, AutoRenew: req.AutoRenew,
+		Name: req.Name, AccountID: accountID, Domains: req.Domains, HTTP01Listen: req.HTTP01Listen,
+		Challenge: req.Challenge, DNSProviderID: dnsProviderID, AutoRenew: req.AutoRenew,
 	})
 	if err != nil {
 		h.writeProblem(w, r, err)
@@ -284,8 +299,18 @@ func (h *Handler) handleRenewCertificate(w http.ResponseWriter, r *http.Request)
 		h.writeProblem(w, r, domain.ValidationError("confirm", "explicit confirmation is required to apply a renewed certificate"))
 		return
 	}
+	var dnsProviderID *domain.ID
+	if raw := strings.TrimSpace(req.DNSProviderID); raw != "" {
+		parsed, parseErr := domain.ParseID(raw)
+		if parseErr != nil {
+			h.writeProblem(w, r, domain.ValidationError("dns_provider_id", "invalid DNS provider id"))
+			return
+		}
+		dnsProviderID = &parsed
+	}
 	result, err := h.svc.RenewCertificate(r.Context(), principalFromContext(r.Context()), id, app.ACMERenewInput{
-		HTTP01Listen: req.HTTP01Listen, Apply: req.Apply, IdempotencyKey: headerIdempotencyKey(r),
+		HTTP01Listen: req.HTTP01Listen, Challenge: req.Challenge, DNSProviderID: dnsProviderID,
+		Apply: req.Apply, IdempotencyKey: headerIdempotencyKey(r),
 	})
 	if err != nil {
 		h.writeProblem(w, r, err)

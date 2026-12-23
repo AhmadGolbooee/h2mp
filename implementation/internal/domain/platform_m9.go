@@ -557,7 +557,7 @@ func (m MonitoringMetric) Validate() error {
 // ScheduledJob uses the existing scheduled_jobs table.
 var scheduledJobKinds = map[string]bool{
 	"expiry_sweep": true, "quota_sweep": true, "backup": true, "health_check": true,
-	"retention": true, "alert_eval": true,
+	"retention": true, "alert_eval": true, "cert_renew": true,
 }
 
 func ValidScheduledJobKind(kind string) bool { return scheduledJobKinds[kind] }

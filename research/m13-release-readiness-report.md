@@ -59,3 +59,30 @@
 - Run production signing ceremony offline; distribute public key separately.
 - Sign acceptance/sign-off checklist; then publish via normal owner process
   (this campaign did not push/tag/release).
+
+## Post-audit remediation update (2026-12-23)
+
+The audit-identified P0/P1 implementation gaps were subsequently implemented and
+locally tested: minimal SSRF-hardened webhook channel (G-B21/PANEL-14 P1),
+session-bound step-up re-auth for restore/update (PANEL-04/PANEL-11/G-C16),
+`cert_renew` default job, ACME DNS-01 Cloudflare adapter with encrypted provider
+credentials and mock tests (CORE-12/G-B16 provider surface), panel HTTP→HTTPS
+redirect, chain-safe audit/usage retention with tombstones/day rollups
+(G-B19/G-C09/G-C19/G-D08), and full-DB master-key rotation CLI with atomic key
+swap (G-D09/G-C12/G-B14). Migration schema is now 12.
+
+Executed verification: Windows full `go test -count=1 ./...` PASS, `go vet`
+PASS, `gofmt` clean, targeted M13 tests PASS, frontend typecheck/lint/Vitest
+23/23/build PASS, Playwright 5/5 PASS. Evidence:
+`research/m13-evidence/remediation-post-audit/` and
+`research/m13-remediation-implementation-report.md`.
+
+Still NOT VERIFIED / BLOCKED / PENDING: Linux `-race` for the remediation diff
+(no gcc/Go toolchain available in this run), PostgreSQL retention/rotation
+integration drill, public ACME staging/real Cloudflare zone, independent
+pen-test, arm64/bare-metal/independent VM matrix, real-host failed-update and
+Core+masquerade/hopping posture/redirect scan, production signing ceremony and
+owner sign-offs. Therefore the overall status remains
+`M13 IMPLEMENTED — VERIFICATION INCOMPLETE` / `RELEASE NOT READY`; the
+implementation gaps no longer block MCPR on their own, but external/owner gates
+and environment-specific verification still do.

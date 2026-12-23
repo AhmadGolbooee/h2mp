@@ -737,6 +737,7 @@ func (s *Service) EvaluateAlertsForTenant(ctx context.Context, tenantID domain.I
 	if err != nil {
 		return 0, err
 	}
+	_, _ = s.ProcessDueNotificationDeliveries(ctx, 50)
 	rules, err := s.store.Alerts().ListAlertRules(ctx, scope, 200)
 	if err != nil {
 		return 0, err
@@ -807,6 +808,7 @@ func (s *Service) EvaluateAlertsForTenant(ctx context.Context, tenantID domain.I
 				return err
 			}); err == nil {
 				createdOrUpdated++
+				s.enqueueAlertNotifications(ctx, scope, alert)
 			}
 		}
 	}

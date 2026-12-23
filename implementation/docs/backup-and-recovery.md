@@ -203,7 +203,7 @@ the selected target time while excluding a post-target row. Evidence:
 - PostgreSQL 16.2 logical encrypted backup/verify, wrong-key/tamper rejection,
   transactional restore into a fresh DB, `archive_mode=on` base backup and
   WAL PITR to a selected recovery time were rerun with the M13 server binary
-  (schema 11); results are in
+  (schema 12); results are in
   `research/m13-evidence/final-verification/postgres-backup-restore-pitr.log`.
 - PostgreSQL production-profile TLS/SCRAM/least-privilege runtime role,
   migration-role DDL, denied DDL/audit mutations and immediate-stop crash

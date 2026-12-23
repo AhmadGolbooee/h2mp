@@ -29,9 +29,12 @@ part of the product.
    - panel is loopback-only `127.0.0.1:8080` unless deliberately configured
      with TLS on a non-loopback bind.
 4. For remote panel access, use an SSH tunnel or same-host TLS reverse proxy
-   (or configure `--tls-cert/--tls-key` with a non-loopback `--listen`). M13
-   TLS scan verified TLS 1.2/1.3, HSTS, CSP/security headers and rejection of
-   TLS 1.0/1.1 and plaintext HTTP on the TLS listener.
+   (or configure `--tls-cert/--tls-key` with a non-loopback `--listen`). Add
+   `--http-redirect 0.0.0.0:80` (or another distinct address) to redirect all
+   plaintext HTTP requests to HTTPS; the redirect listener requires TLS and
+   never accepts credentials. M13 TLS scan verified TLS 1.2/1.3, HSTS,
+   CSP/security headers, rejection of TLS 1.0/1.1 and plaintext HTTP on the
+   TLS listener.
 5. Escrow `/var/lib/h2mp/master.key` offline separately from backups; record
    recovery-key custody separately. See `key-custody-and-dr.md`.
 
@@ -39,8 +42,11 @@ part of the product.
 
 - Watch `/healthz`, `/readyz`, authenticated `/api/v1/system/health` (database,
   authd, local Agent dependencies), `h2mp-helper doctor`, systemd unit health
-  and disk free space. In-app alerts cover low disk/resource/accounting gaps;
-  external notification channels are deferred.
+  and disk free space. In-app alerts cover low disk/resource/accounting gaps.
+  Configure a minimal external webhook channel via
+  `POST /api/v1/notification-channels` (write-only HMAC secret, SSRF-hardened
+  HTTPS target, test-send and delivery history); full channel catalogue/email
+  remains P2 backlog.
 - Review `/api/v1/audit-events` and security dashboard; audit is append-only and
   hash-chained. Verify audit chain integrity with the application checks/tests
   after restore or upgrade.
@@ -48,7 +54,14 @@ part of the product.
   storage growth using `storage-and-retention.md`. Disk-full behavior is safe
   but service writes can fail when the filesystem is full.
 - Use signed release updates only; verify with the new bundle's helper and keep
-  the pre-upgrade snapshot/backup until health and data checks pass.
+  the pre-upgrade snapshot/backup until health and data checks pass. The
+  retention job purges metrics/alerts/backups, audit/security events, raw usage
+  and usage rollups according to `internal/config/retention.go`; audit
+  tombstones preserve chain verification and day rollups preserve quota totals.
+- Configure DNS-01 only with a scoped provider API token stored through
+  `POST /api/v1/dns-providers` (encrypted at rest, never returned/logged). The
+  Cloudflare adapter is implemented and mock-tested; public staging/production
+  issuance still requires owner verification.
 
 ## 3. Secret and credential rotation
 
@@ -63,10 +76,18 @@ part of the product.
   before expiry with overlap; revoke compromised Agent immediately via server
   revoke/decommission (DB revocation checked per request; in-flight long-poll
   woken). Agent private keys are `0600` under `/var/lib/h2mp-agent/tls`.
-- **Master key rotation/rewrap:** use the tested envelope `Rewrap`/migration
-  procedure in `key-custody-and-dr.md`; preserve old key until all encrypted
-  rows are rewrapped and verified; keep offline escrow current. There is no
-  automatic master-key rotation job in the baseline.
+- **Master key rotation/rewrap:** use `h2mp-server rotate-key --master-key
+  <old> --new-master-key <new> [--dry-run]` as documented in
+  `key-custody-and-dr.md`; it re-wraps all envelope-encrypted DB values,
+  atomically swaps the key file and keeps `<old>.previous` as old-key escrow.
+  Preserve old escrow until old automated backups expire; run a verified backup
+  and dry-run first. Restart services/authd after rotation.
+- **Sensitive actions / step-up:** restore and update operations require a
+  recent session-bound re-authentication. Obtain it with
+  `POST /api/v1/auth/step-up` (`current_password`, plus `code` when TOTP is
+  enabled) or CLI `h2mp auth step-up --password-env <VAR>`; default grant TTL is
+  5 minutes and is cleared on logout/session rotation/revocation/password
+  change. API keys are not accepted for interactive step-up-protected routes.
 - **Backup recovery keys:** manual archives require an operator recovery key
   supplied via env/FD/stdin/TTY (never argv); change/rotate by creating new
   backups and retiring old archives under retention. Wrong/missing keys fail

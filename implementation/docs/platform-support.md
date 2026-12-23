@@ -73,14 +73,20 @@ The signed installer fails closed on unsupported environments:
 The default Mode A panel binds `127.0.0.1:8080` (loopback HTTP). A non-loopback
 bind requires startup TLS (`--tls-cert`/`--tls-key`) or an operator-managed
 same-host TLS reverse proxy; the server refuses plain HTTP on a non-loopback
-address. M13 TLS scan verified TLS 1.0/1.1 rejection, TLS 1.2/1.3 success,
-HSTS (`max-age=31536000`), CSP/security headers, plaintext-to-TLS rejection and
-a full TCP scan showing only the intended panel port on the isolated target.
+address. When TLS is configured, `--http-redirect <addr>` starts a distinct
+plain-HTTP listener that answers every request with a 308 redirect to HTTPS and
+never accepts credentials. M13 TLS scan verified TLS 1.0/1.1 rejection, TLS
+1.2/1.3 success, HSTS (`max-age=31536000`), CSP/security headers,
+plaintext-to-TLS rejection and a full TCP scan showing only the intended panel
+port on the isolated target; the redirect behavior is covered by server tests.
 
-## Certificate/ACME limitations (preserved)
+## Certificate/ACME status
 
 HTTP-01 issuance/renewal is implemented and verified against a local RFC 8555
-mock CA; public ACME staging/production issuance is **NOT VERIFIED** (no public
-domain/port-80 challenge infrastructure). DNS-01 provider automation remains
-blocked (G-B16/OQ-19) with no provider SDK or fake controls. Panel TLS runtime/
-ACME automation remains operator-configured; see `known-limitations.md`.
+mock CA. DNS-01 is implemented with a Cloudflare provider adapter using
+encrypted credentials and mock-provider/mock-CA issue/renew/cleanup tests
+(`challenge: "dns01"` + `dns_provider_id`); public ACME staging/production
+issuance and a real Cloudflare zone remain **NOT VERIFIED** (no public
+domain/credentials). Panel TLS runtime/ACME automation is not implemented;
+uploaded/operator-provided startup certificate is the supported path (plus
+`--http-redirect`); see `known-limitations.md`.

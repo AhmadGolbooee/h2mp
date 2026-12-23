@@ -9,12 +9,12 @@
 
 ## 2. Scheduled jobs (`scheduled_jobs`)
 
-- Allowlisted kinds only: `alert_eval | quota_sweep | expiry_sweep | health_check | backup | retention`.
+- Allowlisted kinds only: `alert_eval | quota_sweep | expiry_sweep | health_check | backup | cert_renew | retention` (M13 adds `cert_renew`; `update_check` remains disabled).
 - Schedule is a 5-field cron expression (`minute hour day-of-month month day-of-week`) validated by `internal/schedule`, plus an IANA timezone validated with embedded tzdata. Invalid cron/timezone/kind or unknown payload fields are rejected with 422.
 - Payload is a bounded JSON object with kind-specific allowlisted parameters; no command/script/URL execution.
 - Server runtime uses a bounded 15-second ticker that claims due jobs using the existing DB-backed lease model (no double-run across ticks; expired leases recover). Jobs execute existing approved service functions only.
 - `POST /api/v1/scheduled-jobs/{id}/run?dry_run=true` computes next run without executing; a real run executes immediately and records `last_status`, `last_run_at`, `last_error` (redacted). Due-run history uses the existing operation/task and audit mechanisms.
-- Default safe jobs are seeded idempotently per active tenant at automation initialization (e.g. periodic alert evaluation, health/metrics collection, retention cleanup, scheduled backup).
+- Default safe jobs are seeded idempotently per active tenant at automation initialization (periodic alert evaluation, quota/expiry sweeps, health/metrics collection, retention cleanup, scheduled backup and M13 `cert_renew`).
 - UI: `JobsView.vue` lists jobs with kind/schedule/timezone/next run/last run/lease/enabled, create/edit modal with allowlisted kind select and cron/timezone fields, enable/disable, dry-run, run now and delete confirmation.
 
 ## 3. Bulk operations

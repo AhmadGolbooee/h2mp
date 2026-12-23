@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"net/netip"
 	"regexp"
 	"strings"
@@ -41,6 +42,7 @@ type Certificate struct {
 	Status             string            `json:"status"`
 	Challenge          string            `json:"challenge"`
 	ACMEAccountRef     *ID               `json:"acme_account_ref,omitempty"`
+	DNSProviderRef     *ID               `json:"dns_provider_ref,omitempty"`
 	AutoRenew          bool              `json:"auto_renew"`
 	DeployedGeneration *int64            `json:"deployed_generation,omitempty"`
 	LastRenewError     string            `json:"last_renew_error,omitempty"`
@@ -66,6 +68,46 @@ type ACMEAccount struct {
 	LastUsedAt           *time.Time `json:"last_used_at,omitempty"`
 	CreatedAt            time.Time  `json:"created_at"`
 	UpdatedAt            time.Time  `json:"updated_at"`
+}
+
+// DNSProvider is tenant-scoped ACME DNS-01 provider metadata. Credentials are
+// write-only envelope-encrypted and never serialized by APIs.
+type DNSProvider struct {
+	ID                    ID         `json:"id"`
+	TenantID              ID         `json:"tenant_id"`
+	Name                  string     `json:"name"`
+	Type                  string     `json:"type"`
+	Config                string     `json:"config"`
+	CredentialsCiphertext []byte     `json:"-"`
+	Status                string     `json:"status"`
+	LastUsedAt            *time.Time `json:"last_used_at,omitempty"`
+	CreatedAt             time.Time  `json:"created_at"`
+	UpdatedAt             time.Time  `json:"updated_at"`
+}
+
+func (p DNSProvider) Validate() error {
+	if err := p.ID.Validate("id"); err != nil {
+		return err
+	}
+	if err := p.TenantID.Validate("tenant_id"); err != nil {
+		return err
+	}
+	if strings.TrimSpace(p.Name) == "" || len(p.Name) > 100 || strings.ContainsAny(p.Name, "\x00\r\n") {
+		return ValidationError("name", "must be non-empty up to 100 characters")
+	}
+	if p.Type != "cloudflare" {
+		return ValidationError("type", "unsupported DNS provider type")
+	}
+	if len(p.Config) > 8192 || !json.Valid([]byte(p.Config)) {
+		return ValidationError("config", "must be valid JSON up to 8 KiB")
+	}
+	if p.Status != "active" && p.Status != "invalid" {
+		return ValidationError("status", "must be active or invalid")
+	}
+	if p.CreatedAt.IsZero() || p.UpdatedAt.IsZero() {
+		return ValidationError("timestamps", "created_at and updated_at must be set")
+	}
+	return nil
 }
 
 // FirewallRule is a typed H2MP-managed desired firewall rule. It never carries

@@ -77,6 +77,8 @@ func (h *Handler) registerRoutes() {
 		JSONBody: true, AllowMustChange: true, Documented: true, OperationID: "updateMe", Summary: "Update own profile", Tags: []string{"auth"}, RequestBody: "UpdateMeRequest"})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/auth/password/change", Handler: h.handleChangePassword, Auth: authSession,
 		JSONBody: true, AllowMustChange: true, Documented: true, OperationID: "changePassword", Summary: "Change password and rotate session", Tags: []string{"auth"}, RequestBody: "ChangePasswordRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/auth/step-up", Handler: h.handleStepUp, Auth: authSession,
+		JSONBody: true, RateLimit: "stepup", Documented: true, OperationID: "stepUp", Summary: "Re-authenticate the current session for sensitive actions", Tags: []string{"auth"}, RequestBody: "StepUpRequest"})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/auth/sessions", Handler: h.handleListSessions, Auth: authSession,
 		AllowMustChange: true, Documented: true, OperationID: "listSessions", Summary: "List own sessions", Tags: []string{"auth"}})
 	h.register(route{Method: http.MethodDelete, Path: "/api/v1/auth/sessions/{id}", Handler: h.handleRevokeSession, Auth: authSession,
@@ -161,19 +163,19 @@ func (h *Handler) registerRoutes() {
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers/{id}/backups", Handler: h.handleListNodeBackups, Auth: authAny, Permission: "backup:read",
 		Documented: true, OperationID: "listNodeBackups", Summary: "List node-scoped backups for a server", Tags: []string{"servers", "backups"}})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/backups/{id}/restore-remote", Handler: h.handleRestoreNodeBackup, Auth: authAny, Permission: "backup:restore",
-		JSONBody: true, Documented: true, OperationID: "restoreNodeBackup", Summary: "Queue a verified node restore via the owning Agent", Tags: []string{"servers", "backups"}, RequestBody: "RemoteRestoreRequest", SuccessStatus: http.StatusAccepted})
+		JSONBody: true, StepUp: true, Documented: true, OperationID: "restoreNodeBackup", Summary: "Queue a verified node restore via the owning Agent", Tags: []string{"servers", "backups"}, RequestBody: "RemoteRestoreRequest", SuccessStatus: http.StatusAccepted})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/updates/bundles", Handler: h.handleUploadUpdateBundle, Auth: authAny, Permission: "update:apply",
-		JSONBody: true, Documented: true, OperationID: "uploadUpdateBundle", Summary: "Verify and store a signed Agent-only update bundle", Tags: []string{"updates"}, RequestBody: "UploadUpdateBundleRequest", SuccessStatus: http.StatusCreated, MaxBodyBytes: 96 << 20})
+		JSONBody: true, StepUp: true, Documented: true, OperationID: "uploadUpdateBundle", Summary: "Verify and store a signed Agent-only update bundle", Tags: []string{"updates"}, RequestBody: "UploadUpdateBundleRequest", SuccessStatus: http.StatusCreated, MaxBodyBytes: 96 << 20})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/updates/bundles", Handler: h.handleListUpdateBundles, Auth: authAny, Permission: "update:read",
 		Documented: true, OperationID: "listUpdateBundles", Summary: "List verified signed Agent update bundles", Tags: []string{"updates"}})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/updates/plans", Handler: h.handleCreateUpdatePlan, Auth: authAny, Permission: "update:apply",
-		JSONBody: true, Documented: true, OperationID: "createUpdatePlan", Summary: "Create a canary/percentage/rest Agent update wave plan", Tags: []string{"updates"}, RequestBody: "UpdatePlanRequest", SuccessStatus: http.StatusCreated})
+		JSONBody: true, StepUp: true, Documented: true, OperationID: "createUpdatePlan", Summary: "Create a canary/percentage/rest Agent update wave plan", Tags: []string{"updates"}, RequestBody: "UpdatePlanRequest", SuccessStatus: http.StatusCreated})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/updates/plans", Handler: h.handleListUpdatePlans, Auth: authAny, Permission: "update:read",
 		Documented: true, OperationID: "listUpdatePlans", Summary: "List coordinated update plans", Tags: []string{"updates"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/updates/plans/{id}", Handler: h.handleGetUpdatePlan, Auth: authAny, Permission: "update:read",
 		Documented: true, OperationID: "getUpdatePlan", Summary: "Get coordinated update plan and wave results", Tags: []string{"updates"}})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/updates/plans/{id}/abort", Handler: h.handleAbortUpdatePlan, Auth: authAny, Permission: "update:apply",
-		JSONBody: true, Documented: true, OperationID: "abortUpdatePlan", Summary: "Abort an update plan and halt later waves", Tags: []string{"updates"}, RequestBody: "AbortUpdatePlanRequest"})
+		JSONBody: true, StepUp: true, Documented: true, OperationID: "abortUpdatePlan", Summary: "Abort an update plan and halt later waves", Tags: []string{"updates"}, RequestBody: "AbortUpdatePlanRequest"})
 
 	// M5 local Hysteria core instances, typed config and lifecycle.
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/meta/core-versions", Handler: h.handleListCoreVersions, Auth: authAny,
@@ -386,6 +388,20 @@ func (h *Handler) registerRoutes() {
 		JSONBody: true, Documented: true, OperationID: "silenceAlert", Summary: "Silence alert until timestamp", Tags: []string{"alerts"}, RequestBody: "SilenceAlertRequest"})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/alerts/{id}/resolve", Handler: h.handleResolveAlert, Auth: authAny, Permission: "alert:write",
 		Documented: true, OperationID: "resolveAlert", Summary: "Resolve alert", Tags: []string{"alerts"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/notification-channels", Handler: h.handleListNotificationChannels, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "listNotificationChannels", Summary: "List external alert notification channels", Tags: []string{"alerts"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/notification-channels", Handler: h.handleCreateNotificationChannel, Auth: authAny, Permission: "alert:write",
+		JSONBody: true, Documented: true, OperationID: "createNotificationChannel", Summary: "Create encrypted webhook alert notification channel", Tags: []string{"alerts"}, RequestBody: "NotificationChannelRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/notification-channels/{id}", Handler: h.handleGetNotificationChannel, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "getNotificationChannel", Summary: "Get external alert notification channel", Tags: []string{"alerts"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/notification-channels/{id}", Handler: h.handleUpdateNotificationChannel, Auth: authAny, Permission: "alert:write",
+		JSONBody: true, Documented: true, OperationID: "updateNotificationChannel", Summary: "Update external alert notification channel", Tags: []string{"alerts"}, RequestBody: "NotificationChannelRequest"})
+	h.register(route{Method: http.MethodDelete, Path: "/api/v1/notification-channels/{id}", Handler: h.handleDeleteNotificationChannel, Auth: authAny, Permission: "alert:write",
+		Documented: true, OperationID: "deleteNotificationChannel", Summary: "Delete external alert notification channel", Tags: []string{"alerts"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/notification-channels/{id}/test", Handler: h.handleTestNotificationChannel, Auth: authAny, Permission: "alert:write",
+		Documented: true, OperationID: "testNotificationChannel", Summary: "Send a redacted test notification", Tags: []string{"alerts"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/notification-channels/{id}/deliveries", Handler: h.handleListNotificationDeliveries, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "listNotificationDeliveries", Summary: "List redacted notification delivery history", Tags: []string{"alerts"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/operation-templates", Handler: h.handleListOperationTemplates, Auth: authAny, Permission: "operations:read",
 		Documented: true, OperationID: "listOperationTemplates", Summary: "List typed operation templates", Tags: []string{"operations"}})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/operation-templates", Handler: h.handleCreateOperationTemplate, Auth: authAny, Permission: "operations:write",
@@ -421,7 +437,7 @@ func (h *Handler) registerRoutes() {
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/backups/{id}/restore/preview", Handler: h.handlePreviewRestore, Auth: authAny, Permission: "backup:restore",
 		JSONBody: true, Documented: true, OperationID: "previewRestoreBackup", Summary: "Preview restore impact and compatibility", Tags: []string{"backups"}, RequestBody: "RestorePreviewRequest"})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/backups/{id}/restore", Handler: h.handleRestoreBackup, Auth: authAny, Permission: "backup:restore",
-		JSONBody: true, Documented: true, OperationID: "restoreBackup", Summary: "Restore backup into isolated workspace with verification", Tags: []string{"backups"}, RequestBody: "RestoreBackupRequest"})
+		JSONBody: true, StepUp: true, Documented: true, OperationID: "restoreBackup", Summary: "Restore backup into isolated workspace with verification", Tags: []string{"backups"}, RequestBody: "RestoreBackupRequest"})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/restore-operations", Handler: h.handleListRestoreOperations, Auth: authAny, Permission: "backup:read",
 		Documented: true, OperationID: "listRestoreOperations", Summary: "List restore operation history", Tags: []string{"backups"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/restore-operations/{id}", Handler: h.handleGetRestoreOperation, Auth: authAny, Permission: "backup:read",
@@ -468,6 +484,12 @@ func (h *Handler) registerRoutes() {
 		Documented: true, OperationID: "listACMEAccounts", Summary: "List ACME account metadata", Tags: []string{"certificates"}})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/acme-accounts", Handler: h.handleCreateACMEAccount, Auth: authAny, Permission: "certificate:write",
 		JSONBody: true, Idempotent: true, Documented: true, OperationID: "createACMEAccount", Summary: "Create an encrypted ACME account", Tags: []string{"certificates"}, RequestBody: "ACMEAccountRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/dns-providers", Handler: h.handleListDNSProviders, Auth: authAny, Permission: "certificate:read",
+		Documented: true, OperationID: "listDNSProviders", Summary: "List encrypted DNS-01 provider metadata", Tags: []string{"certificates"}})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/dns-providers", Handler: h.handleCreateDNSProvider, Auth: authAny, Permission: "dnsprovider:write",
+		JSONBody: true, Documented: true, OperationID: "createDNSProvider", Summary: "Create encrypted DNS-01 provider credentials", Tags: []string{"certificates"}, RequestBody: "DNSProviderRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/dns-providers/{id}", Handler: h.handleGetDNSProvider, Auth: authAny, Permission: "certificate:read",
+		Documented: true, OperationID: "getDNSProvider", Summary: "Get DNS-01 provider metadata", Tags: []string{"certificates"}})
 
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/firewall", Handler: h.handleFirewallPlan, Auth: authAny, Permission: "firewall:read",
 		Documented: true, OperationID: "getFirewallPlan", Summary: "Desired/observed firewall plan and drift", Tags: []string{"firewall"}})

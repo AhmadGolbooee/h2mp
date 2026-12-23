@@ -175,6 +175,22 @@ func (r accountingRepo) UsageBytes(ctx context.Context, scope domain.TenantScope
 		}
 		return 0, store.MapError(err)
 	}
+	dayQuery := `SELECT COALESCE(SUM(tx_bytes),0), COALESCE(SUM(rx_bytes),0) FROM traffic_usage_buckets WHERE tenant_id=? AND user_id=? AND granularity='day'`
+	dayArgs := []any{string(scope.TenantID), string(userID)}
+	if start != nil {
+		dayQuery += ` AND bucket_start>=?`
+		dayArgs = append(dayArgs, formatTS(*start))
+	}
+	if end != nil {
+		dayQuery += ` AND bucket_start<?`
+		dayArgs = append(dayArgs, formatTS(*end))
+	}
+	var dayTx, dayRx int64
+	if err := r.s.q().QueryRowContext(ctx, dayQuery, dayArgs...).Scan(&dayTx, &dayRx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, store.MapError(err)
+	}
+	tx += dayTx
+	rx += dayRx
 	total, ok := domain.SafeAddBytes(tx, rx)
 	if !ok {
 		return 0, domain.NewError(domain.ProblemConstraintViolation, "usage aggregate overflow")
@@ -1146,5 +1162,19 @@ func (r accountingRepo) UsageDirectionTotals(ctx context.Context, scope domain.T
 	if err := r.s.q().QueryRowContext(ctx, query, args...).Scan(&tx, &rx); err != nil {
 		return 0, 0, store.MapError(err)
 	}
-	return tx, rx, nil
+	dayQuery := `SELECT COALESCE(SUM(tx_bytes),0), COALESCE(SUM(rx_bytes),0) FROM traffic_usage_buckets WHERE tenant_id=? AND granularity='day'`
+	dayArgs := []any{string(scope.TenantID)}
+	if start != nil {
+		dayQuery += ` AND bucket_start>=?`
+		dayArgs = append(dayArgs, formatTS(*start))
+	}
+	if end != nil {
+		dayQuery += ` AND bucket_start<?`
+		dayArgs = append(dayArgs, formatTS(*end))
+	}
+	var dayTx, dayRx int64
+	if err := r.s.q().QueryRowContext(ctx, dayQuery, dayArgs...).Scan(&dayTx, &dayRx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, store.MapError(err)
+	}
+	return tx + dayTx, rx + dayRx, nil
 }

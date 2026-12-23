@@ -187,5 +187,21 @@ and `v1.0.0-m11.1` remain unchanged.
 | G-D10 Signing ceremony/offline bundle | PASS (procedure/rehearsal); production key ceremony NOT VERIFIED | Clean reproducible signed candidates (two-build identical hashes), manifest/sig/SHA256SUMS/SBOM/Core verification, tamper/unsigned/wrong-key rejection, offline signed install/upgrade/rollback/uninstall on matrix, ceremony procedure/inputs. Production key generation/custody/ceremony is owner-controlled and not executed; no private key committed/logged. |
 | G-D11 Fresh-install posture/port/TLS scan | PASS | Fresh install loopback-only panel, 0700/0600/0640 custody, doctor 34 checks, nologin users, update-check disabled arg+env, no default credentials/journal leak; TLS1.0/1.1 rejected, TLS1.2/1.3+HSTS/CSP/security headers, plaintext-to-TLS rejected, full TCP 1–65535 scan only panel port, non-loopback plain HTTP refused; static no-insecure scan clean. |
 | G-D12 Docs/runbooks/limitations sign-off | NOT VERIFIED (owner sign-off pending) | Docs/runbooks/known limitations/accepted risks/checklist prepared and updated; owner signature pending. |
+
+## 11. Post-audit M13 remediation (2026-12-23, working tree after 05467d5)
+
+| Gate / criterion | Status | Evidence / remaining work |
+|---|---|---|
+| G-B21 / PANEL-14 P1 minimal / OPS-04 alert delivery | **PASS (implementation; local tests)** | Encrypted webhook channel API, SSRF/DNS-rebinding/redirect guards, durable retry/dead-letter/test-send/history; app/API/notify tests in `research/m13-evidence/remediation-post-audit/m13-feature-tests.log`. Full catalogue/email remains P2 backlog. |
+| PANEL-04 / PANEL-11 / G-C16 step-up | **PASS (implementation; local tests)** | `POST /api/v1/auth/step-up` password+TOTP, 5m default session-bound grant, invalidation, `step_up_required` on restore/update routes; CLI `auth step-up`; restore UI prompt; API/app/CLI/Playwright tests. |
+| CORE-12 / PANEL-15 `cert_renew` | **PASS (implementation; local tests)** | Default-seeded durable `cert_renew` job and bounded renewal executor; old-cert preservation tests. |
+| CORE-12 / G-B16 ACME DNS-01 | **PASS provider surface/mock tests; public staging NOT VERIFIED** | Encrypted `dns_providers` API + Cloudflare adapter + mock CA/provider issue/renew/cleanup test; no public domain/credentials tested. |
+| PANEL-10 panel redirect/TLS path | **PASS redirect/startup TLS tests; panel ACME runtime NOT IMPLEMENTED** | `--http-redirect` 308 listener requires TLS and distinct address; server tests. Uploaded/startup cert path documented; panel ACME runtime remains limitation. |
+| G-B19 / G-C09 / G-C19 / G-D08 retention | **PASS SQLite tests; PG retention integration NOT VERIFIED** | Chain-safe audit prune/tombstones + chain verification, raw usage day rollups + hourly/rollup prune preserving totals, audited purge; app tests. PG-specific retention/disk drill not rerun here. |
+| G-D09 / G-C12 / G-B14 master-key rotation | **PASS tooling + SQLite CLI drill; PG/host drill NOT VERIFIED** | `h2mp-server rotate-key` full-DB rewrap, dry-run, atomic swap, `.previous` escrow, swap rollback attempt; app/CLI tests. Owner-host/PG drill still required. |
+| F-04 / F-14 | **DEFERRED / backlog** | Remote Agent metrics/multi-server and CLI `cert/firewall/job/notify` parity + SDK remain post-MCPR backlog unless owner expands scope. |
+| G-D06 independent pen-test | **NOT VERIFIED** | Internal full suite/vet/gofmt/frontend/Playwright pass, but independent assessor still not commissioned; owner waiver/sign-off required. |
+| G-D03 arm64/bare-metal/independent VM | **NOT VERIFIED** | Prior amd64 WSL2 matrix PASS; no new independent VM/arm64 evidence. |
+| G-D02/G-D10/G-D12 owner/signing | **NOT VERIFIED / owner pending** | MCPR acceptance, production signing ceremony, docs/accepted-risk sign-off remain owner-controlled. |
 | M13 defects/fixes | M13-01/03/04/06 FIXED; M13-02/07 mitigated/documented; M13-08..11 open external/owner | `research/m13-evidence/final-verification/defect-log.md` |
 | P2/P3 backlog | DEFERRED | Post-MCPR backlog unchanged; no unrelated features implemented. |

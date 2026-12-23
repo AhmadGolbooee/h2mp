@@ -62,6 +62,7 @@ type Store interface {
 	PortInventory() PortInventoryRepository
 	Certificates() CertificateRepository
 	ACMEAccounts() ACMEAccountRepository
+	DNSProviders() DNSProviderRepository
 	Firewall() FirewallRepository
 	FirewallStates() FirewallStateRepository
 	Hopping() HoppingRepository
@@ -74,6 +75,8 @@ type Store interface {
 	Backups() BackupsRepository
 	Jobs() JobsRepository
 	Search() SearchRepository
+	Notifications() NotificationRepository
+	Retention() RetentionRepository
 }
 
 // InstallationRepository manages the singleton installation record.
@@ -140,6 +143,7 @@ type AdminSessionRepository interface {
 	Revoke(ctx context.Context, scope domain.TenantScope, id domain.ID, revokedAt time.Time) error
 	RevokeAllForAdministrator(ctx context.Context, scope domain.TenantScope, adminID domain.ID, revokedAt time.Time, exceptID *domain.ID) (int64, error)
 	RotateToken(ctx context.Context, scope domain.TenantScope, id domain.ID, newTokenHash, newCSRFSecretHash string, now, expiresAt, idleExpiresAt time.Time) (domain.AdminSession, error)
+	SetStepUpExpiresAt(ctx context.Context, scope domain.TenantScope, id domain.ID, expiresAt *time.Time) error
 }
 
 // ChallengeRepository manages short-lived pending TOTP login challenges.
@@ -300,6 +304,7 @@ type ServerConfigurationRepository interface {
 	GetByInstanceGeneration(ctx context.Context, scope domain.TenantScope, instanceID domain.ID, generation int64) (domain.ServerConfiguration, error)
 	ListByInstance(ctx context.Context, scope domain.TenantScope, instanceID domain.ID) ([]domain.ServerConfiguration, error)
 	UpdateStatus(ctx context.Context, scope domain.TenantScope, id domain.ID, status domain.ConfigStatus, appliedAt *time.Time, supersededBy *domain.ID) error
+	UpdateConfigDocument(ctx context.Context, scope domain.TenantScope, id domain.ID, document []byte) error
 }
 
 // UsageOutcome classifies a usage event insert.
@@ -344,6 +349,7 @@ type UserCredentialRepository interface {
 	GetByLookupHash(ctx context.Context, scope domain.TenantScope, lookupHash string) (domain.UserCredential, error)
 	ListByUser(ctx context.Context, scope domain.TenantScope, userID domain.ID) ([]domain.UserCredential, error)
 	Revoke(ctx context.Context, scope domain.TenantScope, id domain.ID, revokedAt time.Time) error
+	UpdateSecretCiphertext(ctx context.Context, scope domain.TenantScope, id domain.ID, ciphertext []byte) error
 }
 
 // AccessProfileRepository manages access profiles.

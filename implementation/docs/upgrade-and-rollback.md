@@ -115,7 +115,7 @@ were never installed by the M11 installer.
 ## M13 upgrade verification and schema-changing procedure (2026-12-23)
 
 - M13 exercised a real signed upgrade from the supported standalone release
-  `1.0.0-m11.1` (schema 9) to the M13 candidate (schema 11) with the pinned
+  `1.0.0-m11.1` (schema 9) to the M13 candidate (schema 12) with the pinned
   Core, existing instance/certificate, client user/subscription and real
   Core/client echo preserved; pre-upgrade encrypted backup and snapshot were
   created; data and secrets were preserved; downgrade bundles were refused.

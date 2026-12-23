@@ -91,7 +91,7 @@ sign-off checklist.
 
 - **Schema-changing upgrades:** run the helper from the extracted **new**
   signed bundle (`<bundle>/bin/h2mp-helper upgrade ...`) for upgrades spanning
-  new migrations (e.g. M11.1 schema 9 -> M13 schema 11). An older installed
+  new migrations (e.g. M11.1 schema 9 -> M13 schema 12). An older installed
   helper embeds only its own migrations and can leave `install.json` schema
   metadata stale even though the new server auto-migrates on startup.
 - **Rollback:** migrations are forward-only; explicit `upgrade --rollback`
@@ -108,9 +108,11 @@ sign-off checklist.
 - **Backup/PITR envelope:** tested with PostgreSQL 16.2; other PostgreSQL major
   versions are not claimed. WAL PITR requires `archive_mode=on` and a protected
   `archive_command`.
-- **Retention:** raw usage/audit events are retained append-only/charge-history
-  data and are not automatically purged; backups/metrics/alerts have retention
-  cleanup. See `storage-and-retention.md` for sizing and disk-full behavior.
+- **Retention:** backups/metrics/alerts, audit/security events, raw usage and
+  usage rollups now have controlled retention cleanup with audit tombstones and
+  day rollups preserving quota totals (`storage-and-retention.md`). Direct
+  UPDATE/DELETE bypass remains blocked. Retention policy windows are fixed by
+  `internal/config/retention.go`; owner overrides are a future enhancement.
 
 ## 6. Operations and scale
 
@@ -128,11 +130,33 @@ sign-off checklist.
   isolated multi-process/network-namespace outage/reconnect drills; true
   multi-hypervisor VM partition/corruption campaign and long soak were not
   executed.
-- **Notifications:** external email/webhook channels are deferred (G-B21/F-02);
-  in-app alerts are implemented.
-- **ACME/DNS:** public ACME staging/production issuance and DNS-01 provider
-  automation are NOT VERIFIED/BLOCKED; panel TLS is operator-configured or
-  same-host reverse-proxied.
+- **Step-up re-authentication:** sensitive restore/update actions require a
+  session-bound step-up grant via `POST /api/v1/auth/step-up` (password plus
+  TOTP when enabled; default TTL 5 minutes). API keys cannot satisfy interactive
+  step-up for those routes. The CLI supports `auth step-up`; the restore UI
+  prompts for the current password.
+- **Master-key rotation:** `h2mp-server rotate-key` re-wraps all envelope-
+  encrypted DB values into a new master key file atomically and keeps a
+  `.previous` old-key backup; the old key must remain escrowed until old
+  automated backups expire. PostgreSQL and real installed-host rotation drills
+  still require owner execution in the target environment.
+- **Scope decisions (F-04/F-14):** remote Agent metrics/multi-server collection
+  (`F-04`) and CLI parity for `cert`, `firewall`, `job`, `notify` plus SDK
+  generation (`F-14`) remain post-MCPR backlog unless the owner explicitly
+  expands MCPR scope; they are not silently implemented.
+- **Notifications:** minimal external webhook delivery is implemented with
+  encrypted signing secrets, SSRF/DNS-rebinding/redirect protections,
+  retry/backoff/dead-letter and test-send (G-B21/PANEL-14 P1 minimal). Email,
+  full notification catalogue, templates and routing remain P2/post-MCPR
+  backlog; see `m13-hardening-implementation.md`.
+- **ACME/DNS:** HTTP-01 remains verified against a mock CA; DNS-01 is
+  implemented with an encrypted Cloudflare provider credential adapter and
+  mock-provider tests (G-B16 provider surface). Public ACME staging/production
+  issuance and a real Cloudflare zone were not tested and remain
+  NOT VERIFIED (no public domain/credentials); provider errors never log
+  tokens. Panel TLS uses operator-provided startup certificate/key plus optional
+  HTTP→HTTPS redirect (`--http-redirect`); panel ACME runtime automation is not
+  implemented (uploaded/startup trusted cert is the supported path).
 - **Operator prerequisites:** host clock sync/NTP, secure offline custody of
   master key and recovery keys, disk capacity monitoring, firewall/VPN for
   panel access, and matching PostgreSQL client tools for Mode B backups.

@@ -46,6 +46,10 @@ func testAppConfig() app.Config {
 }
 
 func newTestEnv(t *testing.T) *testEnv {
+	return newTestEnvTuned(t, nil)
+}
+
+func newTestEnvTuned(t *testing.T, tune func(*app.Config)) *testEnv {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
@@ -62,6 +66,9 @@ func newTestEnv(t *testing.T) *testEnv {
 	cfg := testAppConfig()
 	cfg.BackupDir = filepath.Join(dir, "backups")
 	cfg.RestoreDir = filepath.Join(dir, "restore-workspace")
+	if tune != nil {
+		tune(&cfg)
+	}
 	svc, err := app.New(app.Options{Store: st, Clock: clock, MasterKey: master, Config: cfg, Version: "test"})
 	testutil.RequireNoError(t, err, "new service")
 	return &testEnv{t: t, svc: svc, st: st, clock: clock, master: master, cfg: cfg, ctx: ctx}

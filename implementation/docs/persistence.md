@@ -168,8 +168,9 @@ Ledger table `schema_migrations(version, name, checksum, applied_at)` is created
   `TestPostgresM10MigrationUpgradeFromM9` performs v8→v9 table/column/rerun
   checks against PostgreSQL 16.2. The Linux WSL harness runs the full
   SQLite/PostgreSQL contract suites including `M10NetworkContracts`.
-- **M10 limitations:** PostgreSQL physical backup/PITR and live cutover remain
-  M11/M12; remote Agent/multi-server state is not implemented (M12); certificate
-  CA revocation is not modeled; ACME DNS-01 credentials/provider tables are not
-  added (blocked by G-B16/OQ-19); actual firewall/port state is unknown until a
-  live Agent/Helper observation succeeds.
+- **M10 limitations (historical) / M13 update:** M13 implements encrypted DNS
+  provider credential storage and ACME DNS-01 provider flow (schema 12 adds
+  certificate provider reference and notification/step-up/retention tables).
+  Remote Agent/multi-server state exists from M12; remote metrics aggregation
+  remains backlog. Certificate CA revocation is not modeled; actual
+  firewall/port state is unknown until a live Agent/Helper observation.

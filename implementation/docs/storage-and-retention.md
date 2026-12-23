@@ -10,8 +10,8 @@ Measured with the real service/store on SQLite and PostgreSQL 16.2 using
 | Row type | SQLite bytes/row (approx.) | PostgreSQL 16.2 bytes/row (approx.) | Notes |
 |---|---|---|---|
 | Monitoring metric | ~625 B | ~647 B | ~15+ metric rows per local sample; retention deletes rows older than `metrics_retention_days` (default 15, allowed 1–365) |
-| Audit event | ~683 B | ~573 B | Append-only hash-chained; retained (not auto-purged) in baseline |
-| Raw usage event | ~1008 B | ~1835 B | Includes rollup/update overhead; retained as quota/charge history (raw usage retention 30 d is a baseline policy value but no automatic purge job is implemented) |
+| Audit event | ~683 B | ~573 B | Append-only hash-chained; retention prunes by policy with tombstones preserving chain verification |
+| Raw usage event | ~1008 B | ~1835 B | Includes rollup/update overhead; raw retention rolls events into day buckets before pruning to preserve quota totals |
 
 The 300-event audit and 500-event usage samples plus 2000 metrics were measured
 on an 8-vCPU/3.7 GiB WSL2 host; actual bytes depend on metadata/labels,
@@ -45,7 +45,17 @@ The retention job (`internal/app/jobs_m9.go` + `backup.go`):
 - deletes monitoring metrics older than `metrics_retention_days`;
 - deletes resolved alerts older than one year;
 - deletes expired backup archives (older than `backup_retention_days`) and marks
-  rows deleted with an audit event (`backup.expired`).
+  rows deleted with an audit event (`backup.expired`);
+- prunes audit events older than 365 days and security/admin events older than
+  730 days (`internal/config/retention.go`), recording hash tombstones in
+  `audit_pruned_events` so `VerifyChain` remains verifiable without the pruned
+  rows; direct DELETE/UPDATE stays blocked for unapproved rows;
+- rolls raw usage older than 30 days into day buckets before deleting raw
+  events, prunes hourly buckets older than 90 days, and prunes day/month
+  rollups older than 395 days; `UsageBytes`/`UsageDirectionTotals` include day
+  rollups so quota windows and all-time totals survive raw/hourly pruning;
+- audits the retention run and returns errors honestly (disk/removal failures
+  never silently succeed).
 
 M13 hardening: backup deletion/expiry now returns an error and leaves the backup
 row unchanged if archive removal or metadata update fails; a partial/unremovable
@@ -54,9 +64,10 @@ archive is never falsely marked deleted. Regression tests:
 `TestM13RetentionJobDoesNotMarkBackupDeletedWhenArchiveRemovalFails`.
 M13 storage harness verified `DeleteMetricsBefore` removes the expected rows.
 
-**Documented limitations:** audit events and raw usage events are not
-automatically purged (append-only/hash-chain and charge-history safety). Schedule
-capacity/DB maintenance or offline archival as needed. SQLite frees pages for
+**Documented limitations:** retention windows are fixed by
+`internal/config/retention.go` (owner overrides are a future enhancement) and
+audit tombstones/indexes remain after pruning. Schedule capacity/DB maintenance
+or offline archival as needed. SQLite frees pages for
 reuse but does not shrink the database file without `VACUUM`; PostgreSQL
 `pg_database_size` may not shrink until `VACUUM`/autovacuum. The M13 deletion
 tests showed row counts decreasing while file/database-size readouts stayed flat

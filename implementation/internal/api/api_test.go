@@ -202,6 +202,11 @@ func (e *apiEnv) loggedInOwner() (*http.Client, string) {
 	if resp.StatusCode != http.StatusOK {
 		e.t.Fatalf("owner password change status=%d body=%s", resp.StatusCode, body)
 	}
+	resp, body = e.request(c, http.MethodPost, "/api/v1/auth/step-up",
+		map[string]string{"current_password": password}, withCSRF(e, c))
+	if resp.StatusCode != http.StatusOK {
+		e.t.Fatalf("owner step-up status=%d body=%s", resp.StatusCode, body)
+	}
 	e.ownerPassword = password
 	return c, password
 }

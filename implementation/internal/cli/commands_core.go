@@ -273,7 +273,7 @@ func runDoctor(ctx *commandContext, args []string) error {
 
 func runAuth(ctx *commandContext, args []string) error {
 	if len(args) == 0 {
-		return usageErr("auth requires a subcommand: login, logout, me, change-password")
+		return usageErr("auth requires a subcommand: login, logout, me, change-password, step-up")
 	}
 	action := args[0]
 	switch action {
@@ -285,8 +285,10 @@ func runAuth(ctx *commandContext, args []string) error {
 		return runAuthMe(ctx, args[1:])
 	case "change-password":
 		return runAuthChangePassword(ctx, args[1:])
+	case "step-up":
+		return runAuthStepUp(ctx, args[1:])
 	case "help", "-h", "--help":
-		_, _ = fmt.Fprintln(ctx.stdout, "Usage: h2mp auth login|logout|me|change-password [options]")
+		_, _ = fmt.Fprintln(ctx.stdout, "Usage: h2mp auth login|logout|me|change-password|step-up [options]")
 		return nil
 	default:
 		return usageErr("unknown auth subcommand %q", action)
@@ -500,6 +502,47 @@ func runAuthChangePassword(ctx *commandContext, args []string) error {
 		if sessionToken != "" && csrfToken != "" {
 			_ = saveSession(rc.sessionPath, sessionFile{SessionToken: sessionToken, CSRFToken: csrfToken})
 		}
+	}
+	return ctx.output(resp)
+}
+
+func runAuthStepUp(ctx *commandContext, args []string) error {
+	fs := newFlagSet(ctx, "auth step-up")
+	passwordEnv := fs.String("password-env", "", "environment variable containing current password")
+	passwordFD := fs.Int("password-fd", 0, "file descriptor containing current password")
+	passwordStdin := fs.Bool("password-stdin", false, "read current password from stdin")
+	codeEnv := fs.String("code-env", "", "environment variable containing TOTP code (when enabled)")
+	codeFD := fs.Int("code-fd", 0, "file descriptor containing TOTP code")
+	codeStdin := fs.Bool("code-stdin", false, "read TOTP code from stdin")
+	if err := parseFlags(fs, args); err != nil {
+		return err
+	}
+	if err := ensureNoArgs(fs, "auth step-up"); err != nil {
+		return err
+	}
+	rc, err := resolveContext(ctx.globals)
+	if err != nil {
+		return err
+	}
+	client, err := newAPIClient(rc, false)
+	if err != nil {
+		return err
+	}
+	password, err := readSecret(ctx.stderr, "Current password", *passwordEnv, *passwordFD, *passwordStdin, true)
+	if err != nil {
+		return usageErr("%v", err)
+	}
+	body := map[string]any{"current_password": password}
+	if *codeEnv != "" || *codeFD > 0 || *codeStdin {
+		code, codeErr := readSecret(ctx.stderr, "TOTP code", *codeEnv, *codeFD, *codeStdin, false)
+		if codeErr != nil {
+			return usageErr("%v", codeErr)
+		}
+		body["code"] = code
+	}
+	resp, err := client.request(http.MethodPost, "/api/v1/auth/step-up", nil, body, nil)
+	if err != nil {
+		return err
 	}
 	return ctx.output(resp)
 }

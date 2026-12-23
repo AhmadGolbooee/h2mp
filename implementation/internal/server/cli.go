@@ -26,7 +26,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	rest := args
 	if len(args) > 0 {
 		switch args[0] {
-		case "serve", "bootstrap", "keygen", "version", "pg-archive":
+		case "serve", "bootstrap", "keygen", "rotate-key", "version", "pg-archive":
 			sub = args[0]
 			rest = args[1:]
 		}
@@ -37,6 +37,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "keygen":
 		return runKeygen(rest, stdout, stderr)
+	case "rotate-key":
+		return runRotateKey(rest, stdout, stderr)
 	case "pg-archive":
 		return runPGArchive(rest, stdout, stderr)
 	case "bootstrap":
@@ -109,6 +111,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	trustedProxies := fs.String("trusted-proxy", "", "comma-separated CIDRs allowed to supply X-Forwarded-For (disabled by default)")
 	tlsCert := fs.String("tls-cert", "", "TLS certificate file (required for non-loopback listeners)")
 	tlsKey := fs.String("tls-key", "", "TLS private key file")
+	httpRedirect := fs.String("http-redirect", "", "optional plain-HTTP listener address that redirects to HTTPS (requires TLS)")
 	agentSocket := fs.String("agent-socket", "", "Mode A local Agent Unix socket path (disabled when empty)")
 	agentSocketMode := fs.String("agent-socket-mode", "0660", "local Agent socket mode (0600 or 0660)")
 	agentAllowedUser := fs.String("agent-allowed-user", "", "OS user allowed to connect to the local Agent socket")
@@ -252,6 +255,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	cfg.TrustedProxies = proxies
 	cfg.TLSCertFile = *tlsCert
 	cfg.TLSKeyFile = *tlsKey
+	cfg.HTTPRedirectAddr = strings.TrimSpace(*httpRedirect)
 	cfg.AgentSocketPath = strings.TrimSpace(*agentSocket)
 	cfg.AgentSocketMode = socketMode
 	cfg.AgentAllowedUID = allowedUID

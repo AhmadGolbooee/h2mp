@@ -72,19 +72,19 @@ func nullableTime(v *time.Time) any {
 
 const certificateColumns = `id, tenant_id, name, kind, origin, domain_id, server_id, instance_id, subject, san,
 	fingerprint_sha256, serial, issuer, not_before, not_after, cert_pem, key_ciphertext, status, challenge,
-	acme_account_ref, auto_renew, deployed_generation, last_renew_error, last_verified_at, renewal_status,
+	acme_account_ref, dns_provider_id, auto_renew, deployed_generation, last_renew_error, last_verified_at, renewal_status,
 	renewal_attempts, renewal_next_at, key_algorithm, created_at, updated_at`
 
 func scanCertificate(row interface{ Scan(...any) error }) (domain.Certificate, error) {
 	var c domain.Certificate
 	var origin, sanJSON string
-	var domainID, serverID, instanceID, accountRef sql.NullString
+	var domainID, serverID, instanceID, accountRef, dnsProviderRef sql.NullString
 	var deployed sql.NullInt64
 	var lastRenewError, keyAlgorithm sql.NullString
 	var lastVerified, renewalNext sql.NullTime
 	if err := row.Scan(&c.ID, &c.TenantID, &c.Name, &c.Kind, &origin, &domainID, &serverID, &instanceID,
 		&c.Subject, &sanJSON, &c.FingerprintSHA256, &c.Serial, &c.Issuer, &c.NotBefore, &c.NotAfter, &c.CertPEM,
-		&c.KeyCiphertext, &c.Status, &c.Challenge, &accountRef, &c.AutoRenew, &deployed, &lastRenewError,
+		&c.KeyCiphertext, &c.Status, &c.Challenge, &accountRef, &dnsProviderRef, &c.AutoRenew, &deployed, &lastRenewError,
 		&lastVerified, &c.RenewalStatus, &c.RenewalAttempts, &renewalNext, &keyAlgorithm, &c.CreatedAt, &c.UpdatedAt); err != nil {
 		return c, store.MapError(err)
 	}
@@ -110,6 +110,10 @@ func scanCertificate(row interface{ Scan(...any) error }) (domain.Certificate, e
 	if accountRef.Valid {
 		id := domain.ID(accountRef.String)
 		c.ACMEAccountRef = &id
+	}
+	if dnsProviderRef.Valid {
+		id := domain.ID(dnsProviderRef.String)
+		c.DNSProviderRef = &id
 	}
 	if deployed.Valid {
 		v := deployed.Int64
@@ -146,13 +150,13 @@ func (r certificateRepo) Create(ctx context.Context, scope domain.TenantScope, c
 	_, err = r.s.q().ExecContext(ctx, pgRebind(`INSERT INTO certificates
 		(id, tenant_id, name, kind, origin, domain_id, server_id, instance_id, subject, san,
 		 fingerprint_sha256, serial, issuer, not_before, not_after, cert_pem, key_ciphertext, status, challenge,
-		 acme_account_ref, auto_renew, deployed_generation, last_renew_error, last_verified_at, renewal_status,
+		 acme_account_ref, dns_provider_id, auto_renew, deployed_generation, last_renew_error, last_verified_at, renewal_status,
 		 renewal_attempts, renewal_next_at, key_algorithm, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		string(c.ID), string(scope.TenantID), c.Name, c.Kind, string(c.Origin), nullableID(c.DomainID), nullableID(c.ServerID),
 		nullableID(c.InstanceID), c.Subject, string(sanJSON), c.FingerprintSHA256, c.Serial, c.Issuer,
 		c.NotBefore.UTC(), c.NotAfter.UTC(), c.CertPEM, c.KeyCiphertext, c.Status, c.Challenge,
-		nullableID(c.ACMEAccountRef), c.AutoRenew, nullableInt64(c.DeployedGeneration),
+		nullableID(c.ACMEAccountRef), nullableID(c.DNSProviderRef), c.AutoRenew, nullableInt64(c.DeployedGeneration),
 		nullString(c.LastRenewError), nullableTime(c.LastVerifiedAt), c.RenewalStatus, c.RenewalAttempts,
 		nullableTime(c.RenewalNextAt), c.KeyAlgorithm, c.CreatedAt.UTC(), c.UpdatedAt.UTC())
 	return store.MapError(err)
@@ -214,12 +218,12 @@ func (r certificateRepo) Update(ctx context.Context, scope domain.TenantScope, c
 	res, err := r.s.q().ExecContext(ctx, pgRebind(`UPDATE certificates SET
 		name=?, kind=?, origin=?, domain_id=?, server_id=?, instance_id=?, subject=?, san=?::jsonb, fingerprint_sha256=?,
 		serial=?, issuer=?, not_before=?, not_after=?, cert_pem=?, key_ciphertext=?, status=?, challenge=?,
-		acme_account_ref=?, auto_renew=?, deployed_generation=?, last_renew_error=?, last_verified_at=?,
+		acme_account_ref=?, dns_provider_id=?, auto_renew=?, deployed_generation=?, last_renew_error=?, last_verified_at=?,
 		renewal_status=?, renewal_attempts=?, renewal_next_at=?, key_algorithm=?, updated_at=?
 		WHERE tenant_id=? AND id=?`),
 		c.Name, c.Kind, string(c.Origin), nullableID(c.DomainID), nullableID(c.ServerID), nullableID(c.InstanceID),
 		c.Subject, string(sanJSON), c.FingerprintSHA256, c.Serial, c.Issuer, c.NotBefore.UTC(), c.NotAfter.UTC(),
-		c.CertPEM, c.KeyCiphertext, c.Status, c.Challenge, nullableID(c.ACMEAccountRef), c.AutoRenew,
+		c.CertPEM, c.KeyCiphertext, c.Status, c.Challenge, nullableID(c.ACMEAccountRef), nullableID(c.DNSProviderRef), c.AutoRenew,
 		nullableInt64(c.DeployedGeneration), nullString(c.LastRenewError), nullableTime(c.LastVerifiedAt),
 		c.RenewalStatus, c.RenewalAttempts, nullableTime(c.RenewalNextAt), c.KeyAlgorithm, c.UpdatedAt.UTC(),
 		string(scope.TenantID), string(c.ID))

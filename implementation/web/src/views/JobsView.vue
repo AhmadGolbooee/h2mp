@@ -103,7 +103,7 @@ onMounted(load)
       <div v-if="formError" class="alert-banner danger mb-3">{{ formError }}</div>
       <div class="form-grid">
         <div class="form-field"><label for="job-name">Name</label><input id="job-name" v-model="form.name" class="input" maxlength="100" /></div>
-        <div class="form-field"><label for="job-kind">Kind</label><select id="job-kind" v-model="form.kind" class="select"><option value="alert_eval">Alert evaluation</option><option value="quota_sweep">Quota sweep</option><option value="expiry_sweep">Expiry sweep</option><option value="health_check">Health check / metrics collection</option><option value="backup">Automated backup</option><option value="retention">Retention cleanup</option></select></div>
+        <div class="form-field"><label for="job-kind">Kind</label><select id="job-kind" v-model="form.kind" class="select"><option value="alert_eval">Alert evaluation</option><option value="quota_sweep">Quota sweep</option><option value="expiry_sweep">Expiry sweep</option><option value="health_check">Health check / metrics collection</option><option value="backup">Automated backup</option><option value="cert_renew">Certificate renewal due</option><option value="retention">Retention cleanup</option></select></div>
         <div class="form-field"><label for="job-cron">Cron (5-field)</label><input id="job-cron" v-model="form.schedule_cron" class="input mono" placeholder="*/5 * * * *" /></div>
         <div class="form-field"><label for="job-tz">Timezone</label><input id="job-tz" v-model="form.timezone" class="input" placeholder="UTC" /></div>
         <div class="form-field"><label class="checkbox-row"><input v-model="form.enabled" type="checkbox" /> Enabled</label></div>

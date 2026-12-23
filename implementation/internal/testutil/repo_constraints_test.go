@@ -229,10 +229,10 @@ var allowedThirdPartyImports = map[string][]string{
 var m2RestrictedImports = map[string][]string{
 	"os/exec":   {"internal/helper/"},
 	"C":         nil,
-	"net":       {"internal/api/", "internal/server/", "internal/helper/", "internal/agentgw/", "internal/agentremote/", "internal/agent/", "internal/core/", "internal/authd/", "internal/cli/", "internal/app/", "internal/clientconfig/", "internal/acme/"},
-	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agentremote/", "internal/agent/", "internal/core/", "internal/authd/", "internal/helper/", "internal/cli/", "internal/web/", "internal/acme/", "internal/install/"},
+	"net":       {"internal/api/", "internal/server/", "internal/helper/", "internal/agentgw/", "internal/agentremote/", "internal/agent/", "internal/core/", "internal/authd/", "internal/cli/", "internal/app/", "internal/clientconfig/", "internal/acme/", "internal/notify/"},
+	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agentremote/", "internal/agent/", "internal/core/", "internal/authd/", "internal/helper/", "internal/cli/", "internal/web/", "internal/acme/", "internal/install/", "internal/notify/"},
 	"net/netip": {"internal/api/", "internal/server/", "internal/helper/", "internal/domain/", "internal/network/"},
-	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/", "internal/core/", "internal/authd/", "internal/agentremote/", "internal/agent/", "internal/cli/", "internal/clientconfig/", "internal/acme/"},
+	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/", "internal/core/", "internal/authd/", "internal/agentremote/", "internal/agent/", "internal/cli/", "internal/clientconfig/", "internal/acme/", "internal/notify/"},
 	"net/rpc":   nil,
 	"net/smtp":  nil,
 	"os/signal": {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "cmd/h2mp-agent/", "cmd/h2mp-authd/"},

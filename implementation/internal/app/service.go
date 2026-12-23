@@ -141,6 +141,7 @@ const (
 	DefaultRecoveryCodeCount      = 8
 	DefaultTOTPCodeSkew           = 1
 	DefaultCursorTTL              = 24 * time.Hour
+	DefaultStepUpTTL              = 5 * time.Minute
 	DefaultBootstrapTenantName    = "Default Tenant"
 	DefaultBootstrapAdminUsername = "owner"
 	DefaultBootstrapAdminDisplay  = "Owner"
@@ -160,6 +161,7 @@ type Config struct {
 	RecoveryCodeCount      int
 	TOTPCodeSkew           int
 	CursorTTL              time.Duration
+	StepUpTTL              time.Duration
 	// M7 accounting/quota settings.
 	AccountingPollInterval  time.Duration
 	QuotaReservationBytes   int64
@@ -172,6 +174,9 @@ type Config struct {
 	RestoreDir string
 	// M12 remote update artifact storage directory (server-controlled).
 	UpdateDir string
+	// NotificationAllowLocal permits loopback HTTP webhook sinks for tests only.
+	// Production configurations must leave this false.
+	NotificationAllowLocal bool
 }
 
 // DefaultConfig returns secure M2 defaults.
@@ -188,6 +193,7 @@ func DefaultConfig() Config {
 		RecoveryCodeCount:       DefaultRecoveryCodeCount,
 		TOTPCodeSkew:            DefaultTOTPCodeSkew,
 		CursorTTL:               DefaultCursorTTL,
+		StepUpTTL:               DefaultStepUpTTL,
 		AccountingPollInterval:  5 * time.Second,
 		QuotaReservationBytes:   64 << 20,
 		QuotaReservationTTL:     10 * time.Minute,
@@ -218,6 +224,9 @@ func withAccountingDefaults(c Config) Config {
 	if c.AccountingOnlineFresh == 0 {
 		c.AccountingOnlineFresh = 30 * time.Second
 	}
+	if c.StepUpTTL == 0 {
+		c.StepUpTTL = DefaultStepUpTTL
+	}
 	return c
 }
 
@@ -236,6 +245,9 @@ func (c Config) validate() error {
 	}
 	if c.TOTPCodeSkew < 0 || c.TOTPCodeSkew > 2 {
 		return errors.New("invalid TOTP skew configuration")
+	}
+	if c.StepUpTTL < time.Minute || c.StepUpTTL > time.Hour {
+		return errors.New("invalid step-up TTL configuration")
 	}
 	if c.AccountingPollInterval < time.Second || c.AccountingPollInterval > 5*time.Minute {
 		return errors.New("invalid accounting poll interval")

@@ -17,6 +17,7 @@ const (
 	ProblemPayloadTooLarge        ProblemCode = "payload_too_large"
 	ProblemMethodNotAllowed       ProblemCode = "method_not_allowed"
 	ProblemPasswordChangeRequired ProblemCode = "password_change_required"
+	ProblemStepUpRequired         ProblemCode = "step_up_required"
 	ProblemServiceUnavailable     ProblemCode = "service_unavailable"
 	ProblemUnauthenticated        ProblemCode = "unauthenticated"
 	ProblemForbidden              ProblemCode = "forbidden"

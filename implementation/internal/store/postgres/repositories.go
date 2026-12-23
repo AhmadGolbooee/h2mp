@@ -698,30 +698,31 @@ func (r sessionRepo) Create(ctx context.Context, scope domain.TenantScope, sessi
 		return err
 	}
 	_, err := r.s.q().ExecContext(ctx, `INSERT INTO admin_sessions
-		(id, tenant_id, administrator_id, token_hash, csrf_secret_hash, created_at, last_used_at, expires_at, idle_expires_at, revoked_at, ip_hash, user_agent, auth_method, ip)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		(id, tenant_id, administrator_id, token_hash, csrf_secret_hash, created_at, last_used_at, expires_at, idle_expires_at, revoked_at, ip_hash, user_agent, auth_method, ip, step_up_expires_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
 		string(session.ID), string(session.TenantID), string(session.AdministratorID), session.TokenHash,
 		pgStringPtr(session.CSRFSecretHash), session.CreatedAt.UTC(), session.LastUsedAt.UTC(),
 		session.ExpiresAt.UTC(), session.IdleExpiresAt.UTC(), pgTimePtr(session.RevokedAt),
-		pgStringPtr(session.IPHash), session.UserAgent, string(session.AuthMethod), pgStringPtr(session.IP))
+		pgStringPtr(session.IPHash), session.UserAgent, string(session.AuthMethod), pgStringPtr(session.IP), pgTimePtr(session.StepUpExpiresAt))
 	return store.MapError(err)
 }
 
 const sessionColumns = `id, tenant_id, administrator_id, token_hash, csrf_secret_hash, created_at, last_used_at,
- expires_at, idle_expires_at, revoked_at, ip_hash, user_agent, auth_method, ip`
+ expires_at, idle_expires_at, revoked_at, ip_hash, user_agent, auth_method, ip, step_up_expires_at`
 
 func scanSession(row interface{ Scan(...any) error }) (domain.AdminSession, error) {
 	var out domain.AdminSession
 	var csrfHash, ipHash, ip sql.NullString
-	var revoked sql.NullTime
+	var revoked, stepUp sql.NullTime
 	var authMethod string
 	err := row.Scan(&out.ID, &out.TenantID, &out.AdministratorID, &out.TokenHash, &csrfHash, &out.CreatedAt, &out.LastUsedAt, &out.ExpiresAt, &out.IdleExpiresAt,
-		&revoked, &ipHash, &out.UserAgent, &authMethod, &ip)
+		&revoked, &ipHash, &out.UserAgent, &authMethod, &ip, &stepUp)
 	if err != nil {
 		return out, store.MapError(err)
 	}
 	out.CSRFSecretHash = pgNullStringPtr(csrfHash)
 	out.IPHash = pgNullStringPtr(ipHash)
+	out.StepUpExpiresAt = pgNullTimePtr(stepUp)
 	out.IP = pgNullStringPtr(ip)
 	out.AuthMethod = domain.SessionAuthMethod(authMethod)
 	out.RevokedAt = pgNullTimePtr(revoked)
@@ -778,7 +779,7 @@ func (r sessionRepo) Revoke(ctx context.Context, scope domain.TenantScope, id do
 	if err := scope.Validate(); err != nil {
 		return err
 	}
-	res, err := r.s.q().ExecContext(ctx, `UPDATE admin_sessions SET revoked_at = $1 WHERE tenant_id = $2 AND id = $3 AND revoked_at IS NULL`,
+	res, err := r.s.q().ExecContext(ctx, `UPDATE admin_sessions SET revoked_at = $1, step_up_expires_at = NULL WHERE tenant_id = $2 AND id = $3 AND revoked_at IS NULL`,
 		revokedAt.UTC(), string(scope.TenantID), string(id))
 	if err != nil {
 		return store.MapError(err)
@@ -793,10 +794,10 @@ func (r sessionRepo) RevokeAllForAdministrator(ctx context.Context, scope domain
 	var res sql.Result
 	var err error
 	if exceptID != nil {
-		res, err = r.s.q().ExecContext(ctx, `UPDATE admin_sessions SET revoked_at = $1 WHERE tenant_id = $2 AND administrator_id = $3 AND revoked_at IS NULL AND id <> $4`,
+		res, err = r.s.q().ExecContext(ctx, `UPDATE admin_sessions SET revoked_at = $1, step_up_expires_at = NULL WHERE tenant_id = $2 AND administrator_id = $3 AND revoked_at IS NULL AND id <> $4`,
 			revokedAt.UTC(), string(scope.TenantID), string(adminID), string(*exceptID))
 	} else {
-		res, err = r.s.q().ExecContext(ctx, `UPDATE admin_sessions SET revoked_at = $1 WHERE tenant_id = $2 AND administrator_id = $3 AND revoked_at IS NULL`,
+		res, err = r.s.q().ExecContext(ctx, `UPDATE admin_sessions SET revoked_at = $1, step_up_expires_at = NULL WHERE tenant_id = $2 AND administrator_id = $3 AND revoked_at IS NULL`,
 			revokedAt.UTC(), string(scope.TenantID), string(adminID))
 	}
 	if err != nil {
@@ -813,7 +814,7 @@ func (r sessionRepo) RotateToken(ctx context.Context, scope domain.TenantScope, 
 	if err := scope.Validate(); err != nil {
 		return domain.AdminSession{}, err
 	}
-	res, err := r.s.q().ExecContext(ctx, `UPDATE admin_sessions SET token_hash = $1, csrf_secret_hash = $2, last_used_at = $3, expires_at = $4, idle_expires_at = $5
+	res, err := r.s.q().ExecContext(ctx, `UPDATE admin_sessions SET token_hash = $1, csrf_secret_hash = $2, last_used_at = $3, expires_at = $4, idle_expires_at = $5, step_up_expires_at = NULL
 		WHERE tenant_id = $6 AND id = $7 AND revoked_at IS NULL`,
 		newTokenHash, newCSRFSecretHash, now.UTC(), expiresAt.UTC(), idleExpiresAt.UTC(), string(scope.TenantID), string(id))
 	if err != nil {
@@ -823,6 +824,18 @@ func (r sessionRepo) RotateToken(ctx context.Context, scope domain.TenantScope, 
 		return domain.AdminSession{}, err
 	}
 	return r.GetByID(ctx, scope, id)
+}
+
+func (r sessionRepo) SetStepUpExpiresAt(ctx context.Context, scope domain.TenantScope, id domain.ID, expiresAt *time.Time) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE admin_sessions SET step_up_expires_at = $1 WHERE tenant_id = $2 AND id = $3 AND revoked_at IS NULL`,
+		pgTimePtr(expiresAt), string(scope.TenantID), string(id))
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
 }
 
 // --- TOTP challenges ---
@@ -1525,6 +1538,18 @@ func (r configurationRepo) UpdateStatus(ctx context.Context, scope domain.Tenant
 	return requireAffected(res)
 }
 
+func (r configurationRepo) UpdateConfigDocument(ctx context.Context, scope domain.TenantScope, id domain.ID, document []byte) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE server_configurations SET config_document = $1 WHERE tenant_id = $2 AND id = $3`,
+		document, string(scope.TenantID), string(id))
+	if err != nil {
+		return store.MapError(err)
+	}
+	return requireAffected(res)
+}
+
 // --- idempotency ---
 
 type idempotencyRepo struct{ s *Store }
@@ -1813,24 +1838,38 @@ func (r auditRepo) Query(ctx context.Context, scope domain.TenantScope, filter s
 func (r auditRepo) VerifyChain(ctx context.Context, scope *domain.TenantScope) error {
 	var rows *sql.Rows
 	var err error
+	chainKey := "installation"
 	if scope == nil {
 		rows, err = r.s.q().QueryContext(ctx, `SELECT `+auditColumns+` FROM audit_events WHERE tenant_id IS NULL ORDER BY chain_seq ASC, ts ASC, id ASC`)
 	} else {
 		if err := scope.Validate(); err != nil {
 			return err
 		}
+		chainKey = string(scope.TenantID)
 		rows, err = r.s.q().QueryContext(ctx, `SELECT `+auditColumns+` FROM audit_events WHERE tenant_id = $1 ORDER BY chain_seq ASC, ts ASC, id ASC`, string(scope.TenantID))
 	}
 	if err != nil {
 		return store.MapError(err)
 	}
 	defer rows.Close()
+	pruned, err := loadPrunedAuditHashes(ctx, r.s.q(), chainKey)
+	if err != nil {
+		return err
+	}
 	expectedPrev := ""
 	var expectedSeq int64 = 1
 	for rows.Next() {
 		event, scanErr := scanAuditEvent(rows)
 		if scanErr != nil {
 			return scanErr
+		}
+		for expectedSeq < event.ChainSeq {
+			hash, ok := pruned[expectedSeq]
+			if !ok {
+				return domain.NewErrorf(domain.ProblemChecksumMismatch, "audit chain gap at sequence %d", expectedSeq)
+			}
+			expectedPrev = hash
+			expectedSeq++
 		}
 		if event.ChainSeq != expectedSeq {
 			return domain.NewErrorf(domain.ProblemChecksumMismatch, "audit chain sequence mismatch at event %s (got %d want %d)", event.ID, event.ChainSeq, expectedSeq)
@@ -1848,7 +1887,19 @@ func (r auditRepo) VerifyChain(ctx context.Context, scope *domain.TenantScope) e
 		}
 		expectedPrev = event.EventHash
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for {
+		hash, ok := pruned[expectedSeq]
+		if !ok {
+			break
+		}
+		expectedPrev = hash
+		expectedSeq++
+	}
+	_ = expectedPrev
+	return nil
 }
 
 // --- operation tasks ---

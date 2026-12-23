@@ -86,6 +86,12 @@ On the target offline host:
 
 ## 5. M13 rehearsal record (disposable key only)
 
+> Note: the post-audit M13 remediation (schema 12, step-up, notifications,
+> DNS-01 provider surface, retention and rotate-key CLI) is newer than the
+> rehearsal artifacts below. The owner-key ceremony MUST rebuild from the final
+> clean commit containing those changes; the hashes below are historical
+> rehearsal hashes, not final release artifacts.
+
 - Source commit: `a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d` (`dirty=false`),
   build date `2026-12-23T00:00:00Z`, Core v2.14.1.
 - Two clean builds produced identical manifests/tars (`reproducibility.log`):

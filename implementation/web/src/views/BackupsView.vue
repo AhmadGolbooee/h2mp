@@ -37,6 +37,8 @@ const restoreConfirm = ref('')
 const restoreBusy = ref(false)
 const restoreResult = ref<RestoreResult | null>(null)
 const restoreError = ref('')
+const stepUpPassword = ref('')
+const stepUpCode = ref('')
 
 const currentBackups = computed(() => backups.value.filter((b) => b.status !== 'deleted'))
 
@@ -75,15 +77,18 @@ async function previewRestore() {
   try { preview.value = await api.post<RestorePreview>(`/backups/${previewTarget.value.id}/restore/preview`, { recovery_key: previewKey.value }) } catch (err) { ui.error('Preview failed', errorMessage(err)) } finally { previewBusy.value = false }
 }
 function openRestore(backup: Backup) {
-  restoreTarget.value = backup; restoreKey.value = ''; restoreConfirm.value = ''; restoreResult.value = null; restoreError.value = ''; restoreOpen.value = true
+  restoreTarget.value = backup; restoreKey.value = ''; restoreConfirm.value = ''; restoreResult.value = null; restoreError.value = ''; stepUpPassword.value = ''; stepUpCode.value = ''; restoreOpen.value = true
 }
 async function executeRestore() {
   if (!restoreTarget.value) return
   restoreError.value = ''
   if (restoreConfirm.value.trim() !== `RESTORE ${restoreTarget.value.id}`) { restoreError.value = `Type RESTORE ${restoreTarget.value.id} to confirm`; return }
+  if (!stepUpPassword.value) { restoreError.value = 'Enter your current password to confirm identity for this sensitive action'; return }
   restoreBusy.value = true
   try {
+    await api.post('/auth/step-up', { current_password: stepUpPassword.value, code: stepUpCode.value })
     restoreResult.value = await api.post<RestoreResult>(`/backups/${restoreTarget.value.id}/restore`, { recovery_key: restoreKey.value, confirmation: restoreConfirm.value.trim() })
+    stepUpPassword.value = ''; stepUpCode.value = ''
     ui.success('Restore completed in isolated workspace', 'The live database was not overwritten.')
     await load()
   } catch (err) { restoreError.value = errorMessage(err) } finally { restoreBusy.value = false }
@@ -185,6 +190,8 @@ onMounted(load)
         <div class="alert-banner warning"><strong>Destructive impact:</strong> the backup is decrypted and restored to a server-managed isolated workspace with SQLite integrity/schema verification. The live database is not overwritten in-process; live cutover/restart is an operator/M11 DR procedure.</div>
         <div class="form-field"><label for="rs-key">Recovery key (if required)</label><input id="rs-key" v-model="restoreKey" type="password" class="input" autocomplete="new-password" /></div>
         <div class="form-field"><label for="rs-confirm">Type <span class="mono">RESTORE {{ restoreTarget?.id }}</span></label><input id="rs-confirm" v-model="restoreConfirm" class="input mono" autocomplete="off" /></div>
+        <div class="form-field"><label for="rs-stepup">Confirm current password (step-up re-authentication)</label><input id="rs-stepup" v-model="stepUpPassword" type="password" class="input" autocomplete="current-password" /></div>
+        <div v-if="auth.me?.totp_enabled" class="form-field"><label for="rs-stepup-code">TOTP code</label><input id="rs-stepup-code" v-model="stepUpCode" class="input mono" inputmode="numeric" autocomplete="one-time-code" /></div>
         <button type="button" class="btn btn-danger" :disabled="restoreBusy" @click="executeRestore">{{ restoreBusy ? 'Restoring…' : 'Execute restore' }}</button>
         <div v-if="restoreResult" class="alert-banner success">Restore {{ restoreResult.status }} · schema {{ restoreResult.schema_version }} · integrity {{ restoreResult.integrity_ok ? 'OK' : 'failed' }} · workspace {{ restoreResult.workspace_file || '—' }}. {{ restoreResult.note }}</div>
       </div>

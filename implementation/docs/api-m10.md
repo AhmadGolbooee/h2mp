@@ -41,7 +41,10 @@ Certificate view fields include `origin` (`self_signed|imported|acme`), public
 `last_verified_at` and `deployed_generation`. Private key PEM/ciphertext is
 never serialized in any response, log or audit metadata.
 
-**ACME scope limitation:** DNS-01 provider automation is blocked pending
+**ACME scope note (M13):** DNS-01 Cloudflare adapter is implemented with
+encrypted credentials and mock-provider tests and is selected with
+`challenge:"dns01"` + `dns_provider_id`; public staging/real zone verification
+remains NOT VERIFIED. Historical M10 limitation record:
 G-B16/OQ-19. No DNS provider SDK or inert provider endpoints exist. TLS-ALPN-01
 is not implemented. Panel TLS runtime/ACME remains a documented M11 boundary;
 the server keeps its startup `--tls-cert/--tls-key` flags.

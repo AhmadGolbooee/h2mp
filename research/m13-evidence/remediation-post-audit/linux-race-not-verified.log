@@ -1,0 +1,6 @@
+Status: NOT VERIFIED for remediation diff (2026-12-23)
+Reason:
+- Windows host: CGO_ENABLED=1 go test -race failed: cgo: C compiler "gcc" not found.
+- WSL Ubuntu 24.04: go command not found (no Go toolchain installed in WSL).
+Prior M13 race log (go-test-race-linux.log under final-verification) predates the
+post-audit remediation commits and does not cover the new files.

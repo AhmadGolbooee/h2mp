@@ -6,7 +6,7 @@
 - **Linux:** reads `/proc/stat` (CPU percent from deltas between samples; the first sample in a process has no delta and omits `cpu_percent`), `/proc/meminfo` (memory total/used/percent), `/proc/loadavg` (load1/5/15), `/proc/uptime` (uptime seconds), `statfs("/")` (disk total/used/percent) and `/proc/net/dev` (non-loopback RX/TX bytes and packets).
 - **Other platforms:** `collectPlatform` reports the expected metric names in `Unsupported` instead of inventing values; only `collector_up` and `collector_duration_ms` are emitted.
 - Every sample includes `collector_up=1`, `collector_duration_ms`, timestamp and duration. Metrics are stored in the existing `monitoring_metrics` table per tenant/local server and queried through allowlisted names; retention is bounded by `metrics_retention_days` settings and periodic cleanup.
-- Remote Agent metrics and multi-server aggregation are deferred to M12; the API accepts `server_id` but M9 only has the local server identity.
+- Remote Agent metrics and multi-server aggregation remain deferred (F-04 scope/backlog); the API accepts `server_id` but the collector is local-only. M13 adds a minimal SSRF-hardened webhook alert delivery channel; full notification catalogue and remote metrics are not implemented.
 
 ## 2. Service and API
 

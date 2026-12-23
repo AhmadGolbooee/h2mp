@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"time"
 
 	"h2mp.local/h2mp/internal/crypto"
 	"h2mp.local/h2mp/internal/domain"
@@ -17,6 +18,7 @@ type Principal struct {
 	AdministratorID    *domain.ID
 	APIKeyID           *domain.ID
 	SessionID          *domain.ID
+	StepUpExpiresAt    *time.Time
 	Username           string
 	DisplayName        string
 	MustChangePassword bool
@@ -51,6 +53,12 @@ func (p *Principal) ActorID() *string {
 // IsSession reports whether the principal came from an interactive session.
 func (p *Principal) IsSession() bool {
 	return p != nil && p.SessionID != nil && p.AdministratorID != nil
+}
+
+// HasValidStepUp reports whether the session currently holds an unexpired
+// step-up re-authentication grant.
+func (p *Principal) HasValidStepUp(now time.Time) bool {
+	return p != nil && p.IsSession() && p.StepUpExpiresAt != nil && now.UTC().Before(*p.StepUpExpiresAt)
 }
 
 type permissionDef struct {
@@ -307,7 +315,7 @@ func (s *Service) AuthenticateSession(ctx context.Context, rawToken string) (*Pr
 	sessionID := session.ID
 	return &Principal{
 		TenantID: admin.TenantID, ActorType: domain.ActorAdmin, AdministratorID: &adminID,
-		SessionID: &sessionID, Username: admin.Username, DisplayName: admin.DisplayName,
+		SessionID: &sessionID, StepUpExpiresAt: session.StepUpExpiresAt, Username: admin.Username, DisplayName: admin.DisplayName,
 		MustChangePassword: admin.MustChangePassword, Permissions: perms,
 	}, nil
 }
