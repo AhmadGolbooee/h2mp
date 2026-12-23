@@ -1,0 +1,31 @@
+
+===== Fresh install M13 candidate =====
+H2MP 1.0.0-m13 installed (schema 11, core a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2 verified)
+First-run administrator created; one-time password delivered only to the secret output channel.
+PASS: fresh signed install version=1.0.0-m13
+PASS: fresh install services active and loopback panel healthz 200
+
+===== Posture: listeners, modes, doctor, no default credentials, update check disabled =====
+tcp   LISTEN 0      128         127.0.0.1:8080       0.0.0.0:*    users:(("h2mp-server",pid=5955,fd=8))    
+PASS: port scan: only loopback 127.0.0.1:8080 TCP listener for H2MP; no wildcard/public listeners
+PASS: doctor all 34 checks ok
+PASS: file/dir modes 0700/0600/0640 and service users/doctor verified; Core update-check disabled by arg+env
+PASS: bootstrap secret high-entropy and absent from journal logs
+
+===== TLS scan (isolated netns non-loopback panel) =====
+PASS: TLS 1.0/1.1 handshakes rejected
+PASS: tls1.2 negotiated TLSv1.2, healthz 200, HSTS/security headers present
+PASS: default negotiated TLSv1.3, healthz 200, HSTS/security headers present
+PASS: plaintext HTTP to TLS port did not return success
+PASS: TLS 1.2+ with HSTS/security headers verified; plaintext request to TLS port rejected
+TCP_SCAN {"host": "10.240.0.2", "open_tcp_ports": [18443]}
+PASS: full TCP scan 1-65535 on 10.240.0.2 shows only intended panel TLS port 18443
+PASS: no public stats/authd/agent/helper listeners in isolated namespace
+PASS: non-loopback plain HTTP listener refused at startup
+
+===== Static no-insecure/default-credential/source scan =====
+PASS: static constraints/secret/provenance scan clean; no insecure transport, remote-script or default-credential patterns
+
+===== Cleanup =====
+Terminated
+M13 POSTURE/TLS/PORT SCAN: PASS

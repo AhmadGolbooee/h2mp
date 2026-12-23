@@ -146,3 +146,12 @@ sudo /usr/local/lib/h2mp/h2mp-helper uninstall --remove-users --confirm-purge --
 A default uninstall followed by a reinstall of the same release reuses the
 preserved database/master key/configs without resetting Owner credentials or
 bootstrap state. For full clean-host recovery see `backup-and-recovery.md`.
+
+## M13 platform/status addendum
+
+M13 extends validated installation to amd64 Ubuntu 22.04/24.04, Debian 12+
+and RHEL-family 9 (Rocky 9 tested) on systemd >= 249, with the same signed
+installer and fail-closed unsupported-platform checks. Schema in M13 is 11;
+upgrades crossing new migrations should run the new bundle's helper. Artifacts
+in examples above are historical M11 names; see `platform-support.md`,
+`upgrade-and-rollback.md` and `known-limitations.md` for current status.

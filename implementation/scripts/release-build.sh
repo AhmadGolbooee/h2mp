@@ -59,7 +59,7 @@ done
 cp "$CORE" "$BUNDLE/core/hysteria-linux-amd64"
 for unit in $UNITS; do cp "internal/helper/units/$unit" "$BUNDLE/units/"; done
 cp docs/provenance-and-dependencies.md "$BUNDLE/docs/DEPENDENCY-INVENTORY.md"
-if [ -f docs/release-notes-m11.md ]; then cp docs/release-notes-m11.md "$BUNDLE/docs/RELEASE-NOTES.md"; else
+if [ -f docs/release-notes-m13.md ]; then cp docs/release-notes-m13.md "$BUNDLE/docs/RELEASE-NOTES.md"; elif [ -f docs/release-notes-m11.md ]; then cp docs/release-notes-m11.md "$BUNDLE/docs/RELEASE-NOTES.md"; else
   printf '# H2MP %s Standalone Release\n\nCommit: %s\nBuild date: %s\nCore: v2.14.1 (%s)\n' "$VERSION" "$COMMIT" "$BUILD_DATE" "$CORE_SHA" > "$BUNDLE/docs/RELEASE-NOTES.md"
 fi
 {

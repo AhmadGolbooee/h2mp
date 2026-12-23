@@ -1,0 +1,17 @@
+M13 verification environment
+Date: 2026-12-23
+Host: Windows desktop-pit2mf0, WSL2 Ubuntu-24.04 (default) plus disposable imported m13-ubuntu2204, m13-debian12, m13-rocky9 WSL2 rootfs distros
+Implementation commit: a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d (clean, dirty=false)
+Windows Go: 1.27.3
+Windows Node/npm: v26.13.0 / 11.20.0 (per M12 baseline; used for frontend/Playwright)
+Python (Windows): 3.12.3
+WSL kernel: Linux 6.18.58.1-microsoft-standard-WSL2 x86_64
+Ubuntu 24.04: 24.04.5 LTS, systemd 255 (255.4-1ubuntu8.18), nftables 1.0.9, Go 1.27.5, gcc 13.3.0
+Ubuntu 22.04: 22.04.5 LTS, systemd 249 (249.11-0ubuntu3.23), nftables 1.0.2
+Debian 12: 12 (bookworm), systemd 252 (252.39-1~deb12u2), nftables 1.0.6
+Rocky Linux: 9.9 (Blue Onyx), systemd 252 (252-79.el9_9.1.rocky.0.1), nftables 1.0.9
+PostgreSQL server: portable 16.2 (C:\Users\X\AppData\Local\Temp\opencode\pgportable\pg)
+PostgreSQL client: /usr/lib/postgresql/16/bin psql/pg_dump 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)
+Core pinned: Hysteria 2 v2.14.1 commit 9e099131c474a699d2c310bab676d0d717c497f0 SHA-256 a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2 size 25313440
+M13 campaign signing key: disposable Ed25519 key outside repo; public key SHA-256 7a2f7b2a088da08b45f3d0e28c793cf4b7c687a8e3c60222247b7a9f19c8b03f (pre-final rebuild; see signing report/artifact-audit for final)
+Production VPS 109.248.162.160: NOT accessed/modified

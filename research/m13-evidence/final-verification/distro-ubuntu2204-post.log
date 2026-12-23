@@ -1,0 +1,11 @@
+
+===== [ubuntu2204] Post-reboot persistence =====
+boot_id=ac04e6cd-4cc6-4d01-9745-f7c2937272ff uptime=141.39
+PASS: real pinned Core client echo (reboot-ubuntu2204)
+PASS: post-reboot doctor ok
+PASS: [ubuntu2204] reboot persistence: fixed + instance units active/enabled, health ok, Core echo ok
+
+===== [ubuntu2204] Purge uninstall cleanup =====
+H2MP application removed; configuration/data/master key/certificates/backups preserved unless explicitly purged.
+PASS: [ubuntu2204] purge uninstall removed only H2MP assets/users/table; unrelated nft tables intact
+M13 MATRIX POST: PASS [ubuntu2204]

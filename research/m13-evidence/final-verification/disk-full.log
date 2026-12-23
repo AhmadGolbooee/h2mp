@@ -1,0 +1,16 @@
+===== M13 disk-full behavior test (tmpfs 12M) =====
+server binary: /mnt/c/Users/X/AppData/Local/Temp/opencode/m13-release/build-a/h2mp-1.0.0-m13-linux-amd64/bin/h2mp-server
+PASS: real server started on tmpfs-backed SQLite DB
+PASS: baseline API mutation before disk fill
+INFO: filler wrote 10813440 bytes before ENOSPC
+PASS: state-changing write failed cleanly during disk-full (HTTP 401)
+PASS: server process remained alive during disk-full (healthz=200)
+PASS: backup creation failed cleanly during disk-full without partial files (HTTP 401)
+PASS: state-changing write succeeded after freeing disk space
+PASS: backup create/verify succeeded after freeing disk space
+RESULT: PASS
+PASS: backup on tiny backup filesystem failed cleanly (HTTP 500) with no partial files or archives
+PASS: failed backup recorded honestly status=failed count=1
+RESULT: PASS
+PASS: SQLite integrity_check ok after disk-full and server restart
+M13 DISK-FULL BEHAVIOR: PASS

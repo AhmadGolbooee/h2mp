@@ -1,0 +1,101 @@
+
+===== Environment =====
+os=Ubuntu 24.04.5 LTS id=ubuntu version=24.04
+kernel=6.18.58.1-microsoft-standard-WSL2 arch=x86_64
+systemd=systemd 255 (255.4-1ubuntu8.18)
+nftables=nftables v1.0.9 (Old Doc Yak #3)
+go=go version go1.27.5 linux/amd64
+
+===== Reset disposable host =====
+PASS: clean disposable host baseline
+
+===== Verify release bundles =====
+PASS: M11.1 and M13 v1/v2 bundle signatures, manifests, SHA256SUMS and Core pin verified
+M11.1 manifest sha256: 53ffbfd96d2c207532df114664c9d4f364be9bb5c8236aef33cf774af8d943a7
+M13 manifest sha256: cd8ae874ba5cd7d6f541f36a0fafc3d1c5e19c8414af2f8a9aacdfb2cbb01a15
+M13 v2 manifest sha256: 0c0d34ef480bd9b49d86153f9ae2b35e668a74c0d5987cac0ea038af6a0a890f
+
+===== Negative M13 install checks (fail closed, no mutation) =====
+PASS: non-interactive first-run without --secret-fd rejected before mutation
+PASS: wrong trusted public key rejected without mutation
+PASS: unsigned, tampered and non-root install rejected without mutation
+PASS: unsupported Ubuntu 20.04 fails closed
+PASS: conflicting foreign file rejected without overwrite
+
+===== Fresh install M11.1 baseline =====
+H2MP 1.0.0-m11.1 installed (schema 9, core a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2 verified)
+First-run administrator created; one-time password delivered only to the secret output channel.
+PASS: M11.1 baseline install schema=9 bootstrapped=true services_started=true
+PASS: real pinned Core client echo (pre-upgrade-m11.1)
+PASS: M11.1 baseline instance/profile/user/subscription/Core echo ready
+
+===== Upgrade M11.1 -> M13 (schema 9 -> 11) using new signed bundle helper =====
+H2MP upgraded 1.0.0-m11.1 -> 1.0.0-m13 (schema 11); pre-upgrade backup: /var/lib/h2mp/backups/pre-upgrade-1.0.0-m11.1-20261223T024757Z.h2mpbak
+PASS: doctor ok after M11.1->M13 upgrade
+PASS: real pinned Core client echo (post-upgrade-m13)
+PASS: M11.1 -> M13 schema 9->11 upgrade preserved data/secrets/instance and Core echo
+
+===== Full M13 API/Core E2E on upgraded installation =====
+PASS: API owner login (session/CSRF cookies received)
+PASS: system health status=ok database=ok authd=ok local_agent=online
+PASS: real pinned Core client echo (pre-cert)
+PASS: initial accounting gap resolved with audited evidence
+PASS: real pinned Core client echo (accounted)
+PASS: user quota write/read
+PASS: traffic accounting recorded accepted_total_bytes=54 event_count=1
+PASS: certificate generate/verify/assign hot reload (PID 1512 unchanged, config hash stable, fingerprint updated)
+PASS: real pinned Core client echo (post-cert)
+PASS: managed firewall rule create/plan/apply/observe/real-nftables/rollback
+PASS: port allocate/real-helper-check/release
+PASS: hopping profile preview/apply-real-nftables/disable/delete
+PASS: audit query redaction
+M11 API/CORE E2E: PASS
+PASS: M13 API/Core E2E (real Core echo, accounting/quota, cert hot reload, firewall, ports, hopping, audit redaction)
+
+===== Upgrade negative checks (fail closed, no outage) =====
+PASS: upgrade rejected - downgrade to M11.1 bundle (error: refusing downgrade from 1.0.0-m13 to 1.0.0-m11.1)
+PASS: upgrade rejected - min_version newer than installed (error: installed version 1.0.0-m13 is older than bundle minimum 1.0.0-m14)
+PASS: upgrade rejected - wrong public key (error: release bundle verification failed: invalid manifest signature)
+PASS: upgrade rejected - tampered bundle (error: release bundle verification failed: artifact bin/h2mp-server size mismatch)
+PASS: upgrade rejected - unsigned bundle (error: release bundle verification failed: read signature: open /var/tmp/m13-standalone/variants-unsigned/manifest.sig: no such file or dire)
+PASS: upgrade rejected - invalid existing agent config (error: existing agent config is invalid: config: invalid strict JSON)
+PASS: downgrade/min-version/wrong-key/tampered/unsigned/invalid-config upgrades rejected with no mutation/outage
+
+===== Backup, verify, preview, isolated restore and offline restore =====
+PASS: encrypted backup verify (hash/key/SQLite integrity/schema=11)
+PASS: wrong recovery key rejected (verified=false)
+PASS: restore preview compatible/key_verified
+PASS: isolated restore workspace succeeded (live_cutover=false)
+PASS: backup archive/CLI redaction and recovery key canary clean
+stop_unit h2mp-agent.service rc=0
+stop_unit h2mp-authd.service rc=0
+stop_unit h2mp-helper.service rc=0
+stop_unit h2mp-server.service rc=0
+stop_unit h2mp-instance@m13node.service rc=0
+stop_all_units_state: inactive,inactive,inactive,inactive,
+PASS: offline restore to separate DB integrity_ok=true schema=11
+PASS: restored DB contains pre-backup data and excludes post-backup marker
+PASS: live DB untouched by verify/preview/isolated/separate offline restore
+
+===== Secret canary scan (journal/configs/state/CLI outputs) =====
+PASS: secret canary scan clean across journal/config/state/CLI outputs
+
+===== Purge uninstall and clean-host recovery drill with separate keys =====
+H2MP application removed; configuration/data/master key/certificates/backups preserved unless explicitly purged.
+PASS: purge uninstall removed only H2MP assets/users/table (unrelated table/file intact, rerun idempotent)
+H2MP 1.0.0-m13 installed (schema 11, core a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2 verified)
+First-run administrator created; one-time password delivered only to the secret output channel.
+stop_unit h2mp-agent.service rc=0
+stop_unit h2mp-authd.service rc=0
+stop_unit h2mp-helper.service rc=0
+stop_unit h2mp-server.service rc=0
+stop_all_units_state: inactive,inactive,inactive,inactive,
+PASS: clean-host offline restore into live DB preserved previous DB and verified integrity/schema=11
+PASS: API owner login (session/CSRF cookies received)
+PASS: re-materialized instance config generation=3 via PUT config + apply (applied=true healthy=true)
+PASS: real pinned Core client echo (cleanhost-m13)
+PASS: doctor ok after clean-host restore/re-materialization
+PASS: clean-host recovery drill (separate master-key escrow + encrypted backup + instance/authd re-materialization)
+
+===== Final cleanup =====
+M13 STANDALONE E2E: PASS

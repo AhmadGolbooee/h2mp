@@ -78,7 +78,9 @@ try {
 Copy-Item -Force $CoreBinary (Join-Path $bundle 'core\hysteria-linux-amd64')
 foreach ($unitName in $units) { Copy-Item -Force (Join-Path $root "internal\helper\units\$unitName") (Join-Path $bundle 'units') }
 Copy-Item -Force (Join-Path $root 'docs\provenance-and-dependencies.md') (Join-Path $bundle 'docs\DEPENDENCY-INVENTORY.md')
-if (Test-Path (Join-Path $root 'docs\release-notes-m11.md')) {
+if (Test-Path (Join-Path $root 'docs\release-notes-m13.md')) {
+    Copy-Item -Force (Join-Path $root 'docs\release-notes-m13.md') (Join-Path $bundle 'docs\RELEASE-NOTES.md')
+} elseif (Test-Path (Join-Path $root 'docs\release-notes-m11.md')) {
     Copy-Item -Force (Join-Path $root 'docs\release-notes-m11.md') (Join-Path $bundle 'docs\RELEASE-NOTES.md')
 } else {
     Set-Content -Path (Join-Path $bundle 'docs\RELEASE-NOTES.md') -Value "# H2MP $Version Standalone Release`n`nCommit: $commit`nBuild date: $buildDate`nCore: v2.14.1 ($coreHash)`n"

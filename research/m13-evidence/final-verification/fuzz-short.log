@@ -1,0 +1,50 @@
+=== FuzzDecodeManifest ./internal/release ===
+fuzz: elapsed: 5s, gathering baseline coverage: 0/340 completed
+fuzz: elapsed: 7s, gathering baseline coverage: 340/340 completed, now fuzzing with 8 workers
+fuzz: elapsed: 8s, execs: 28802 (9596/sec), new interesting: 2 (total: 342)
+fuzz: elapsed: 9s, execs: 28802 (0/sec), new interesting: 2 (total: 342)
+PASS
+ok  	h2mp.local/h2mp/internal/release	11.596s
+=== FuzzCompileNeverEscapesTypedModel ./internal/network ===
+fuzz: elapsed: 1s, gathering baseline coverage: 0/86 completed
+fuzz: elapsed: 2s, gathering baseline coverage: 86/86 completed, now fuzzing with 8 workers
+fuzz: elapsed: 4s, execs: 65886 (21956/sec), new interesting: 5 (total: 91)
+fuzz: elapsed: 5s, execs: 65886 (0/sec), new interesting: 5 (total: 91)
+PASS
+ok  	h2mp.local/h2mp/internal/network	6.519s
+=== FuzzM10DomainAndEmailValidators ./internal/domain ===
+fuzz: elapsed: 3s, gathering baseline coverage: 0/183 completed
+fuzz: elapsed: 4s, gathering baseline coverage: 183/183 completed, now fuzzing with 8 workers
+fuzz: elapsed: 6s, execs: 70302 (23427/sec), new interesting: 0 (total: 183)
+fuzz: elapsed: 6s, execs: 70302 (0/sec), new interesting: 0 (total: 183)
+PASS
+ok  	h2mp.local/h2mp/internal/domain	8.187s
+=== FuzzM10HoppingValidatorNeverPanics ./internal/domain ===
+fuzz: elapsed: 0s, gathering baseline coverage: 0/2 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 2/2 completed, now fuzzing with 8 workers
+fuzz: elapsed: 3s, execs: 60779 (20252/sec), new interesting: 8 (total: 10)
+fuzz: elapsed: 3s, execs: 60779 (0/sec), new interesting: 8 (total: 10)
+PASS
+ok  	h2mp.local/h2mp/internal/domain	4.715s
+=== FuzzDecodeStrictFrame ./internal/helper ===
+fuzz: elapsed: 2s, gathering baseline coverage: 0/191 completed
+fuzz: elapsed: 4s, gathering baseline coverage: 191/191 completed, now fuzzing with 8 workers
+fuzz: elapsed: 5s, execs: 7558 (2518/sec), new interesting: 2 (total: 193)
+fuzz: elapsed: 6s, execs: 7558 (0/sec), new interesting: 2 (total: 193)
+PASS
+ok  	h2mp.local/h2mp/internal/helper	6.915s
+=== FuzzFirewallRules ./internal/helper ===
+fuzz: elapsed: 0s, gathering baseline coverage: 0/69 completed
+fuzz: elapsed: 2s, gathering baseline coverage: 69/69 completed, now fuzzing with 8 workers
+fuzz: elapsed: 3s, execs: 3539 (1179/sec), new interesting: 10 (total: 79)
+fuzz: elapsed: 4s, execs: 3539 (0/sec), new interesting: 10 (total: 79)
+PASS
+ok  	h2mp.local/h2mp/internal/helper	5.672s
+=== FuzzDecodeStrict ./internal/agentproto ===
+fuzz: elapsed: 2s, gathering baseline coverage: 0/172 completed
+fuzz: elapsed: 3s, gathering baseline coverage: 172/172 completed, now fuzzing with 8 workers
+fuzz: elapsed: 5s, execs: 41285 (13760/sec), new interesting: 42 (total: 214)
+fuzz: elapsed: 6s, execs: 41285 (0/sec), new interesting: 42 (total: 214)
+PASS
+ok  	h2mp.local/h2mp/internal/agentproto	6.671s
+FUZZ_ALL_PASS

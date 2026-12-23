@@ -1,69 +1,86 @@
-# H2MP Standalone Platform Support (M11)
+# H2MP Platform Support (M13)
 
 ## Supported matrix (evidence-based)
 
-| Platform | Architecture | Status |
-|---|---|---|
-| Ubuntu 24.04 LTS (Noble), systemd 255, nftables 1.0.9, tested in WSL2 (`6.18` Microsoft kernel) | amd64 (x86_64) | **Supported for M11 Standalone (Mode A) raw-host candidate** within the tested WSL2 environment |
-| Debian 12+, Ubuntu 22.04, RHEL-family 9 | amd64/arm64 | **NOT VERIFIED / not claimed** (G-D03, M13) |
-| Ubuntu 24.04 | arm64 | **NOT VERIFIED / not claimed** (G-D03, M13) |
-| Ubuntu 24.04 amd64 VPS, systemd 255, nftables 1.0.9 (one host: `109.248.162.160`, release `1.0.0-m11.1`) | amd64 (x86_64) | **Verified for the tested Mode A scenarios**; see `research/vps-installation-report.md` |
-| Other bare-metal/physical hosts, non-WSL kernels, other systemd/nftables versions | any | **NOT VERIFIED / not claimed** |
+M13 validates the Linux amd64 release candidate on four disposable WSL2 systemd
+environments. The same signed release bundle was installed on each, exercised
+end-to-end with the pinned official Hysteria 2 Core v2.14.1 and a real client,
+upgraded from `1.0.0-m13` to `1.0.0-m13.1`, checked for downgrade refusal,
+restarted across a WSL distro terminate/relaunch (Ubuntu 24.04 additionally
+across `wsl --shutdown`), and purge-uninstalled while preserving unrelated
+nftables tables/files.
 
-The installer validates the host and **fails closed** with a clear error on
-unsupported distributions/architectures, missing systemd state, missing
-`/usr/sbin/nft`, or unsupported systemd versions. There is no production
-override; `AllowUnsupportedPlatform` exists only in the Go test options for
-portable unit tests. Broader distribution/architecture validation remains
-G-D03 and is not implied by M11 release evidence.
+| Platform | Architecture | systemd / nftables | M13 status |
+|---|---|---|---|
+| Ubuntu 24.04.5 LTS (Noble), WSL2 (`6.18` Microsoft kernel) | amd64 | systemd 255 / nftables 1.0.9 | **PASS** (fresh install, helper/doctor, systemd hardening, peercred, real Core/client E2E, accounting/quota, cert hot reload, firewall/hopping/ports, unrelated IPv4/IPv6 nft preservation, upgrade/downgrade refusal, reboot persistence, purge uninstall) |
+| Ubuntu 22.04.5 LTS (Jammy), WSL2 | amd64 | systemd 249 / nftables 1.0.2 | **PASS** (same matrix; WSL distro terminate/relaunch persistence) |
+| Debian GNU/Linux 12 (bookworm), WSL2 | amd64 | systemd 252 / nftables 1.0.6 | **PASS** (same matrix; WSL distro terminate/relaunch persistence) |
+| Rocky Linux 9.9 (Blue Onyx), WSL2 | amd64 | systemd 252 / nftables 1.0.9 | **PASS** (same matrix; WSL distro terminate/relaunch persistence) |
+| Ubuntu 24.04 amd64 physical/bare-metal or cloud VM | amd64 | expected 255 / 1.0.9 | **NOT VERIFIED** (WSL2 evidence is not bare-metal evidence) |
+| Ubuntu 22.04 / Debian 12 / RHEL-family 9 physical/bare-metal VMs | amd64 | distro defaults | **NOT VERIFIED** (not run on independent hypervisor VMs) |
+| Any Linux distribution | arm64 (aarch64) | n/a | **NOT VERIFIED / not claimed** (no arm64 build artifact or environment tested) |
+| Other Linux distributions/versions (e.g. Debian 11, Ubuntu 20.04, RHEL 8, Fedora, Alpine) | any | n/a | **NOT VERIFIED / refused by installer** |
+| Windows | any | n/a | **NOT VERIFIED / not supported for product runtime** |
 
-## Required host dependencies (Ubuntu 24.04 amd64)
+The WSL2 environments are real disposable Linux userspaces with their own
+systemd PID 1, users, filesystem, nftables state and installed units; they are
+not independent hypervisor VMs and share the Microsoft WSL2 kernel. Physical
+host, independent VM, non-WSL kernel and arm64 validation remain outside the
+executed M13 platform matrix and are recorded as limitations.
 
-- Linux amd64, systemd 255 (system state `running`, `/run/systemd/system`
-  present), nftables 1.0.9 (`/usr/sbin/nft`).
-- `useradd`/`userdel`/`groupdel` (shadow/passwd) for the fixed service users
-  and optional removal.
+## Installer platform validation (M13)
+
+The signed installer fails closed on unsupported environments:
+
+- Runtime OS/arch must be `linux/amd64`. The arm64 build artifact is not
+  produced/claimed by this release.
+- `/etc/os-release` must identify Ubuntu 22.04 or 24.04, Debian major >= 12, or
+  a RHEL-family ID (`rhel`, `rocky`, `almalinux`, `centos`) with major 9.
+- `/run/systemd/system` must exist (systemd running), `/usr/sbin/nft` must exist,
+  and `systemctl --version` must report systemd major 249–257.
+- At least 256 MiB free space is required before install/upgrade.
+- Unsupported OS/version/architecture fails before any host mutation; this is
+  covered by installer tests and the M13 negative install checks.
+
+## Required host dependencies
+
+- Linux amd64, systemd (state running; tested 249/252/255), nftables at
+  `/usr/sbin/nft` (tested 1.0.2/1.0.6/1.0.9).
+- `useradd`/`userdel`/`groupdel` (shadow/passwd) for fixed service users.
 - util-linux/systemd tools (`systemctl`, `systemd-analyze` for operator checks).
-- Coreutils and bash only for operator/test scripts; product binaries never
-  invoke a shell or arbitrary commands.
 - SQLite is embedded (`modernc.org/sqlite`); no external database, Node/npm,
-  Redis, or message broker is required at runtime.
-- Optional outbound HTTPS/CA trust only if ACME HTTP-01 or external services
-  are configured by the operator. Public ACME staging/production issuance has
-  not been verified in M11.
+  Redis or message broker is required at runtime for Mode A.
+- Mode B requires an external PostgreSQL server and operational client tools
+  (`psql`, `pg_dump`, `pg_restore`; `pg_basebackup`/`pg_ctl` for PITR) matching
+  the server major version, with a least-privilege runtime role and optionally
+  a separate migration role.
+- Coreutils/bash/Python3 are used by operator/test scripts only; product
+  binaries never invoke a shell or arbitrary commands.
 
 ## Build/test-only tooling
 
-- Go 1.27.3 (`CGO_ENABLED=0` static Linux builds; `-trimpath -buildvcs=false`).
+- Go 1.27.3 Windows / Go 1.27.5 Linux (WSL2), static `CGO_ENABLED=0` release
+  builds with `-trimpath -buildvcs=false`; race testing uses CGO/GCC in WSL2.
 - Node/npm only to rebuild the committed embedded SPA (`internal/web/dist` is
   committed; Go builds are offline/no-Node).
-- Bash/Python/root WSL2, `unshare -n`/`unshare -m`, systemd 255, nftables 1.0.9
-  and portable PostgreSQL 16.2 for regression contracts. Playwright/Chromium
-  for browser evidence on the Windows host.
-- `go test -race` requires CGO/GCC and is **NOT VERIFIED** in this environment
-  (no GCC).
-
-## WSL2 notes
-
-The M11 evidence ran on a disposable WSL2 Ubuntu 24.04 instance with systemd
-enabled (`/run/systemd/system`, systemd 255), nftables 1.0.9 and Windows
-localhost forwarding for browser access to the loopback panel. Actual WSL
-shutdown/relaunch was used to verify service enablement and Core instance
-restart on boot. This does not constitute evidence for physical hosts,
-different kernels or non-WSL systemd deployments.
+- Playwright/Chromium on Windows for browser evidence against the installed
+  panel via a test-only loopback relay.
+- Portable PostgreSQL 16.2 server plus Ubuntu PostgreSQL 16 client tools for
+  Mode B, backup/restore and PITR drills.
 
 ## Panel listener policy
 
-The default panel listener is `127.0.0.1:8080` (loopback HTTP). A non-loopback
+The default Mode A panel binds `127.0.0.1:8080` (loopback HTTP). A non-loopback
 bind requires startup TLS (`--tls-cert`/`--tls-key`) or an operator-managed
-external TLS reverse proxy on the same host; the server refuses plain HTTP on a
-non-loopback address. Panel TLS runtime/ACME automation remains deferred and is
-not claimed for M11; see `standalone-configuration.md`.
+same-host TLS reverse proxy; the server refuses plain HTTP on a non-loopback
+address. M13 TLS scan verified TLS 1.0/1.1 rejection, TLS 1.2/1.3 success,
+HSTS (`max-age=31536000`), CSP/security headers, plaintext-to-TLS rejection and
+a full TCP scan showing only the intended panel port on the isolated target.
 
-## Certificate/ACME limitations (preserved from M10)
+## Certificate/ACME limitations (preserved)
 
 HTTP-01 issuance/renewal is implemented and verified against a local RFC 8555
 mock CA; public ACME staging/production issuance is **NOT VERIFIED** (no public
-domain/port-80 challenge infrastructure). DNS-01 remains blocked (G-B16/OQ-19)
-with no provider SDK or fake controls. These limits do not block the Mode A
-local-control-plane candidate.
+domain/port-80 challenge infrastructure). DNS-01 provider automation remains
+blocked (G-B16/OQ-19) with no provider SDK or fake controls. Panel TLS runtime/
+ACME automation remains operator-configured; see `known-limitations.md`.

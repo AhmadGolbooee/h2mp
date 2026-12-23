@@ -1,0 +1,19 @@
+goos: linux
+goarch: amd64
+pkg: h2mp.local/h2mp/internal/agentremote
+cpu: Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz
+BenchmarkM13AgentHeartbeat-8     	     100	   7298207 ns/op	       137.0 heartbeats/s	         7.298 ms/op
+BenchmarkM13AgentPollShort-8     	     100	   7610197 ns/op	       131.4 polls/s
+BenchmarkM13AgentUsageUpload-8   	     100	  11223403 ns/op	        89.10 events/s
+PASS
+ok  	h2mp.local/h2mp/internal/agentremote	10.612s
+goos: linux
+goarch: amd64
+pkg: h2mp.local/h2mp/internal/api
+cpu: Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz
+BenchmarkM13APIDashboard-8                 	     100	   8827850 ns/op	       113.3 requests/s
+BenchmarkM13APIMetricsQuery-8              	     100	  11846135 ns/op	        84.42 queries/s
+BenchmarkM13APIUsersList-8                 	     100	  34317803 ns/op	        29.14 requests/s
+BenchmarkM13APILoginProductionArgon2id-8   	     100	 128382774 ns/op	         7.789 logins/s
+PASS
+ok  	h2mp.local/h2mp/internal/api	31.889s

@@ -164,8 +164,7 @@ func m13HTTP(b *testing.B, client *http.Client, base, method, path string, body 
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if csrf {
-		u, _ := url.Parse(base)
-		for _, cookie := range client.Jar.Cookies(u) {
+		for _, cookie := range client.Jar.Cookies(req.URL) {
 			if cookie.Name == "h2mp_csrf" {
 				req.Header.Set("X-CSRF-Token", cookie.Value)
 			}
@@ -214,8 +213,11 @@ func BenchmarkM13APIMetricsQuery(b *testing.B) {
 	if err := e.st.Monitoring().InsertMetrics(ctx, e.scope, metrics); err != nil {
 		b.Fatal(err)
 	}
-	from := url.QueryEscape(now.Add(-2 * time.Hour).Format(time.RFC3339))
-	to := url.QueryEscape(now.Add(time.Minute).Format(time.RFC3339))
+	escape := func(v string) string {
+		return strings.NewReplacer(":", "%3A", "+", "%2B", " ", "%20").Replace(v)
+	}
+	from := escape(now.Add(-2 * time.Hour).Format(time.RFC3339))
+	to := escape(now.Add(time.Minute).Format(time.RFC3339))
 	path := fmt.Sprintf("/api/v1/metrics/query?metrics=collector_up&from=%s&to=%s&limit=500", from, to)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {

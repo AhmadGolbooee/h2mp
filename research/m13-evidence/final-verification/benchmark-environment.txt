@@ -1,0 +1,5 @@
+go=go version go1.27.5 linux/amd64
+cpu=Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz
+cpus=8
+mem=
+kernel=Linux DESKTOP-PIT2MF0 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux

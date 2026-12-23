@@ -191,3 +191,23 @@ the selected target time while excluding a post-target row. Evidence:
   Agent runtime and mTLS gateway
   (`research/m12-evidence/closure/remote-lifecycle-integration.log`). Full VM
   matrix live systemd activation remains M13 scope.
+
+## M13 DR verification addendum (2026-12-23)
+
+- Clean-host SQLite restore was repeated on Ubuntu 24.04 with separate
+  escrowed master key and manual recovery key, restoring pre-backup data,
+  excluding a post-backup marker, re-materializing instance/authd state and
+  passing a real pinned Core echo and doctor check. Key custody, rotation/
+  rewrap tests, file modes and canary scans are recorded in
+  `key-custody-and-dr.md` and `research/m13-upgrade-dr-report.md`.
+- PostgreSQL 16.2 logical encrypted backup/verify, wrong-key/tamper rejection,
+  transactional restore into a fresh DB, `archive_mode=on` base backup and
+  WAL PITR to a selected recovery time were rerun with the M13 server binary
+  (schema 11); results are in
+  `research/m13-evidence/final-verification/postgres-backup-restore-pitr.log`.
+- PostgreSQL production-profile TLS/SCRAM/least-privilege runtime role,
+  migration-role DDL, denied DDL/audit mutations and immediate-stop crash
+  recovery were rerun in `pg-profile-crash.log`. External client tools remain
+  an operational prerequisite.
+- Storage/retention sizing and disk-full behavior are documented in
+  `storage-and-retention.md`.

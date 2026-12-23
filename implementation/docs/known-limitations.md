@@ -1,0 +1,138 @@
+# H2MP M13 Known Limitations and Accepted Scope
+
+This document records the known limitations, residual risks and owner-controlled
+items for the `1.0.0-m13` release candidate. It is the canonical limitation
+register referenced by the M13 release-readiness report and documentation
+sign-off checklist.
+
+## 1. Scope and distribution
+
+- **Personal-use scope (G-E01):** no public distribution, commercialization,
+  trademark clearance or legal opinion is claimed. The pinned official Core
+  binary is recorded in SBOM/dependency inventory for technical traceability
+  only; do not redistribute it publicly without re-opening legal/licence
+  review.
+- **Single active Control Plane, no active-active HA (G-E10):** Mode B uses one
+  active `h2mp-server` with PostgreSQL; HA/multi-replica CP and automatic
+  failover are not implemented. Use tested encrypted PostgreSQL backups/PITR
+  and a documented restore/standby runbook.
+- **Post-MCPR P2/P3 backlog:** no multi-protocol/plugin runtime, Telegram admin
+  auth, Mini App, SSH orchestration, reseller/payments, 3proxy/WireGuard,
+  CORE-08 Realm, CORE-09 Mimic, CORE-13 ECH, CORE-14 speed test, AUTH-05 full
+  HWID, PANEL-07 portal, PANEL-13 Telegram notifications, full notification
+  catalogue, PANEL-17 locales/RTL, PANEL-18 import, OPS-05 container images, or
+  external SIEM/Prometheus export. No fake endpoints or mock-only claims exist.
+
+## 2. Platform, architecture and environment
+
+- **Verified matrix:** Linux amd64 on Ubuntu 24.04, Ubuntu 22.04, Debian 12 and
+  Rocky Linux 9 under WSL2 systemd environments (see `platform-support.md`).
+- **Not verified / not claimed:** arm64/aarch64 (no artifact/environment
+  tested), physical/bare-metal hosts, independent external hypervisor VMs,
+  non-WSL kernels, other distributions/versions.
+- **WSL2 caveat:** all four distro environments share the Microsoft WSL2
+  kernel; distro-specific systemd/nftables/userspace behavior was tested, but
+  independent-kernel/hypervisor behavior is not claimed.
+
+## 3. Security assessment boundary
+
+- **Internal security regression and automated scans:** full Go test/race
+  suites, static/provenance/secret scans, fuzz targets, govulncheck (`No
+  vulnerabilities found`), npm production audit (0 vulnerabilities), root
+  helper/systemd/nftables real-process E2E, TLS/port/posture scans and canary
+  secret scans were executed for M13.
+- **Independent penetration test/certification:** **NOT PERFORMED / NOT
+  CLAIMED.** M13 prepared the full regression matrix, scope and evidence, but
+  an independent third-party assessment has not been commissioned. This is a
+  release-gate blocker (G-D06) until the owner accepts the risk or commissions
+  an assessment.
+- **Accepted residual risks G-E01..G-E12** remain as recorded in
+  `architecture/implementation/gate-matrix.md`; owner acknowledgement is
+  required in the M13 sign-off checklist. In particular:
+  - Core stats API is loopback-only plain HTTP with a high-entropy per-instance
+    secret and non-constant-time comparison (G-E02); `/dump/streams` is never
+    proxied/exposed.
+  - Core `/kick` is one-shot; counters/online are in-memory reset on Core
+    restart; durable revocation is enforced via authd denial (G-E03).
+  - Offline authd snapshot TTL defaults to 900 s; existing sessions continue,
+    new sessions fail closed after expiry; bounded quota overrun/revocation lag
+    is inherent (G-E04).
+  - Master-key compromise decrypts encrypted DB secrets by design (G-E05);
+    key file is `0600` in `0700` dir with offline escrow required.
+  - SQLite is single-writer and single-host only (G-E06).
+  - Long-poll connections are bounded (~25 s) with short-poll fallback; proxies
+    may terminate long polls (G-E07); benchmarked envelope is below.
+  - Pin-only client TLS profiles require explicit opt-in risk note; default
+    profiles use trusted CA with `insecure:false` (G-E08).
+  - Core auth callback is per QUIC connection with `{addr, auth, tx}`; device
+    limits are connection-granularity (G-E09).
+  - Loss of master key or backup recovery key makes encrypted secrets/backups
+    unrecoverable (G-E11); no backdoor.
+  - Core update-check is always disabled by unit arg and env (G-E12); platform
+    updates use signed manifests only.
+
+## 4. Release signing and provenance
+
+- **Production signing key ceremony NOT EXECUTED.** M13 artifacts are built
+  with a disposable campaign Ed25519 key outside the repository; its public key
+  and artifact hashes are recorded in evidence. Production key generation,
+  offline/HSM-like custody, ceremony execution and public-key out-of-band
+  distribution remain owner-controlled steps described in `release-ceremony.md`.
+- **Artifact source commit:** the tested M13 campaign artifacts were built from
+  clean source commit `a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d`
+  (`dirty=false`). Test/docs commits after that point do not change production
+  Go behavior; final owner-signed artifacts must be rebuilt from the final
+  committed tree using the documented ceremony.
+- No production VPS (`109.248.162.160`), production credentials/databases,
+  remote push, tag/release publication or history rewrite was performed. Tags
+  `v1.0.0-m11` and `v1.0.0-m11.1` remain unchanged.
+
+## 5. Upgrade, backup and disaster recovery
+
+- **Schema-changing upgrades:** run the helper from the extracted **new**
+  signed bundle (`<bundle>/bin/h2mp-helper upgrade ...`) for upgrades spanning
+  new migrations (e.g. M11.1 schema 9 -> M13 schema 11). An older installed
+  helper embeds only its own migrations and can leave `install.json` schema
+  metadata stale even though the new server auto-migrates on startup.
+- **Rollback:** migrations are forward-only; explicit `upgrade --rollback`
+  restores the encrypted pre-upgrade archive and snapshot (losing writes after
+  the backup by design). Downgrade bundles are refused. If the pre-upgrade
+  backup/snapshot/master key is missing, rollback fails closed and requires the
+  clean-host recovery procedure.
+- **Full-node recovery:** clean-host SQLite restore re-materializes
+  Agent/authd/instance files on startup/config re-apply; `/etc/h2mp/instances`
+  runtime files and authd local CA are outside the DB archive. PostgreSQL
+  logical backup/restore and PITR require matching external client tools and an
+  operator-managed DSN/archive directory. Public ACME state/certs must be
+  re-issued or re-applied if not escrowed.
+- **Backup/PITR envelope:** tested with PostgreSQL 16.2; other PostgreSQL major
+  versions are not claimed. WAL PITR requires `archive_mode=on` and a protected
+  `archive_command`.
+- **Retention:** raw usage/audit events are retained append-only/charge-history
+  data and are not automatically purged; backups/metrics/alerts have retention
+  cleanup. See `storage-and-retention.md` for sizing and disk-full behavior.
+
+## 6. Operations and scale
+
+- **Performance envelope:** M13 characterized sequential single-client
+  operations on an 8-vCPU/3.7 GiB WSL2 host. Concrete campaign targets and
+  measured results are in `research/m13-performance-benchmark-report.md`; they
+  are not saturation, multi-host or long-soak guarantees. Remote/centralized
+  metrics aggregation and external export are not implemented.
+- **Disk-full:** verified safe failure/rollback on a small tmpfs (no crash,
+  health endpoint remains responsive, failed backup row recorded, no partial
+  archives, recovery after free space, SQLite integrity ok). Disk exhaustion can
+  still surface as generic API failures/401 on DB-dependent auth checks; ensure
+  disk monitoring/backups.
+- **Clock skew/chaos:** covered by Go integration tests (TTL/skew/restart) and
+  isolated multi-process/network-namespace outage/reconnect drills; true
+  multi-hypervisor VM partition/corruption campaign and long soak were not
+  executed.
+- **Notifications:** external email/webhook channels are deferred (G-B21/F-02);
+  in-app alerts are implemented.
+- **ACME/DNS:** public ACME staging/production issuance and DNS-01 provider
+  automation are NOT VERIFIED/BLOCKED; panel TLS is operator-configured or
+  same-host reverse-proxied.
+- **Operator prerequisites:** host clock sync/NTP, secure offline custody of
+  master key and recovery keys, disk capacity monitoring, firewall/VPN for
+  panel access, and matching PostgreSQL client tools for Mode B backups.

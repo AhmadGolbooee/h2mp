@@ -1,0 +1,11 @@
+
+===== [rocky9] Post-reboot persistence =====
+boot_id=ac04e6cd-4cc6-4d01-9745-f7c2937272ff uptime=658.40
+PASS: real pinned Core client echo (reboot-rocky9)
+PASS: post-reboot doctor ok
+PASS: [rocky9] reboot persistence: fixed + instance units active/enabled, health ok, Core echo ok
+
+===== [rocky9] Purge uninstall cleanup =====
+H2MP application removed; configuration/data/master key/certificates/backups preserved unless explicitly purged.
+PASS: [rocky9] purge uninstall removed only H2MP assets/users/table; unrelated nft tables intact
+M13 MATRIX POST: PASS [rocky9]

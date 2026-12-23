@@ -1,0 +1,17 @@
+{
+  "audit_bytes_delta": 172032,
+  "audit_bytes_per_row": 573.44,
+  "audit_rows": 300,
+  "base_bytes": 11923939,
+  "dialect": "postgres",
+  "metrics_bytes_delta": 1286144,
+  "metrics_bytes_per_row": 643.072,
+  "metrics_rows": 2000,
+  "notes": "Metrics rows are deleted by retention; audit and raw usage rows are retained (documented M13 storage limitation). SQLite may reuse freed pages without shrinking the file; PostgreSQL pg_database_size may require VACUUM to shrink.",
+  "retention_bytes_delta": 0,
+  "retention_removed_metrics": 1399,
+  "total_bytes": 14299619,
+  "usage_bytes_delta": 917504,
+  "usage_bytes_per_row": 1835.008,
+  "usage_rows": 500
+}

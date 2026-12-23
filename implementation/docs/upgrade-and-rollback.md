@@ -111,3 +111,28 @@ were never installed by the M11 installer.
   a disposable Ed25519 key that is never committed.
 - Public ACME/DNS-01/panel TLS runtime limits in `platform-support.md` apply.
 - Full-node/PostgreSQL disaster recovery remains M12/M13 and is not claimed.
+
+## M13 upgrade verification and schema-changing procedure (2026-12-23)
+
+- M13 exercised a real signed upgrade from the supported standalone release
+  `1.0.0-m11.1` (schema 9) to the M13 candidate (schema 11) with the pinned
+  Core, existing instance/certificate, client user/subscription and real
+  Core/client echo preserved; pre-upgrade encrypted backup and snapshot were
+  created; data and secrets were preserved; downgrade bundles were refused.
+- **Important:** for an upgrade that crosses new migrations, run the helper
+  from the extracted **new** signed bundle:
+  `sudo <new-bundle>/bin/h2mp-helper upgrade --bundle <new-bundle>
+  --public-key <trusted-release.pub> --json`. An older installed helper only
+  embeds its own migrations; the new server auto-migrates on startup but the
+  old helper can leave `install.json` schema metadata at the old value.
+  Running the new bundle helper records the new schema (11) and installs the
+  new helper for future upgrades. This is documented as a known limitation in
+  `known-limitations.md`.
+- Explicit rollback remains restore-based (`upgrade --rollback --backup ...
+  --snapshot-dir ... --confirm`); migrations are forward-only. Failure-path
+  rollback is covered by Go tests (injected migration/health failure) and
+  rejected-upgrade host checks (no mutation/outage).
+- Verified platforms for this upgrade procedure: Ubuntu 24.04, Ubuntu 22.04,
+  Debian 12 and Rocky Linux 9 amd64 WSL2 systemd environments. See
+  `research/m13-upgrade-dr-report.md` and
+  `research/m13-evidence/final-verification/`.

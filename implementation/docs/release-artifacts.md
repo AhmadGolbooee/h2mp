@@ -109,3 +109,27 @@ Small text/JSON evidence (manifest, signature, public key, SHA256SUMS, sbom,
 release notes, build info, reproducibility hash comparison) is committed;
 binaries, tar.gz and private keys are not committed. Full logs live under
 `research/m11-evidence/logs/`.
+
+## M13 release-candidate evidence and signing status (2026-12-23)
+
+- M13 rebuilt clean-tree signed standalone and Agent-only candidates from
+  source commit `a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d` (`dirty=false`)
+  with the reusable `release-build.ps1`/`release-build.sh` pipeline; the
+  build now prefers `docs/release-notes-m13.md` for the bundle's
+  `docs/RELEASE-NOTES.md`. Two clean standalone builds produced identical
+  manifests/artifacts/tar hashes (see
+  `research/m13-evidence/final-verification/reproducibility.log`).
+- M13 artifacts are signed with a disposable campaign Ed25519 key outside the
+  repository. Production key generation/custody/ceremony remains
+  owner-controlled and was not executed; follow `release-ceremony.md` and
+  record the final source commit, hashes and public-key fingerprint before
+  publishing. No tag/release was created or modified in M13.
+- Artifact verification, SBOM/dependency inventory, Core pin/hash, no private
+  key/dev assets, tamper/unsigned/wrong-key rejection and offline signed
+  install/upgrade/rollback/uninstall were verified on the four-distro amd64
+  matrix; see `research/m13-signing-provenance-report.md` and
+  `research/m13-evidence/final-verification/artifacts/`.
+- Small evidence copies (manifest/sig/public key/SHA256SUMS/sbom/build info/
+  dependency inventory/release notes) are under
+  `research/m13-evidence/final-verification/artifacts/`; binaries, tar.gz
+  and private keys are not committed.

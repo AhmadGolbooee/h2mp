@@ -1,0 +1,14 @@
+WSL main verification environment (Ubuntu-24.04)
+uname: Linux DESKTOP-PIT2MF0 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC x86_64
+os: Ubuntu 24.04.5 LTS (Noble Numbat), ID=ubuntu VERSION_ID=24.04
+systemd: systemd 255 (255.4-1ubuntu8.18)
+nftables: nftables v1.0.9 (Old Doc Yak #3)
+go: go1.27.5 linux/amd64 (/opt/go)
+gcc: 13.3.0 (Ubuntu 13.3.0-6ubuntu2~24.04.2)
+python3: 3.12.3
+memory reported: 3.7 GiB WSL VM (free -m output empty in campaign log, see benchmark-environment.txt)
+Distro matrix rootfs:
+- m13-ubuntu2204: Ubuntu 22.04.5 LTS, systemd 249, nftables 1.0.2
+- m13-debian12: Debian GNU/Linux 12 (bookworm), systemd 252, nftables 1.0.6
+- m13-rocky9: Rocky Linux 9.9 (Blue Onyx), systemd 252, nftables 1.0.9
+Shared WSL2 Microsoft kernel across distro rootfs; not independent hypervisor VMs or bare-metal.

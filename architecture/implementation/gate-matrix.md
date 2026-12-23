@@ -162,3 +162,30 @@ and M13 was not started.
 | PostgreSQL production profile / crash | PASS | Least-privilege runtime role/migration role/TLS/SCRAM/private listener/denied DDL/audit mutations; immediate-stop crash recovery with durable/uncommitted rows and duplicate rejection (`pg-profile-crash.log`). |
 | M11.1 WSL harness / P2-P3 | DEFERRED | Owner-deferred M11.1 harness; post-MCPR P2/P3 backlog, not required for M12. |
 | M13 release gates G-D02-G-D12 | NOT VERIFIED | Distro matrix, load/scale, chaos/disk-full, pen-test, upgrade/DR, signing ceremony, docs sign-off; release readiness NO. |
+
+## 10. M13 reconciliation (Hardening, release validation and MCPR; 2026-12-23)
+
+M13 status: `M13 IMPLEMENTED — VERIFICATION INCOMPLETE`. Release status:
+`RELEASE NOT READY` (technical candidate verified for documented amd64 WSL2
+Linux envelope; external/owner blockers remain). Source commit for campaign
+artifacts: `a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d` (clean `dirty=false`).
+Full reports/evidence: `research/m13-*.md` and
+`research/m13-evidence/final-verification/README.md`. No production VPS,
+push, tag/release publication or history rewrite was performed; `v1.0.0-m11`
+and `v1.0.0-m11.1` remain unchanged.
+
+| Gate / deliverable | M13 status | Evidence / residual scope |
+|---|---|---|
+| G-D02 Mode B / MCPR | PASS (technical); owner acceptance pending | Full both-mode E2E/browser, real PG16.2 + Agent-only node + Core/client, Agent crash/stop survival, second Agent isolation/revocation, resilience outage/reconnect/TTL/accounting, PG backup/restore/PITR; MCPR acceptance record prepared not owner-signed. |
+| G-D03 Distro/systemd/arch matrix | NOT VERIFIED (scope-limited) | PASS on amd64 WSL2 Ubuntu 24.04/22.04, Debian 12, Rocky 9 (signed install/upgrade/downgrade refusal/helper/doctor/systemd/peercred/nftables preservation/Core client E2E/reboot persistence/purge). arm64 and physical/bare-metal/independent-VM NOT VERIFIED; installer expanded to accept the amd64 distro matrix and fails closed otherwise. |
+| G-D04 SBOM/licence | PASS | `sbom.json`, `DEPENDENCY-INVENTORY.md`, pinned Core hash/licence, provenance/static checks, govulncheck no vulnerabilities, npm production audit 0; personal-use scope. |
+| G-D05 Performance/scale | PASS (campaign-defined envelope) | Campaign targets defined from OQ-28 moderate envelope and met on 8-vCPU WSL2 host for SQLite/PG heartbeat/poll/usage/API/metrics/authd/login; sequential single-client characterization only; no saturation/soak/external-proxy load; owner acceptance pending. |
+| G-D06 Security regression/pen-test | NOT VERIFIED | Full Windows/race suites, static/provenance/secret scans, fuzz, govulncheck, npm audit, canary/E2E/posture/TLS scans PASS and mapped to all original finding IDs. Independent third-party pen-test NOT PERFORMED/NOT CLAIMED (external blocker); G-E01..G-E12 owner acknowledgement pending. |
+| G-D07 Upgrade/downgrade/DR | PASS | M11.1 schema 9→M13 schema 11 upgrade with data/instance/Core echo preservation (new bundle helper procedure documented), v1→v2 all distros, downgrade/min-version/tamper/unsigned/wrong-key refused, rollback tests, SQLite clean-host restore with separate master/recovery keys, PG encrypted backup/restore/PITR and production profile/crash, remote node lifecycle tests. |
+| G-D08 Retention/storage/disk-full | PASS (documented limitations) | Metrics/alert/backup retention tests; backup removal-failure honesty fix; real tmpfs disk-full failure/no crash/no partial archive/failed row/recovery/SQLite integrity; storage-growth measurement and sizing doc; logs bounded/redacted/alerts. Audit/raw usage not auto-purged (documented). |
+| G-D09 Key custody/DR runbook | PASS (owner acknowledgement pending) | Clean-host separate-key drill, wrong/missing key fail-closed, key modes, rotation/rewrap tests, canary scan, `key-custody-and-dr.md`; residual key-loss risk acknowledgement in sign-off checklist. |
+| G-D10 Signing ceremony/offline bundle | PASS (procedure/rehearsal); production key ceremony NOT VERIFIED | Clean reproducible signed candidates (two-build identical hashes), manifest/sig/SHA256SUMS/SBOM/Core verification, tamper/unsigned/wrong-key rejection, offline signed install/upgrade/rollback/uninstall on matrix, ceremony procedure/inputs. Production key generation/custody/ceremony is owner-controlled and not executed; no private key committed/logged. |
+| G-D11 Fresh-install posture/port/TLS scan | PASS | Fresh install loopback-only panel, 0700/0600/0640 custody, doctor 34 checks, nologin users, update-check disabled arg+env, no default credentials/journal leak; TLS1.0/1.1 rejected, TLS1.2/1.3+HSTS/CSP/security headers, plaintext-to-TLS rejected, full TCP 1–65535 scan only panel port, non-loopback plain HTTP refused; static no-insecure scan clean. |
+| G-D12 Docs/runbooks/limitations sign-off | NOT VERIFIED (owner sign-off pending) | Docs/runbooks/known limitations/accepted risks/checklist prepared and updated; owner signature pending. |
+| M13 defects/fixes | M13-01/03/04/06 FIXED; M13-02/07 mitigated/documented; M13-08..11 open external/owner | `research/m13-evidence/final-verification/defect-log.md` |
+| P2/P3 backlog | DEFERRED | Post-MCPR backlog unchanged; no unrelated features implemented. |
