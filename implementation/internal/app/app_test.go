@@ -50,7 +50,8 @@ func newTestEnv(t *testing.T) *testEnv {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	clock := testutil.NewFixedClock(time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC))
-	st, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "app.db"), store.Options{Clock: clock})
+	dir := t.TempDir()
+	st, err := sqlite.Open(ctx, filepath.Join(dir, "app.db"), store.Options{Clock: clock})
 	testutil.RequireNoError(t, err, "open sqlite")
 	t.Cleanup(func() { _ = st.Close() })
 	if _, err := st.Migrate(ctx, 0); err != nil {
@@ -59,6 +60,8 @@ func newTestEnv(t *testing.T) *testEnv {
 	master, err := crypto.GenerateMasterKey()
 	testutil.RequireNoError(t, err, "master key")
 	cfg := testAppConfig()
+	cfg.BackupDir = filepath.Join(dir, "backups")
+	cfg.RestoreDir = filepath.Join(dir, "restore-workspace")
 	svc, err := app.New(app.Options{Store: st, Clock: clock, MasterKey: master, Config: cfg, Version: "test"})
 	testutil.RequireNoError(t, err, "new service")
 	return &testEnv{t: t, svc: svc, st: st, clock: clock, master: master, cfg: cfg, ctx: ctx}

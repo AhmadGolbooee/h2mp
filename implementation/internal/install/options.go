@@ -267,27 +267,104 @@ func checkRoot(opts Options) error {
 	return nil
 }
 
+func parseOSRelease(raw string) map[string]string {
+	fields := map[string]string{}
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		if len(value) >= 2 && ((value[0] == '"' && value[len(value)-1] == '"') || (value[0] == '\'' && value[len(value)-1] == '\'')) {
+			value = value[1 : len(value)-1]
+		}
+		fields[strings.TrimSpace(key)] = value
+	}
+	return fields
+}
+
+func parseMajorVersion(raw string) (int, bool) {
+	raw = strings.TrimSpace(raw)
+	start := 0
+	for start < len(raw) && (raw[start] < '0' || raw[start] > '9') {
+		start++
+	}
+	end := start
+	for end < len(raw) && raw[end] >= '0' && raw[end] <= '9' {
+		end++
+	}
+	if end == start {
+		return 0, false
+	}
+	n, err := strconv.Atoi(raw[start:end])
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
+// supportedDistribution validates the documented M13 amd64 distro matrix:
+// Ubuntu 22.04/24.04 LTS, Debian 12+, and RHEL-family 9 (RHEL/Rocky/Alma).
+func supportedDistribution(fields map[string]string) error {
+	id := strings.ToLower(strings.TrimSpace(fields["ID"]))
+	versionID := strings.TrimSpace(fields["VERSION_ID"])
+	switch id {
+	case "ubuntu":
+		if versionID != "22.04" && versionID != "24.04" {
+			return fmt.Errorf("unsupported Ubuntu version %q; supported: 22.04, 24.04", versionID)
+		}
+		return nil
+	case "debian":
+		major, ok := parseMajorVersion(versionID)
+		if !ok || major < 12 {
+			return fmt.Errorf("unsupported Debian version %q; supported: 12+", versionID)
+		}
+		return nil
+	case "rhel", "rocky", "almalinux", "centos":
+		major, ok := parseMajorVersion(versionID)
+		if !ok || major != 9 {
+			return fmt.Errorf("unsupported RHEL-family version %q; supported: major 9", versionID)
+		}
+		return nil
+	default:
+		return fmt.Errorf("unsupported Linux distribution %q %q; supported: Ubuntu 22.04/24.04, Debian 12+, RHEL-family 9", fields["ID"], versionID)
+	}
+}
+
+func supportedSystemdVersion(version string) bool {
+	lower := strings.ToLower(version)
+	idx := strings.Index(lower, "systemd ")
+	if idx < 0 {
+		return false
+	}
+	major, ok := parseMajorVersion(lower[idx+len("systemd "):])
+	if !ok {
+		return false
+	}
+	// Validated matrix: Ubuntu 22.04 (249), Debian 12/RHEL 9 (252),
+	// Ubuntu 24.04 (255); 256/257 were accepted by the M11 installer baseline.
+	return major >= 249 && major <= 257
+}
+
 func validatePlatform(opts Options) error {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		if opts.AllowUnsupportedPlatform {
 			return nil
 		}
-		return fmt.Errorf("unsupported platform %s/%s; M11 supports Ubuntu 24.04 LTS amd64 only", runtime.GOOS, runtime.GOARCH)
+		return fmt.Errorf("unsupported platform %s/%s; supported: Linux amd64 (Ubuntu 22.04/24.04, Debian 12+, RHEL-family 9)", runtime.GOOS, runtime.GOARCH)
 	}
 	if !opts.AllowUnsupportedPlatform {
 		raw, err := os.ReadFile("/etc/os-release")
 		if err != nil {
 			return errors.New("cannot determine Linux distribution (/etc/os-release unavailable)")
 		}
-		fields := map[string]string{}
-		for _, line := range strings.Split(string(raw), "\n") {
-			key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
-			if ok {
-				fields[key] = strings.Trim(value, `"`)
-			}
-		}
-		if fields["ID"] != "ubuntu" || fields["VERSION_ID"] != "24.04" {
-			return fmt.Errorf("unsupported Linux distribution %s %s; M11 validated Ubuntu 24.04 LTS amd64 only", fields["ID"], fields["VERSION_ID"])
+		fields := parseOSRelease(string(raw))
+		if err := supportedDistribution(fields); err != nil {
+			return err
 		}
 		if info, err := os.Stat("/run/systemd/system"); err != nil || !info.IsDir() {
 			return errors.New("systemd is required (system state is not running)")
@@ -299,7 +376,7 @@ func validatePlatform(opts Options) error {
 		if err != nil {
 			return err
 		}
-		if !strings.Contains(version, "systemd 255") && !strings.Contains(version, "systemd 256") && !strings.Contains(version, "systemd 257") {
+		if !supportedSystemdVersion(version) {
 			return fmt.Errorf("unsupported systemd version: %s", version)
 		}
 	}

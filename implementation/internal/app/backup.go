@@ -254,8 +254,12 @@ func (s *Service) DeleteBackup(ctx context.Context, principal *Principal, id dom
 			return err
 		}
 		if b.Status != "deleted" {
-			if path, err := s.backupFilePath(b); err == nil {
-				_ = os.Remove(path)
+			path, err := s.backupFilePath(b)
+			if err != nil {
+				return err
+			}
+			if removeErr := os.Remove(path); removeErr != nil && !os.IsNotExist(removeErr) {
+				return domain.NewError(domain.ProblemInternalError, "backup archive removal failed")
 			}
 			b.Status = "deleted"
 			if err := tx.Backups().UpdateBackup(ctx, scope, b); err != nil {
@@ -606,22 +610,34 @@ func (s *Service) cleanupExpiredBackups(ctx context.Context, scope domain.Tenant
 	if err != nil {
 		return err
 	}
+	var errs []error
 	for _, b := range items {
 		if b.ExpiresAt == nil || now.Before(*b.ExpiresAt) || b.Status == "deleted" {
 			continue
 		}
-		if path, err := s.backupFilePath(b); err == nil {
-			_ = os.Remove(path)
+		path, pathErr := s.backupFilePath(b)
+		if pathErr != nil {
+			errs = append(errs, pathErr)
+			continue
+		}
+		if removeErr := os.Remove(path); removeErr != nil && !os.IsNotExist(removeErr) {
+			errs = append(errs, removeErr)
+			continue
 		}
 		b.Status = "deleted"
-		_ = s.store.Backups().UpdateBackup(ctx, scope, b)
-		_, _ = s.AppendAudit(ctx, domain.AuditAppend{
+		if updateErr := s.store.Backups().UpdateBackup(ctx, scope, b); updateErr != nil {
+			errs = append(errs, updateErr)
+			continue
+		}
+		if _, auditErr := s.AppendAudit(ctx, domain.AuditAppend{
 			TenantID: &scope.TenantID, ActorType: domain.ActorSystem, ActorID: nil,
 			Action: "backup.expired", ResourceType: "backup", ResourceID: stringPtr(string(b.ID)),
 			Outcome: domain.AuditSuccess, Metadata: metadataJSON(map[string]any{"expires_at": b.ExpiresAt.UTC().Format(time.RFC3339)}),
-		})
+		}); auditErr != nil {
+			errs = append(errs, auditErr)
+		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 var _ = errors.Is
