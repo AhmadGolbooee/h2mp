@@ -1,0 +1,20 @@
+{
+  "environment": {
+    "postgres": "16.2",
+    "wsl": true,
+    "agents": 2,
+    "real_processes": true
+  },
+  "checks": {
+    "authd_initial_sync_fresh": true,
+    "accounting_initial_upload": true,
+    "authd_ttl_fail_closed_during_outage": true,
+    "agents_survived_cp_outage": true,
+    "reconnect_executed_pending_tasks_once": true,
+    "no_duplicate_or_cross_server_execution": true,
+    "accounting_reconciled_no_double_charge": true,
+    "authd_recovered_after_reconnect": true,
+    "revoked_agent_rejected_no_dispatch": true
+  },
+  "result": "PASS"
+}

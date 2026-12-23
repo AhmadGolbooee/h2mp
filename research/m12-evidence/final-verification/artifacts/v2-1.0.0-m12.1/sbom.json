@@ -1,0 +1,181 @@
+{
+    "schema":  "h2mp-sbom-v1",
+    "product":  "H2MP Agent",
+    "version":  "1.0.0-m12.1",
+    "commit":  "8e0eebbaed4a6d11741ddf9461d6ea9396936c29",
+    "build_date":  "2026-12-22T23:17:19Z",
+    "modules":  [
+                    {
+                        "name":  "github.com/davecgh/go-spew",
+                        "version":  "v1.1.1"
+                    },
+                    {
+                        "name":  "github.com/dustin/go-humanize",
+                        "version":  "v1.1.0"
+                    },
+                    {
+                        "name":  "github.com/google/pprof",
+                        "version":  "v0.0.0-20261016150608-1facf8f91b50"
+                    },
+                    {
+                        "name":  "github.com/google/uuid",
+                        "version":  "v1.6.0"
+                    },
+                    {
+                        "name":  "github.com/hashicorp/golang-lru/v2",
+                        "version":  "v2.0.7"
+                    },
+                    {
+                        "name":  "github.com/jackc/pgpassfile",
+                        "version":  "v1.0.0"
+                    },
+                    {
+                        "name":  "github.com/jackc/pgservicefile",
+                        "version":  "v0.0.0-20240606120523-5a60cdf6a761"
+                    },
+                    {
+                        "name":  "github.com/jackc/pgx/v5",
+                        "version":  "v5.13.0"
+                    },
+                    {
+                        "name":  "github.com/jackc/puddle/v2",
+                        "version":  "v2.2.3"
+                    },
+                    {
+                        "name":  "github.com/kr/pretty",
+                        "version":  "v0.3.0"
+                    },
+                    {
+                        "name":  "github.com/mattn/go-isatty",
+                        "version":  "v0.0.24"
+                    },
+                    {
+                        "name":  "github.com/ncruces/go-strftime",
+                        "version":  "v1.1.0"
+                    },
+                    {
+                        "name":  "github.com/pmezard/go-difflib",
+                        "version":  "v1.0.0"
+                    },
+                    {
+                        "name":  "github.com/remyoudompheng/bigfft",
+                        "version":  "v0.0.0-20230129092748-24d4a6f8daec"
+                    },
+                    {
+                        "name":  "github.com/stretchr/objx",
+                        "version":  "v0.1.0"
+                    },
+                    {
+                        "name":  "github.com/stretchr/testify",
+                        "version":  "v1.11.1"
+                    },
+                    {
+                        "name":  "golang.org/x/crypto",
+                        "version":  "v0.62.0"
+                    },
+                    {
+                        "name":  "golang.org/x/mod",
+                        "version":  "v0.43.0"
+                    },
+                    {
+                        "name":  "golang.org/x/net",
+                        "version":  "v0.65.0"
+                    },
+                    {
+                        "name":  "golang.org/x/sync",
+                        "version":  "v0.25.0"
+                    },
+                    {
+                        "name":  "golang.org/x/sys",
+                        "version":  "v0.51.0"
+                    },
+                    {
+                        "name":  "golang.org/x/term",
+                        "version":  "v0.49.0"
+                    },
+                    {
+                        "name":  "golang.org/x/text",
+                        "version":  "v0.45.0"
+                    },
+                    {
+                        "name":  "golang.org/x/tools",
+                        "version":  "v0.53.0"
+                    },
+                    {
+                        "name":  "gopkg.in/check.v1",
+                        "version":  "v1.0.0-20201130134442-10cb98267c6c"
+                    },
+                    {
+                        "name":  "gopkg.in/yaml.v3",
+                        "version":  "v3.0.1"
+                    },
+                    {
+                        "name":  "modernc.org/cc/v4",
+                        "version":  "v4.30.6-0.20261101114202-1b9d1a076f6b"
+                    },
+                    {
+                        "name":  "modernc.org/ccgo/v4",
+                        "version":  "v4.38.1"
+                    },
+                    {
+                        "name":  "modernc.org/fileutil",
+                        "version":  "v1.4.0"
+                    },
+                    {
+                        "name":  "modernc.org/gc/v2",
+                        "version":  "v2.6.5"
+                    },
+                    {
+                        "name":  "modernc.org/gc/v3",
+                        "version":  "v3.2.0"
+                    },
+                    {
+                        "name":  "modernc.org/goabi0",
+                        "version":  "v0.2.0"
+                    },
+                    {
+                        "name":  "modernc.org/libc",
+                        "version":  "v1.80.1"
+                    },
+                    {
+                        "name":  "modernc.org/mathutil",
+                        "version":  "v1.7.1"
+                    },
+                    {
+                        "name":  "modernc.org/memory",
+                        "version":  "v1.12.1"
+                    },
+                    {
+                        "name":  "modernc.org/opt",
+                        "version":  "v0.2.0"
+                    },
+                    {
+                        "name":  "modernc.org/sortutil",
+                        "version":  "v1.2.1"
+                    },
+                    {
+                        "name":  "modernc.org/sqlite",
+                        "version":  "v1.64.0"
+                    },
+                    {
+                        "name":  "modernc.org/strutil",
+                        "version":  "v1.2.1"
+                    },
+                    {
+                        "name":  "modernc.org/token",
+                        "version":  "v1.1.0"
+                    },
+                    {
+                        "name":  "rsc.io/qr",
+                        "version":  "v0.2.0"
+                    }
+                ],
+    "core":  {
+                 "name":  "apernet/hysteria",
+                 "version":  "v2.14.1",
+                 "commit":  "9e099131c474a699d2c310bab676d0d717c497f0",
+                 "sha256":  "a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2",
+                 "size":  25313440,
+                 "license":  "MIT (upstream notices recorded in docs/DEPENDENCY-INVENTORY.md)"
+             }
+}

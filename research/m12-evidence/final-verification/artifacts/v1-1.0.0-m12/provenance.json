@@ -1,0 +1,16 @@
+﻿{
+    "version":  "1.0.0-m12",
+    "channel":  "agent",
+    "commit":  "8e0eebbaed4a6d11741ddf9461d6ea9396936c29",
+    "build_date":  "2026-12-22T23:17:19Z",
+    "dirty":  "false",
+    "manifest_sha256":  "ea02a053cf0622ed50c64c699122d9cd4abcddea8408aa6af0ae02aa2b5fb694",
+    "tar_sha256":  "e279795bc347207a5d7e69a82f45a688bba29b201764114c4db6b66d658607f7",
+    "core_version":  "v2.14.1",
+    "core_sha256":  "a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2",
+    "artifact_count":  13,
+    "forbidden_control_plane_artifacts":  0,
+    "verify_exit":  0,
+    "verify_output":  "VERIFIED 1.0.0-m12 commit=8e0eebbaed4a6d11741ddf9461d6ea9396936c29 linux/amd64 artifacts=13 manifest_sha256=ea02a053cf0622ed50c64c699122d9cd4abcddea8408aa6af0ae02aa2b5fb694",
+    "public_key_sha256":  "d33210b7b17edfe4921513723c17e2fefded39c376f8d19370c7ac08c4b37527"
+}

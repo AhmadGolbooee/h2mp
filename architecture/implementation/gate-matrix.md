@@ -142,3 +142,23 @@ gates (D/E) remain outside this authorization. Evidence root:
 | M12 P2/P3 acceptance backlog | DEFERRED | CORE-08/09/13/14, AUTH-05 HWID, PANEL-07 portal, PANEL-13 Telegram, PANEL-17 locale expansion, PANEL-18 legacy import, OPS-05 container images remain NOT VERIFIED/deferred; no mock-only claims. |
 | M11.1 WSL harness | DEFERRED | Owner-deferred; not rerun or claimed in M12. |
 | `go test -race` | NOT VERIFIED | No GCC/CGO in available build environment; race run not claimed. |
+
+## 9. M12 final verification reconciliation (2026-12-23)
+
+The M12 closure section above is retained historically. Final campaign evidence
+is under `research/m12-evidence/final-verification/` and consolidated in
+`research/m12-final-verification-campaign-report.md`. Final M12 decision:
+`M12 COMPLETE`; release/M13 gates `G-D02`-`G-D12` remain open (`NOT VERIFIED`),
+and M13 was not started.
+
+| Gate / deliverable | Final status | Evidence / residual scope |
+|---|---|---|
+| G-B10 / G-B11 | PASS | Full Go mTLS/replay/stale/tamper/rotation/revocation/key-mode tests pass in final Windows and Linux race suites (`go-tests-windows.log`, `go-test-race-linux.log`). |
+| G-B12 | PASS (functional) | Short-poll fallback implemented; unit + TLS aborting-proxy integration trace passes (`g-b12-proxy-fallback.log`). External proxy/load benchmark remains M13/G-D05 `NOT VERIFIED`. |
+| G-C06 | PASS | Full Go matrix + race + live WSL2 NAT-like systemd Agent-only VM with real Core/client, crash/stop survival, second Agent isolation (`centralized-vm-e2e.log`; `go-test-race-linux.log`). Full distro/multi-VM chaos remains M13. |
+| G-C08 | PASS | Dual-dialect migrations v11 + real PostgreSQL 16.2 contract/lock suite + production runtime-role startup/TLS/crash (`postgres-suite-final.log`, `pg-profile-crash.log`). |
+| G-C14 | PASS | Real PostgreSQL CP + 2 Agents + real authd outage/reconnect/accounting/TTL/revocation rerun (`resilience-final.log`, `resilience-summary.json`). Full disk-full/VM outage M13. |
+| Agent-only signed deployment | PASS | Clean-tree signed v1/v2 artifacts (`dirty=false`, commit `8e0eebb`), signature/provenance/no CP artifacts; live systemd install/enroll/restart/upgrade/rollback/uninstall/reinstall/purge (`agent-systemd-lifecycle.log`, `artifact-provenance.json`). |
+| PostgreSQL production profile / crash | PASS | Least-privilege runtime role/migration role/TLS/SCRAM/private listener/denied DDL/audit mutations; immediate-stop crash recovery with durable/uncommitted rows and duplicate rejection (`pg-profile-crash.log`). |
+| M11.1 WSL harness / P2-P3 | DEFERRED | Owner-deferred M11.1 harness; post-MCPR P2/P3 backlog, not required for M12. |
+| M13 release gates G-D02-G-D12 | NOT VERIFIED | Distro matrix, load/scale, chaos/disk-full, pen-test, upgrade/DR, signing ceremony, docs sign-off; release readiness NO. |

@@ -183,3 +183,19 @@ live full-VM Agent-only systemd activation/upgrade matrix, and full multi-VM
 chaos/scale testing (M13/release scope). M12 is not promoted to COMPLETE, no
 production release was published, and M13 was not started. Stop here and await
 explicit M13 authorization.
+
+## G. Addendum - Final verification and remediation campaign (2026-12-23)
+
+Historical closure sections A-F are preserved. The owner subsequently authorized
+a complete M12 final verification and remediation campaign. All mandatory M12
+gaps identified by `research/m12-final-verification-gates-assessment.md` were
+resolved with executed evidence; final artifacts were rebuilt from clean commit
+`8e0eebb` (`dirty=false`) and live systemd/centralized VM/PostgreSQL crash/G-B12/
+race/regression verification completed.
+
+**Superseding final decision: `M12 COMPLETE`**.
+
+- Mandatory M12 verification matrix: `research/m12-final-verification-campaign-report.md` section 4.
+- Evidence directory: `research/m12-evidence/final-verification/` (index in its `README.md`).
+- Defects fixed: G-B12 short-poll fallback; idempotent two-phase PostgreSQL role template; migration-ledger DDL skip for runtime role; authd runtime CA cleanup on purge; authd multi-UID control socket for remote Agent; CLI borrowed secret-fd ownership/finalizer; deterministic poll concurrency tests; stale evidence/dirty artifact provenance remediation.
+- Release readiness remains **NO**: `G-D02`-`G-D12`/M13 release gates remain open and M13 was not started. No production release/tag/push/VPS mutation occurred; `v1.0.0-m11` and `v1.0.0-m11.1` unchanged.

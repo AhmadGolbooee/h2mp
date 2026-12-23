@@ -1,0 +1,4 @@
+
+> h2mp-web@0.9.0-m9 typecheck
+> vue-tsc --noEmit
+

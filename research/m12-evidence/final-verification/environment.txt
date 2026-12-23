@@ -1,0 +1,30 @@
+﻿H2MP M12 final verification campaign environment (2026-12-23)
+
+Repository:
+- branch: master
+- baseline at campaign start: 1cfca320bb1f7fa9cd4d8cd48d1b9174e872fcd4
+- implementation source commit for final artifacts: 8e0eebbaed4a6d11741ddf9461d6ea9396936c29
+- prior tags preserved: v1.0.0-m11, v1.0.0-m11.1
+- remote/VPS: not accessed; no push/tag/release performed
+
+Host:
+- Windows host with WSL2 Ubuntu 24.04.5 LTS (WSL2 kernel 6.18.58.1-microsoft-standard-WSL2)
+- systemd 255 (255.4-1ubuntu8.17), nftables present, root and unprivileged user x available in disposable WSL VM
+- Go Windows: go1.27.3 windows/amd64 (full Windows regression suite)
+- Go Linux/WSL: go1.27.5 linux/amd64 (/opt/go)
+- GCC/CGO: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0, CGO_ENABLED=1 for race
+- Node.js v26.13.0 / npm 11.20.0 for frontend checks
+- PostgreSQL server: portable PostgreSQL 16.2 (isolated disposable clusters)
+- PostgreSQL client: psql 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)
+- Python 3.12.3 in WSL for harness orchestration
+
+Final artifact builds:
+- v1: h2mp-agent-1.0.0-m12-linux-amd64, commit 8e0eebbaed4a6d11741ddf9461d6ea9396936c29, dirty=false
+- v2: h2mp-agent-1.0.0-m12.1-linux-amd64, commit 8e0eebbaed4a6d11741ddf9461d6ea9396936c29, dirty=false
+- Ed25519 disposable verification key; public key copied to evidence, private key kept outside repository
+
+Limitations:
+- Validated Linux platform: Ubuntu 24.04 amd64 under WSL2 with systemd 255.
+- Full Debian/RHEL/arm64 distro matrix, independent multi-VM hypervisor campaign, performance/load targets,
+  full chaos/disk-full/clock campaign, pen-test and release signing ceremony remain M13 release-gate work.
+- M11.1 full WSL harness remains owner-deferred and was not rerun.

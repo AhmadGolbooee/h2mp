@@ -1,0 +1,4 @@
+go=go version go1.27.5 linux/amd64
+gcc=gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+GOOS=linux GOARCH=amd64 CGO_ENABLED=1
+kernel=Linux DESKTOP-PIT2MF0 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux

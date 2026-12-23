@@ -72,3 +72,16 @@ No production VPS, external database or published release was touched.
 - M11.1 full WSL harness owner-DEFERRED, not rerun/claimed.
 - M12 P2/P3 backlog remains DEFERRED; no mock-only claims.
 - No production release/tag or VPS mutation was performed.
+
+## Final verification evidence (2026-12-23)
+
+Historical closure evidence above is preserved. New final verification evidence
+is under `research/m12-evidence/final-verification/` with index `README.md`.
+Final M12 decision: **`M12 COMPLETE`**; release readiness remains NO
+(G-D02-G-D12/M13 open). Final artifacts were rebuilt from clean commit `8e0eebb`
+(`dirty=false`). The final directory contains race results, G-B12 proxy-fallback
+trace, live WSL2 systemd lifecycle logs, live centralized Mode B VM/core/client/
+crash/port-scan evidence, PostgreSQL production-profile and crash-recovery
+evidence, resilience rerun, frontend/regression logs, artifact metadata/provenance
+and reproducible harness scripts. No secrets/private keys are stored; VPS
+`109.248.162.160` was not accessed.

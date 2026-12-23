@@ -1,0 +1,60 @@
+
+> h2mp-web@0.9.0-m9 build
+> vue-tsc --noEmit && vite build
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 161 modules transformed.
+rendering chunks...
+computing gzip size...
+../internal/web/dist/index.html                                                              0.52 kB │ gzip:  0.32 kB
+../internal/web/dist/assets/AppSkeleton-C51RBBPv.css                                         0.04 kB │ gzip:  0.06 kB
+../internal/web/dist/assets/InstanceDetailView-BrTjOly3.css                                  0.06 kB │ gzip:  0.08 kB
+../internal/web/dist/assets/MonitoringView-0ITpQhkR.css                                      0.06 kB │ gzip:  0.08 kB
+../internal/web/dist/assets/SettingsView-BQ7AgR16.css                                        0.06 kB │ gzip:  0.08 kB
+../internal/web/dist/assets/OperationsView-CUo-JRlF.css                                      0.14 kB │ gzip:  0.14 kB
+../internal/web/dist/assets/SubscriptionDetailView-DOu8FXbe.css                              0.14 kB │ gzip:  0.14 kB
+../internal/web/dist/assets/UserDetailView-C2af3ezj.css                                      0.15 kB │ gzip:  0.14 kB
+../internal/web/dist/assets/ServersView-CY-4PFUm.css                                         0.19 kB │ gzip:  0.16 kB
+../internal/web/dist/assets/GroupsView-Bdt7l3fy.css                                          0.22 kB │ gzip:  0.16 kB
+../internal/web/dist/assets/RolesView-iyDs7ZaB.css                                           0.36 kB │ gzip:  0.23 kB
+../internal/web/dist/assets/ApiExplorerView-CENpwif-.css                                     0.86 kB │ gzip:  0.39 kB
+../internal/web/dist/assets/index-C5Z_c-wW.css                                              21.64 kB │ gzip:  5.13 kB
+../internal/web/dist/assets/AppSkeleton-4skjNwWf.js                                          0.39 kB │ gzip:  0.30 kB
+../internal/web/dist/assets/csv-DFTW3s7A.js                                                  0.77 kB │ gzip:  0.45 kB
+../internal/web/dist/assets/AppBarChart.vue_vue_type_script_setup_true_lang-BT03pZHP.js      1.55 kB │ gzip:  0.81 kB
+../internal/web/dist/assets/AppLineChart.vue_vue_type_script_setup_true_lang-CuH0fAqc.js     2.51 kB │ gzip:  1.20 kB
+../internal/web/dist/assets/AppPagination.vue_vue_type_script_setup_true_lang-xr3bYOLy.js    2.57 kB │ gzip:  1.12 kB
+../internal/web/dist/assets/AppSavedViews.vue_vue_type_script_setup_true_lang-TzztldY-.js    3.26 kB │ gzip:  1.47 kB
+../internal/web/dist/assets/LoginView-sBk-jbkt.js                                            4.82 kB │ gzip:  1.74 kB
+../internal/web/dist/assets/SecurityView-D63UQpSN.js                                         5.02 kB │ gzip:  1.83 kB
+../internal/web/dist/assets/LogsView-CS5eM_yb.js                                             5.15 kB │ gzip:  2.16 kB
+../internal/web/dist/assets/APIKeysView-DfOg_qDk.js                                          6.27 kB │ gzip:  2.49 kB
+../internal/web/dist/assets/RolesView-Dpvx3-iw.js                                            6.42 kB │ gzip:  2.51 kB
+../internal/web/dist/assets/ApiExplorerView-CLGYPYeJ.js                                      7.12 kB │ gzip:  2.95 kB
+../internal/web/dist/assets/GroupsView-CrExQ01K.js                                           7.44 kB │ gzip:  2.85 kB
+../internal/web/dist/assets/AuditView-BNEH3rfH.js                                            7.52 kB │ gzip:  2.79 kB
+../internal/web/dist/assets/JobsView-BLg3mTrm.js                                             8.10 kB │ gzip:  3.02 kB
+../internal/web/dist/assets/ReconciliationView-D3sO4eI-.js                                   8.20 kB │ gzip:  2.99 kB
+../internal/web/dist/assets/InstancesView-CQd7udOC.js                                        8.88 kB │ gzip:  3.34 kB
+../internal/web/dist/assets/MonitoringView-DO00RaA5.js                                       9.41 kB │ gzip:  3.59 kB
+../internal/web/dist/assets/SettingsView-DC-i46Sw.js                                         9.42 kB │ gzip:  3.08 kB
+../internal/web/dist/assets/AlertRulesView-BUVpBIt-.js                                       9.82 kB │ gzip:  3.39 kB
+../internal/web/dist/assets/ServersView-Bs_iRQBY.js                                          9.82 kB │ gzip:  3.49 kB
+../internal/web/dist/assets/AlertsView-BIrL2IAR.js                                           9.97 kB │ gzip:  3.57 kB
+../internal/web/dist/assets/SubscriptionDetailView-DXb_r0yI.js                              10.61 kB │ gzip:  3.91 kB
+../internal/web/dist/assets/PortsView-DeCIsXB2.js                                           10.98 kB │ gzip:  3.64 kB
+../internal/web/dist/assets/PlansView-CGYWTtTj.js                                           12.06 kB │ gzip:  4.02 kB
+../internal/web/dist/assets/InstanceDetailView-BwX4M0u3.js                                  13.40 kB │ gzip:  4.42 kB
+../internal/web/dist/assets/AnalyticsView-CcTKr9Iy.js                                       13.44 kB │ gzip:  4.46 kB
+../internal/web/dist/assets/BackupsView-DQLjd6XZ.js                                         13.46 kB │ gzip:  4.33 kB
+../internal/web/dist/assets/HoppingView-D8EqJg8a.js                                         13.99 kB │ gzip:  4.47 kB
+../internal/web/dist/assets/OperationsView-B-5AcPKc.js                                      14.25 kB │ gzip:  4.68 kB
+../internal/web/dist/assets/FirewallView-BUV75DDB.js                                        15.55 kB │ gzip:  4.93 kB
+../internal/web/dist/assets/SubscriptionsView-v4O9DkB1.js                                   16.65 kB │ gzip:  5.64 kB
+../internal/web/dist/assets/CertificatesView-DhASrUZw.js                                    18.75 kB │ gzip:  5.56 kB
+../internal/web/dist/assets/DashboardView-Ct7_Fw21.js                                       19.16 kB │ gzip:  6.27 kB
+../internal/web/dist/assets/UsersView-DjYvFHHk.js                                           23.55 kB │ gzip:  7.29 kB
+../internal/web/dist/assets/UserDetailView-CCxm_Tqd.js                                      28.69 kB │ gzip:  7.80 kB
+../internal/web/dist/assets/index-CWpMyRKZ.js                                              216.23 kB │ gzip: 77.63 kB
+✓ built in 18.14s

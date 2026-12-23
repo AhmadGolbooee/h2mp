@@ -120,3 +120,21 @@ Linux, helper/Agent/installer/gateway and multi-process evidence. Remaining
 unverified items (`go test -race`, explicit proxy timeout/benchmark, full VM
 systemd matrix, full M11.1 harness, P2/P3 backlog) are explicitly recorded;
 M13 is not authorized and no production release/VPS change was performed.
+
+## Addendum - M12 final verification and remediation campaign (2026-12-23)
+
+The historical closure above is preserved. Under explicit M12 final verification
+authorization, all mandatory M12 verification gaps were remediated and executed:
+
+- G-B12 short-poll fallback implemented in Agent runtime + unit/TLS proxy-abort integration evidence.
+- Contradictory Linux test evidence resolved; final `TestAgentInstallRejectsUntrustedAndInsecureInputs` and full Linux race suite PASS.
+- Full `go test -race -count=1 -p 4 ./...` executed on WSL2 Linux with GCC/CGO: PASS (all packages, RACE_RC=0).
+- Clean-tree signed Agent-only artifacts `1.0.0-m12` and `1.0.0-m12.1` rebuilt from commit `8e0eebb` (`dirty=false`) with verified signature/provenance and no Control Plane artifacts.
+- Live WSL2 Ubuntu 24.04 systemd Agent-only lifecycle (install/enroll/restart/upgrade/rollback/uninstall/reinstall/purge) PASS.
+- Live centralized Mode B VM verification (isolated CP/PG namespace, outbound-only Agent, real Hysteria 2 Core/client, Agent SIGKILL/stop data-plane survival, port scan/nft state, second Agent server-scoped isolation/revocation) PASS.
+- PostgreSQL production profile (least-privilege runtime role, TLS/SCRAM/private listener, secure DSN handling) and crash recovery (durable/uncommitted rows, duplicate rejection, CP reconnect) PASS.
+- Real PostgreSQL regression suite, full Windows Go suite, vet/gofmt/static/secret/provenance, frontend typecheck/lint/Vitest 23/build, and resilience rerun PASS.
+
+Defects fixed in M12 scope: G-B12 fallback; idempotent two-phase PostgreSQL role template; runtime-role migration-ledger startup DDL; authd runtime CA cleanup; authd multi-UID control socket authorization for remote Agent; CLI borrowed secret-fd ownership/finalizer; deterministic poll-concurrency tests; stale evidence/artifact provenance cleanup. Details: `research/m12-final-verification-campaign-report.md` and `research/m12-evidence/final-verification/`.
+
+Final M12 decision: **`M12 COMPLETE`**. Release readiness remains **NO**; `G-D02`-`G-D12`/M13 release gates are not started/closed. No remote push/tag/release/VPS access/M13 work was performed.

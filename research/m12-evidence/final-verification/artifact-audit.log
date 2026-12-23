@@ -1,0 +1,91 @@
+﻿
+
+Name  : version
+Value : 1.0.0-m12
+
+Name  : channel
+Value : agent
+
+Name  : commit
+Value : 8e0eebbaed4a6d11741ddf9461d6ea9396936c29
+
+Name  : build_date
+Value : 2026-12-22T23:17:19Z
+
+Name  : dirty
+Value : false
+
+Name  : manifest_sha256
+Value : ea02a053cf0622ed50c64c699122d9cd4abcddea8408aa6af0ae02aa2b5fb694
+
+Name  : tar_sha256
+Value : e279795bc347207a5d7e69a82f45a688bba29b201764114c4db6b66d658607f7
+
+Name  : core_version
+Value : v2.14.1
+
+Name  : core_sha256
+Value : a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2
+
+Name  : artifact_count
+Value : 13
+
+Name  : forbidden_control_plane_artifacts
+Value : 0
+
+Name  : verify_exit
+Value : 0
+
+Name  : verify_output
+Value : VERIFIED 1.0.0-m12 commit=8e0eebbaed4a6d11741ddf9461d6ea9396936c29 linux/amd64 artifacts=13 
+        manifest_sha256=ea02a053cf0622ed50c64c699122d9cd4abcddea8408aa6af0ae02aa2b5fb694
+
+Name  : public_key_sha256
+Value : d33210b7b17edfe4921513723c17e2fefded39c376f8d19370c7ac08c4b37527
+
+Name  : version
+Value : 1.0.0-m12.1
+
+Name  : channel
+Value : agent
+
+Name  : commit
+Value : 8e0eebbaed4a6d11741ddf9461d6ea9396936c29
+
+Name  : build_date
+Value : 2026-12-22T23:17:19Z
+
+Name  : dirty
+Value : false
+
+Name  : manifest_sha256
+Value : f399f8d34bd575c410f5854c88eaf7d392fed4fd4afe33ac5c3d2d0156e9288c
+
+Name  : tar_sha256
+Value : 7ce63db9c79481bc4cd601e062fe2a75647c5bdede853eecc93df6f9772cb35c
+
+Name  : core_version
+Value : v2.14.1
+
+Name  : core_sha256
+Value : a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2
+
+Name  : artifact_count
+Value : 13
+
+Name  : forbidden_control_plane_artifacts
+Value : 0
+
+Name  : verify_exit
+Value : 0
+
+Name  : verify_output
+Value : VERIFIED 1.0.0-m12.1 commit=8e0eebbaed4a6d11741ddf9461d6ea9396936c29 linux/amd64 artifacts=13 
+        manifest_sha256=f399f8d34bd575c410f5854c88eaf7d392fed4fd4afe33ac5c3d2d0156e9288c
+
+Name  : public_key_sha256
+Value : d33210b7b17edfe4921513723c17e2fefded39c376f8d19370c7ac08c4b37527
+
+
+
+

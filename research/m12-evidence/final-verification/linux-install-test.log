@@ -1,0 +1,8 @@
+=== RUN   TestAgentInstallRejectsUntrustedAndInsecureInputs
+--- PASS: TestAgentInstallRejectsUntrustedAndInsecureInputs (0.02s)
+PASS
+ok  	h2mp.local/h2mp/internal/install	0.048s
+=== RUN   TestReadSecretDoesNotTakeOwnershipOfCallerFD
+--- PASS: TestReadSecretDoesNotTakeOwnershipOfCallerFD (0.00s)
+PASS
+ok  	h2mp.local/h2mp/internal/cli	0.020s

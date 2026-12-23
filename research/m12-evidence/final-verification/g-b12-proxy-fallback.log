@@ -1,0 +1,9 @@
+=== RUN   TestRemoteAgentProxyLongPollTimeoutFallsBackToShortPollAndRecovers
+    proxy_fallback_integration_test.go:249: proxy trace: [poll wait=1 at=0ms action=proxy_abort poll wait=0 at=148ms action=forward poll wait=1 at=202ms action=proxy_abort poll wait=0 at=354ms action=forward poll wait=1 at=396ms action=proxy_abort]
+--- PASS: TestRemoteAgentProxyLongPollTimeoutFallsBackToShortPollAndRecovers (0.89s)
+PASS
+ok  	h2mp.local/h2mp/internal/agentremote	0.905s
+=== RUN   TestRuntimeFallsBackToShortPollAfterTimeoutAndRecovers
+--- PASS: TestRuntimeFallsBackToShortPollAfterTimeoutAndRecovers (0.10s)
+PASS
+ok  	h2mp.local/h2mp/internal/agent	0.111s
