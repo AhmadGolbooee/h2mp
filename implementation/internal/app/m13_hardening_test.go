@@ -294,6 +294,22 @@ func TestM13MasterKeyRotationRewrapsSecretsAndFailsClosed(t *testing.T) {
 	if _, err := e.svc.DecryptSecret(certRow.KeyCiphertext, certAAD); err == nil {
 		t.Fatal("old master still decrypts rotated certificate key")
 	}
+	// Reverse rotation (data rollback) using a service bound to the new master.
+	rotatedSvc, err := app.New(app.Options{Store: e.st, Clock: e.clock, MasterKey: newMaster, Config: e.cfg, Version: "test-rotated"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rollback, err := rotatedSvc.RotateMasterKeyData(e.ctx, e.master, false)
+	if err != nil || rollback.Total < 2 {
+		t.Fatalf("reverse rotation: %+v %v", rollback, err)
+	}
+	restoredRow, _ := e.st.Notifications().GetChannel(e.ctx, scope, channel.ID)
+	if plain, err := crypto.NewEnvelopeCipher(e.master).Decrypt(restoredRow.SecretCiphertext, aad); err != nil || string(plain) != "rotate-secret-value" {
+		t.Fatalf("old master cannot decrypt after rollback: %q %v", plain, err)
+	}
+	if _, err := crypto.NewEnvelopeCipher(newMaster).Decrypt(restoredRow.SecretCiphertext, aad); err == nil {
+		t.Fatal("new master still decrypts after rollback rotation")
+	}
 }
 
 func TestM13CertRenewJobIsSeededAndExecutable(t *testing.T) {
