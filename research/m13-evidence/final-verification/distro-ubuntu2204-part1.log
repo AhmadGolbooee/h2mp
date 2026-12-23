@@ -39,9 +39,10 @@ PASS: [ubuntu2204] cross-UID peercred enforced (nobody denied; h2mp-agent allowe
 PASS: API owner login (session/CSRF cookies received)
 PASS: system health status=ok database=ok authd=ok local_agent=online
 PASS: real pinned Core client echo (pre-cert)
+PASS: real pinned Core client echo (accounted)
 PASS: user quota write/read
 PASS: traffic accounting recorded accepted_total_bytes=56 event_count=1
-PASS: certificate generate/verify/assign hot reload (PID 735 unchanged, config hash stable, fingerprint updated)
+PASS: certificate generate/verify/assign hot reload (PID 569 unchanged, config hash stable, fingerprint updated)
 PASS: real pinned Core client echo (post-cert)
 PASS: managed firewall rule create/plan/apply/observe/real-nftables/rollback
 PASS: port allocate/real-helper-check/release
@@ -51,7 +52,7 @@ M11 API/CORE E2E: PASS
 PASS: [ubuntu2204] real Core client echo, accounting, cert hot reload, firewall/hopping/ports, unrelated IPv4/IPv6 nft preservation
 
 ===== [ubuntu2204] Upgrade v1 -> v2 and downgrade rejection =====
-H2MP upgraded 1.0.0-m13 -> 1.0.0-m13.1 (schema 11); pre-upgrade backup: /var/lib/h2mp/backups/pre-upgrade-1.0.0-m13-20261223T021119Z.h2mpbak
+H2MP upgraded 1.0.0-m13 -> 1.0.0-m13.1 (schema 11); pre-upgrade backup: /var/lib/h2mp/backups/pre-upgrade-1.0.0-m13-20261223T041954Z.h2mpbak
 PASS: doctor ok after upgrade
 PASS: real pinned Core client echo (post-upgrade-ubuntu2204)
 PASS: [ubuntu2204] upgrade v1->v2 preserved data/secrets/Core echo; downgrade refused without outage

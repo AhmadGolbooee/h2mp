@@ -42,6 +42,7 @@ items remain open and are reported honestly (M13-08..M13-11).
 
 ## 5. Commits
 
-- `a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d` — feat(m13): harden distro matrix, retention cleanup and add M13 verification tests (production source commit used for campaign artifacts; clean tree).
+- `a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d` — feat(m13): harden distro matrix, retention cleanup and add M13 verification tests (production Go source commit; clean tree).
 - `0979bb9` — test(m13): add Linux/PG benchmarks and storage sizing harness.
-- Docs/evidence commit(s) recorded in final Git state; no push/tag/release/history rewrite was performed.
+- `937b7f1dbef1f37273fb0afdade11c47d27de1ae` — docs(m13): add hardening reports, runbooks, evidence and gate reconciliation; final candidate artifacts rebuilt from this clean commit (production Go code same as a9b4d17, M13 release notes).
+- Final evidence update commit recorded in git log; no push/tag/release/history rewrite was performed.

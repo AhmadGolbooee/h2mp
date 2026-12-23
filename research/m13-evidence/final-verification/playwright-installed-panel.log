@@ -1,12 +1,12 @@
 
 Running 5 tests using 1 worker
 
-(node:18784) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(node:18440) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ok 1 tests\e2e\m10-network.spec.ts:17:1 › M10 certificates, firewall rules, ports and hopping pages use real APIs (6.5s)
-  ok 2 tests\e2e\m9-platform.spec.ts:42:1 › strict CSP, secure session cookies, no token storage, keyboard palette and responsive navigation (3.7s)
-  ok 3 tests\e2e\m9-platform.spec.ts:107:1 › users, groups, notes, timeline, bulk actions, search and subscription token lifecycle (9.1s)
-  ok 4 tests\e2e\m9-platform.spec.ts:244:1 › monitoring, alerts, plans, analytics, backups, settings and developer tools (11.5s)
+  ok 1 tests\e2e\m10-network.spec.ts:17:1 › M10 certificates, firewall rules, ports and hopping pages use real APIs (8.4s)
+  ok 2 tests\e2e\m9-platform.spec.ts:42:1 › strict CSP, secure session cookies, no token storage, keyboard palette and responsive navigation (4.0s)
+  ok 3 tests\e2e\m9-platform.spec.ts:107:1 › users, groups, notes, timeline, bulk actions, search and subscription token lifecycle (8.8s)
+  ok 4 tests\e2e\m9-platform.spec.ts:244:1 › monitoring, alerts, plans, analytics, backups, settings and developer tools (11.0s)
   ok 5 tests\e2e\m9-platform.spec.ts:379:1 › mobile viewport navigation and tenant-scoped unauthenticated redirect (2.6s)
 
-  5 passed (35.0s)
+  5 passed (38.1s)

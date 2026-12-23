@@ -12,15 +12,15 @@
   `docs/release-notes-m13.md` (fallback M11/generated). M13 candidate builds:
   standalone `1.0.0-m13`, standalone `1.0.0-m13.1`, Agent-only `1.0.0-m13`,
   Agent-only `1.0.0-m13.1`, all from source commit
-  `a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d`, build date
+  `a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d` (production code; final candidate rebuild from docs commit `937b7f1dbef1f37273fb0afdade11c47d27de1ae`, identical production Go code), build date
   `2026-12-23T00:00:00Z`, `dirty=false`.
 - Reproducibility: two clean standalone builds into separate output roots had
   0 differences across all files; identical manifest and tar hashes
-  (`reproducibility.log`, campaign candidate v1 manifest
-  `cd8ae874ba5cd7d6f541f36a0fafc3d1c5e19c8414af2f8a9aacdfb2cbb01a15`, tar
-  `ba6aea039107782205b616ae12860bf6e22e6baab91203ce6e77685f43218fbe`; v2
-  manifest `0c0d34ef480bd9b49d86153f9ae2b35e668a74c0d5987cac0ea038af6a0a890f`,
-  tar `f977d41696a198e0227e918bcdde75b1a740c35f1b3fd48528e8007eb920a910`).
+  (`reproducibility.log`, final candidate v1 manifest
+  `19f6fa0c4812db5064fffae63099f72649426f75858eb40f6ee838cbcf8a4198`, tar
+  `ec01f6f95b11968e4e6e47458bd70f3a4bc54f2f6d49839de17b909d901de378`; v2
+  manifest `f325648bcd42706c38d587a607860c8386a572afab49a18989f2a25e8ea3447f`,
+  tar `eb49db7d5f593f23d35fbf7a87c66940eb2ab431adde23427dfd796890ec53fd`).
 - After the docs/test commits, the final candidate was rebuilt from the final
   committed tree with the same procedure; final hashes/public-key fingerprint are
   recorded in `artifact-audit.log`, `reproducibility.log` and the owner ceremony
@@ -66,13 +66,13 @@
 
 ## 4. M13 candidate artifact metadata (disposable campaign key)
 
-- v1 standalone `1.0.0-m13`: source `a9b4d17...`, dirty=false, manifest
-  `cd8ae874...`, tar `ba6aea03...`; disposable public key SHA-256
+- v1 standalone `1.0.0-m13`: final build source `937b7f1...` (production code same as a9b4d17), dirty=false, manifest
+  `19f6fa0c4812db5064fffae63099f72649426f75858eb40f6ee838cbcf8a4198`, tar `ec01f6f95b11968e4e6e47458bd70f3a4bc54f2f6d49839de17b909d901de378`; disposable public key SHA-256
   `7a2f7b2a088da08b45f3d0e28c793cf4b7c687a8e3c60222247b7a9f19c8b03f`.
-- v2 standalone `1.0.0-m13.1`: source `a9b4d17...`, dirty=false, manifest
-  `0c0d34ef...`, tar `f977d416...`.
-- Agent-only v1/v2: `h2mp-agent-1.0.0-m13` manifest `93d81bd8...`/tar
-  `1ffb2edf...`; `1.0.0-m13.1` manifest `769558af...`/tar `ad5e6f52...`
+- v2 standalone `1.0.0-m13.1`: source `937b7f1...`, dirty=false, manifest
+  `f325648bcd42706c38d587a607860c8386a572afab49a18989f2a25e8ea3447f`, tar `eb49db7d5f593f23d35fbf7a87c66940eb2ab431adde23427dfd796890ec53fd`.
+- Agent-only v1/v2: `h2mp-agent-1.0.0-m13` manifest `65433839746c81c8ddd1dddfbe8b6c21813504de340639a2c185978fd75e26a1`/tar
+  `19919d7c5da00f7995ae5f2b46989eb078994466b69d71c44606e9961a31ae71`; `1.0.0-m13.1` manifest `0e3242081e43535c952cd74c46e1dd41e008bb63b35ac18cccc884f8f57a205e`/tar `c9dd6b9c8582fc61c4c936fba4f0cda11ed6b6ff838a9a46c7f398948f0ef64d`
   (same source commit, disposable key).
 - Small metadata copies are under `research/m13-evidence/final-verification/artifacts/`;
   binaries/tar/private keys are not committed.

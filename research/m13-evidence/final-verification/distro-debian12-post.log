@@ -1,6 +1,6 @@
 
 ===== [debian12] Post-reboot persistence =====
-boot_id=ac04e6cd-4cc6-4d01-9745-f7c2937272ff uptime=455.24
+boot_id=fbc97666-1b8c-4765-b6e6-637d397bf131 uptime=98.85
 PASS: real pinned Core client echo (reboot-debian12)
 PASS: post-reboot doctor ok
 PASS: [debian12] reboot persistence: fixed + instance units active/enabled, health ok, Core echo ok

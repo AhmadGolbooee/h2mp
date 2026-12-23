@@ -24,24 +24,24 @@
   "listener_scan": {
     "host_lines": [
       "Netid State  Recv-Q Send-Q  Local Address:Port Peer Address:PortProcess                                   ",
-      "udp   UNCONN 0      0           127.0.0.1:323       0.0.0.0:*                                             ",
-      "udp   UNCONN 0      0          127.0.0.54:53        0.0.0.0:*    users:((\"systemd-resolve\",pid=122,fd=16))",
-      "udp   UNCONN 0      0       127.0.0.53%lo:53        0.0.0.0:*    users:((\"systemd-resolve\",pid=122,fd=14))",
+      "udp   UNCONN 0      0          127.0.0.54:53        0.0.0.0:*    users:((\"systemd-resolve\",pid=154,fd=16))",
+      "udp   UNCONN 0      0       127.0.0.53%lo:53        0.0.0.0:*    users:((\"systemd-resolve\",pid=154,fd=14))",
       "udp   UNCONN 0      0      10.255.255.254:53        0.0.0.0:*                                             ",
+      "udp   UNCONN 0      0           127.0.0.1:323       0.0.0.0:*                                             ",
       "udp   UNCONN 0      0               [::1]:323          [::]:*                                             ",
       "tcp   LISTEN 0      1000   10.255.255.254:53        0.0.0.0:*                                             ",
-      "tcp   LISTEN 0      4096    127.0.0.53%lo:53        0.0.0.0:*    users:((\"systemd-resolve\",pid=122,fd=15))",
-      "tcp   LISTEN 0      4096       127.0.0.54:53        0.0.0.0:*    users:((\"systemd-resolve\",pid=122,fd=17))"
+      "tcp   LISTEN 0      4096    127.0.0.53%lo:53        0.0.0.0:*    users:((\"systemd-resolve\",pid=154,fd=15))",
+      "tcp   LISTEN 0      4096       127.0.0.54:53        0.0.0.0:*    users:((\"systemd-resolve\",pid=154,fd=17))"
     ],
     "agent_estab_sample": [
-      "ESTAB 0      0         10.200.0.1:55810   10.200.0.2:18443 users:((\"h2mp-agent\",pid=679,fd=3))",
-      "ESTAB 0      0         10.200.0.1:55818   10.200.0.2:18443 users:((\"h2mp-agent\",pid=679,fd=6))",
-      "ESTAB 0      0         10.200.0.1:55824   10.200.0.2:18443 users:((\"h2mp-agent\",pid=679,fd=8))"
+      "ESTAB 0      0         10.200.0.1:58228   10.200.0.2:18443 users:((\"h2mp-agent\",pid=676,fd=3))",
+      "ESTAB 0      0         10.200.0.1:58234   10.200.0.2:18443 users:((\"h2mp-agent\",pid=676,fd=6))",
+      "ESTAB 0      0         10.200.0.1:58238   10.200.0.2:18443 users:((\"h2mp-agent\",pid=676,fd=8))"
     ],
     "cp_namespace_lines": [
       "State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                              ",
-      "LISTEN 0      4096      10.200.0.2:18082      0.0.0.0:*    users:((\"h2mp-server\",pid=457,fd=8))",
-      "LISTEN 0      4096      10.200.0.2:18443      0.0.0.0:*    users:((\"h2mp-server\",pid=457,fd=9))"
+      "LISTEN 0      4096      10.200.0.2:18082      0.0.0.0:*    users:((\"h2mp-server\",pid=454,fd=8))",
+      "LISTEN 0      4096      10.200.0.2:18443      0.0.0.0:*    users:((\"h2mp-server\",pid=454,fd=9))"
     ]
   },
   "result": "PASS"

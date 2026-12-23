@@ -1,6 +1,6 @@
 
 ===== [rocky9] Post-reboot persistence =====
-boot_id=ac04e6cd-4cc6-4d01-9745-f7c2937272ff uptime=658.40
+boot_id=fbc97666-1b8c-4765-b6e6-637d397bf131 uptime=138.42
 PASS: real pinned Core client echo (reboot-rocky9)
 PASS: post-reboot doctor ok
 PASS: [rocky9] reboot persistence: fixed + instance units active/enabled, health ok, Core echo ok

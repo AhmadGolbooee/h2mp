@@ -8,9 +8,12 @@
   pen-test G-D06, arm64/bare-metal G-D03 scope, production signing key ceremony
   G-D10, owner MCPR/docs/accepted-risk sign-off G-D02/G-D12/G-D09).
 - **Source commits:** production implementation `a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d`
-  (clean, dirty=false); test-only `0979bb9`; final docs/evidence commit in git
-  log (see `git log -1`). Campaign artifacts built from `a9b4d17`; final
-  candidate rebuild from final docs commit recorded in artifact evidence.
+  (clean, dirty=false); test-only `0979bb9`; docs commit
+  `937b7f1dbef1f37273fb0afdade11c47d27de1ae`; final evidence commit recorded in
+  `git log`. Final candidate artifacts were rebuilt from clean docs commit
+  `937b7f1` (production Go code identical to a9b4d17, M13 release notes) and
+  re-verified across standalone/matrix/Mode B/browser harnesses; exact hashes
+  are in `artifact-audit.log` and `reproducibility.log`.
 - **No production VPS `109.248.162.160`, production DB/credentials, remote push,
   tag/release publication or history rewrite was performed.** Tags
   `v1.0.0-m11` and `v1.0.0-m11.1` unchanged.

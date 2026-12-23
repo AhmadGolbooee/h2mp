@@ -17,16 +17,16 @@
     "revoked_agent_no_work": true
   },
   "crash_observation": {
-    "core_pid_unchanged": 704,
-    "authd_pid_unchanged": 595,
-    "agent_pid_killed": 761,
+    "core_pid_unchanged": 2101,
+    "authd_pid_unchanged": 1992,
+    "agent_pid_killed": 2154,
     "echo_samples": [
       {
         "t": 0.0,
         "ok": true
       },
       {
-        "t": 0.11,
+        "t": 0.1,
         "ok": true
       },
       {
@@ -38,7 +38,7 @@
         "ok": true
       },
       {
-        "t": 0.42,
+        "t": 0.41,
         "ok": true
       },
       {
@@ -46,7 +46,7 @@
         "ok": true
       },
       {
-        "t": 0.63,
+        "t": 0.62,
         "ok": true
       },
       {
@@ -54,104 +54,104 @@
         "ok": true
       },
       {
-        "t": 0.83,
+        "t": 0.84,
         "ok": true
       },
       {
-        "t": 0.93,
+        "t": 0.95,
         "ok": true
       },
       {
-        "t": 1.04,
+        "t": 1.06,
         "ok": true
       },
       {
-        "t": 1.14,
+        "t": 1.16,
         "ok": true
       },
       {
-        "t": 1.24,
+        "t": 1.27,
         "ok": true
       },
       {
-        "t": 1.35,
+        "t": 1.37,
         "ok": true
       },
       {
-        "t": 1.45,
+        "t": 1.48,
         "ok": true
       },
       {
-        "t": 1.56,
+        "t": 1.58,
         "ok": true
       },
       {
-        "t": 1.66,
+        "t": 1.68,
         "ok": true
       },
       {
-        "t": 1.76,
+        "t": 1.79,
         "ok": true
       },
       {
-        "t": 1.87,
+        "t": 1.89,
         "ok": true
       },
       {
-        "t": 1.97,
+        "t": 2.0,
         "ok": true
       },
       {
-        "t": 2.07,
+        "t": 2.1,
         "ok": true
       },
       {
-        "t": 2.18,
+        "t": 2.2,
         "ok": true
       },
       {
-        "t": 2.28,
+        "t": 2.31,
         "ok": true
       },
       {
-        "t": 2.38,
+        "t": 2.41,
         "ok": true
       },
       {
-        "t": 2.49,
+        "t": 2.52,
         "ok": true
       },
       {
-        "t": 2.59,
+        "t": 2.62,
         "ok": true
       },
       {
-        "t": 2.7,
+        "t": 2.72,
         "ok": true
       },
       {
-        "t": 2.8,
+        "t": 2.83,
         "ok": true
       }
     ]
   },
   "network_exposure": {
     "h2mp_listeners": [
-      "udp   UNCONN 0      0           127.0.0.1:24443      0.0.0.0:*    users:((\"hysteria\",pid=704,fd=3))        ",
-      "tcp   LISTEN 0      128         127.0.0.1:20000      0.0.0.0:*    users:((\"h2mp-authd\",pid=595,fd=7))      ",
-      "tcp   LISTEN 0      128         127.0.0.1:29001      0.0.0.0:*    users:((\"hysteria\",pid=704,fd=6))        "
+      "udp   UNCONN 0      0           127.0.0.1:24443      0.0.0.0:*    users:((\"hysteria\",pid=2101,fd=3))       ",
+      "tcp   LISTEN 0      128         127.0.0.1:29001      0.0.0.0:*    users:((\"hysteria\",pid=2101,fd=6))       ",
+      "tcp   LISTEN 0      128         127.0.0.1:20000      0.0.0.0:*    users:((\"h2mp-authd\",pid=1992,fd=7))     "
     ],
     "agent_outbound_estab": [
-      "ESTAB 0      0         10.210.0.1:49240   10.210.0.2:18445 users:((\"h2mp-agent\",pid=823,fd=7))",
-      "ESTAB 0      0         10.210.0.1:49254   10.210.0.2:18445 users:((\"h2mp-agent\",pid=823,fd=3))",
-      "ESTAB 0      0         10.210.0.1:49270   10.210.0.2:18445 users:((\"h2mp-agent\",pid=823,fd=9))",
-      "ESTAB 0      0          127.0.0.1:43360    127.0.0.1:29001 users:((\"h2mp-agent\",pid=823,fd=8))"
+      "ESTAB 0      0          127.0.0.1:56136    127.0.0.1:29001 users:((\"h2mp-agent\",pid=2213,fd=8))",
+      "ESTAB 0      0         10.210.0.1:39202   10.210.0.2:18445 users:((\"h2mp-agent\",pid=2213,fd=7))",
+      "ESTAB 0      0         10.210.0.1:39210   10.210.0.2:18445 users:((\"h2mp-agent\",pid=2213,fd=3))",
+      "ESTAB 0      0         10.210.0.1:39212   10.210.0.2:18445 users:((\"h2mp-agent\",pid=2213,fd=9))"
     ],
     "cp_namespace_listeners": [
-      "State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                              ",
-      "LISTEN 0      4096      10.210.0.2:18445      0.0.0.0:*    users:((\"h2mp-server\",pid=461,fd=7))",
-      "LISTEN 0      200        127.0.0.1:55461      0.0.0.0:*    users:((\"postgres\",pid=421,fd=8))   ",
-      "LISTEN 0      4096      10.210.0.2:18083      0.0.0.0:*    users:((\"h2mp-server\",pid=461,fd=6))"
+      "State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                               ",
+      "LISTEN 0      4096      10.210.0.2:18083      0.0.0.0:*    users:((\"h2mp-server\",pid=1861,fd=6))",
+      "LISTEN 0      4096      10.210.0.2:18445      0.0.0.0:*    users:((\"h2mp-server\",pid=1861,fd=8))",
+      "LISTEN 0      200        127.0.0.1:55461      0.0.0.0:*    users:((\"postgres\",pid=1820,fd=9))   "
     ],
     "cp_to_agent_host_scan": {
       "18445": "closed",

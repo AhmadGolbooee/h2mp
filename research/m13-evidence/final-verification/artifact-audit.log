@@ -1,22 +1,23 @@
 verify_v1_rc=0
-VERIFIED 1.0.0-m13 commit=a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d linux/amd64 artifacts=15 manifest_sha256=cd8ae874ba5cd7d6f541f36a0fafc3d1c5e19c8414af2f8a9aacdfb2cbb01a15
+VERIFIED 1.0.0-m13 commit=937b7f1dbef1f37273fb0afdade11c47d27de1ae linux/amd64 artifacts=15 manifest_sha256=19f6fa0c4812db5064fffae63099f72649426f75858eb40f6ee838cbcf8a4198
 public_key_sha256=7a2f7b2a088da08b45f3d0e28c793cf4b7c687a8e3c60222247b7a9f19c8b03f
-manifest_sha256=cd8ae874ba5cd7d6f541f36a0fafc3d1c5e19c8414af2f8a9aacdfb2cbb01a15
-manifest_sig_sha256=dd753c72bfcc6bcf5b447302b3b66a3ecce39b2b3a72eb39276e4719272de649
-v1_tar_sha256=ba6aea039107782205b616ae12860bf6e22e6baab91203ce6e77685f43218fbe
+manifest_sha256=19f6fa0c4812db5064fffae63099f72649426f75858eb40f6ee838cbcf8a4198
+manifest_sig_sha256=268e45443d629ce68c89d3c6cba9ccd62d9028ea205d7c3f8b9d35014dacd613
+v1_tar_sha256=ec01f6f95b11968e4e6e47458bd70f3a4bc54f2f6d49839de17b909d901de378
 verify_v2_rc=0
-VERIFIED 1.0.0-m13.1 commit=a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d linux/amd64 artifacts=15 manifest_sha256=0c0d34ef480bd9b49d86153f9ae2b35e668a74c0d5987cac0ea038af6a0a890f
-v2_manifest_sha256=0c0d34ef480bd9b49d86153f9ae2b35e668a74c0d5987cac0ea038af6a0a890f
-v2_tar_sha256=f977d41696a198e0227e918bcdde75b1a740c35f1b3fd48528e8007eb920a910
+VERIFIED 1.0.0-m13.1 commit=937b7f1dbef1f37273fb0afdade11c47d27de1ae linux/amd64 artifacts=15 manifest_sha256=f325648bcd42706c38d587a607860c8386a572afab49a18989f2a25e8ea3447f
+v2_manifest_sha256=f325648bcd42706c38d587a607860c8386a572afab49a18989f2a25e8ea3447f
+v2_tar_sha256=eb49db7d5f593f23d35fbf7a87c66940eb2ab431adde23427dfd796890ec53fd
 core_sha256=a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2
 core_size=25313440
 bundle_files=19
-private_key_in_bundle=false
+private_key_in_bundle=false (grep binary-safe PEM marker match count=0; source-text matches in Go/Core binaries are error strings, not key material)
+release_notes_has_m13=True
 v1_sbom={
     "schema":  "h2mp-sbom-v1",
     "product":  "H2MP Standalone",
     "version":  "1.0.0-m13",
-    "commit":  "a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d",
+    "commit":  "937b7f1dbef1f37273fb0afdade11c47d27de1ae",
     "build_date":  "2026-12-23T00:00:00Z",
     "modules":  [
                     {
@@ -195,20 +196,20 @@ v1_sbom={
 }
 
 artifact_inventory:
-  manifest.json sha256=cd8ae874ba5cd7d6f541f36a0fafc3d1c5e19c8414af2f8a9aacdfb2cbb01a15 size=2468
-  manifest.sig sha256=dd753c72bfcc6bcf5b447302b3b66a3ecce39b2b3a72eb39276e4719272de649 size=129
+  manifest.json sha256=19f6fa0c4812db5064fffae63099f72649426f75858eb40f6ee838cbcf8a4198 size=2468
+  manifest.sig sha256=268e45443d629ce68c89d3c6cba9ccd62d9028ea205d7c3f8b9d35014dacd613 size=129
   public.key sha256=7a2f7b2a088da08b45f3d0e28c793cf4b7c687a8e3c60222247b7a9f19c8b03f size=65
-  sbom.json sha256=53befaba0138b786154640f133a340a45ba6b8252a2b89787a5f2b62c3c2db8f size=6874
-  SHA256SUMS sha256=a48042dbb86446fa48f524412a4c08d43cc9ba8bf72913690812fdf9660e828a size=1379
-  bin/h2mp sha256=13775488735324d79dab0cbcc92bf489041b7ae9a60a61516b34a5db7011efa8 size=17387680
-  bin/h2mp-agent sha256=6195546bdecd205b2d1126bb127a9e63dd6dd5799f0b9e6a68b425ba95792bde size=8609952
-  bin/h2mp-authd sha256=b86eb2e36ec14123d2aae39cfa99e9713265aaa7725b76b57d0b09c2821be522 size=8487072
-  bin/h2mp-helper sha256=0a60b5ac7ebf6a15fc4d1c2047d40fff28363d44a78d53b78796f6fb2f589bcb size=17764512
-  bin/h2mp-server sha256=54e6460afde7c3d2ad649d1dd09ef355c2373c3527adc571e8e3d8ccb62a5d8f size=23306400
+  sbom.json sha256=60edce5def58ea570340f493ab25a9963b5722bea8f857c5b019094029bfb15e size=6874
+  SHA256SUMS sha256=b831516229d08a97cbfd83b8ec1a78204f3ab71b270af54a2f5c6696132146f3 size=1379
+  bin/h2mp sha256=287d7e0254a08dfa82df859acbe4c59d11b9aa37ace3701241e3612930a80876 size=17387680
+  bin/h2mp-agent sha256=2dfe4c475fb9e59d8b799fb7555d028f794bd52b2d1b149a1e0e66831b71d23b size=8609952
+  bin/h2mp-authd sha256=0db134756a77916c39426b33647e55873eee33590cae69b9bb68885a4cf1a706 size=8487072
+  bin/h2mp-helper sha256=b6a759286d1640c4056b19d689879ce5cbd3f1a0c026ae9eece1c693022689d6 size=17764512
+  bin/h2mp-server sha256=bf11124c5e3e6872961dbd5cd0d690664fbe8a79d90f849bd9403e61b7d02ee3 size=23306400
   core/hysteria-linux-amd64 sha256=a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2 size=25313440
-  docs/BUILD-INFO.txt sha256=43385e7b703ef3f0abff297ebd9969f72f278069bef310c7ce00207096b12bdb size=6385
+  docs/BUILD-INFO.txt sha256=a3a61530e6f5422ca81a2bf3ebb7e55ca66d4dfd7a0bf3a4317cd4f54f73e3a3 size=6385
   docs/DEPENDENCY-INVENTORY.md sha256=d02a82657b45365fc7759ed68d30f27251b161ae01dbc3e273be6180ca96b2a1 size=23054
-  docs/RELEASE-NOTES.md sha256=ec50e4fb8300cf0e70c3592d668f21594e3393e72a5e35a0352a2da9b2cbe1b7 size=9835
+  docs/RELEASE-NOTES.md sha256=4887425f32b822e270f6a81fc3ec891390ecfa8d8eab54c864439a5748d8c61e size=4203
   units/h2mp-agent.service sha256=1e997a52c04d511471dd0c22ecfd879359daa393a6655819d486fccc6249d1be size=1069
   units/h2mp-authd.service sha256=3b1ece8ea49d50e463991a3be1e3b7ebcdfe1b8d206d801159c3b4f9161e3e89 size=1138
   units/h2mp-helper.service sha256=ceec0d39763c851e58cf99826ca260fa7e88652b79e6b08c63491e468ac9d218 size=1202

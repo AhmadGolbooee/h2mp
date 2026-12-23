@@ -2,7 +2,7 @@
     "schema":  "h2mp-sbom-v1",
     "product":  "H2MP Standalone",
     "version":  "1.0.0-m13.1",
-    "commit":  "a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d",
+    "commit":  "937b7f1dbef1f37273fb0afdade11c47d27de1ae",
     "build_date":  "2026-12-23T00:00:00Z",
     "modules":  [
                     {

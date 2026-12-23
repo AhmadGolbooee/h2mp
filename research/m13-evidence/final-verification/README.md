@@ -3,9 +3,11 @@
 Date: 2026-12-23
 Scope: M13 hardening, release validation, remediation and MCPR verification
 (Work packages A–I; gates G-D02–G-D12).
-Implementation source commit: `a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d`
-(clean tree, `dirty=false`); test-only commit `0979bb9`; docs/evidence commit
-recorded in `research/m13-completion-report.md` / `git log`.
+Production implementation source commit: `a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d`
+(clean tree, `dirty=false`); test-only commit `0979bb9`; docs commit
+`937b7f1dbef1f37273fb0afdade11c47d27de1ae` (final candidate artifacts rebuilt
+from this clean commit; production Go code identical to a9b4d17, release notes
+updated to M13). Final evidence commit is in `git log`.
 No production VPS (`109.248.162.160`), production credentials/databases, remote
 push, tag/release publication or history rewrite was used or performed.
 Published tags `v1.0.0-m11` and `v1.0.0-m11.1` remain unchanged.
