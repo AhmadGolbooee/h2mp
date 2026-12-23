@@ -1,0 +1,23 @@
+
+===== Prepare clean disposable host and bundles =====
+
+===== Fresh install 1.0.0-m13 =====
+H2MP 1.0.0-m13 installed (schema 12, core a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2 verified)
+First-run administrator created; one-time password delivered only to the secret output channel.
+PASS: fresh install 1.0.0-m13 schema=12 services_started=true
+PASS: fresh install systemd units active and healthz ok
+
+===== Live upgrade 1.0.0-m13 -> 1.0.0-m13.1 =====
+H2MP upgraded 1.0.0-m13 -> 1.0.0-m13.1 (schema 12); pre-upgrade backup: /var/lib/h2mp/backups/pre-upgrade-1.0.0-m13-20261223T212907Z.h2mpbak
+PASS: live upgrade version=1.0.0-m13.1 schema=12 pre_upgrade_backup present
+PASS: post-upgrade healthz and doctor ok
+
+===== Explicit live rollback to 1.0.0-m13 =====
+PASS: rollback command reported rolled_back=true
+PASS: install metadata restored version=1.0.0-m13 schema=12
+PASS: post-rollback healthz and doctor ok
+
+===== Uninstall purge on restored v1 =====
+H2MP application removed; configuration/data/master key/certificates/backups preserved unless explicitly purged.
+PASS: purge uninstall removed H2MP assets
+UPGRADE/ROLLBACK LIFECYCLE: PASS

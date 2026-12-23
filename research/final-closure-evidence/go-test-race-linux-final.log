@@ -1,0 +1,45 @@
+go=go version go1.27.5 linux/amd64
+gcc=gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+?   	h2mp.local/h2mp/cmd/h2mp	[no test files]
+?   	h2mp.local/h2mp/cmd/h2mp-agent	[no test files]
+?   	h2mp.local/h2mp/cmd/h2mp-authd	[no test files]
+ok  	h2mp.local/h2mp/cmd/h2mp-helper	1.101s
+?   	h2mp.local/h2mp/cmd/h2mp-server	[no test files]
+ok  	h2mp.local/h2mp/internal/acme	1.206s
+ok  	h2mp.local/h2mp/internal/agent	4.622s
+ok  	h2mp.local/h2mp/internal/agentgw	51.225s
+ok  	h2mp.local/h2mp/internal/agentproto	1.056s
+ok  	h2mp.local/h2mp/internal/agentremote	106.800s
+ok  	h2mp.local/h2mp/internal/api	406.723s
+ok  	h2mp.local/h2mp/internal/app	292.447s
+ok  	h2mp.local/h2mp/internal/authd	6.294s
+ok  	h2mp.local/h2mp/internal/backup	1.366s
+ok  	h2mp.local/h2mp/internal/cli	56.955s
+ok  	h2mp.local/h2mp/internal/clientconfig	1.276s
+ok  	h2mp.local/h2mp/internal/config	1.192s
+ok  	h2mp.local/h2mp/internal/core	1.516s
+ok  	h2mp.local/h2mp/internal/crypto	7.218s
+ok  	h2mp.local/h2mp/internal/domain	1.207s
+ok  	h2mp.local/h2mp/internal/helper	1.241s
+ok  	h2mp.local/h2mp/internal/install	60.911s
+ok  	h2mp.local/h2mp/internal/logging	1.052s
+ok  	h2mp.local/h2mp/internal/monitor	2.265s
+ok  	h2mp.local/h2mp/internal/network	1.048s
+?   	h2mp.local/h2mp/internal/nodebackup	[no test files]
+ok  	h2mp.local/h2mp/internal/notify	1.076s
+ok  	h2mp.local/h2mp/internal/ops	44.011s
+ok  	h2mp.local/h2mp/internal/pgbackup	7.993s
+ok  	h2mp.local/h2mp/internal/release	1.217s
+ok  	h2mp.local/h2mp/internal/schedule	1.056s
+ok  	h2mp.local/h2mp/internal/server	86.866s
+?   	h2mp.local/h2mp/internal/store	[no test files]
+ok  	h2mp.local/h2mp/internal/store/migrations	1.066s
+ok  	h2mp.local/h2mp/internal/store/postgres	1.088s
+ok  	h2mp.local/h2mp/internal/store/sqlite	171.163s
+?   	h2mp.local/h2mp/internal/store/storetest	[no test files]
+ok  	h2mp.local/h2mp/internal/testutil	12.790s
+ok  	h2mp.local/h2mp/internal/version	1.046s
+ok  	h2mp.local/h2mp/internal/web	1.031s
+?   	h2mp.local/h2mp/scripts/e2e-server	[no test files]
+?   	h2mp.local/h2mp/scripts/release-tool	[no test files]
+RACE_RC=0

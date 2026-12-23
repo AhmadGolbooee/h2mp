@@ -19,17 +19,35 @@ Implemented and locally tested (see `research/m13-remediation-implementation-rep
 - [x] WP5 `h2mp-server rotate-key` full-DB rewrap/atomic key swap/escrow CLI + SQLite drill (PG/host drill NOT VERIFIED).
 - [x] Frontend typecheck/lint/Vitest 23/23/build and Playwright 5/5; Windows full Go suite, vet, gofmt PASS.
 
-Still open:
+Later closure outcomes (2026-12-24): Linux full `-race`, PostgreSQL notification/step-up/retention/rotation/rollback, PostgreSQL backup/restore/PITR and profile/crash on schema 12, live M11.1→M13 + v1→v2 upgrade/rollback/restore/uninstall, and fresh-install posture/TLS/redirect/port scans are now PASS; see the final cross-milestone checklist above and `research/final-project-closure-report.md`. Remaining items are the unchecked external/owner/scope items listed there.
 
-- [ ] Linux `-race` for the remediation diff (NOT VERIFIED: no gcc/Go toolchain in this run).
-- [ ] PostgreSQL integration drill for notification/retention/rotation.
-- [ ] Public ACME staging and real Cloudflare DNS-01 validation (NOT VERIFIED).
-- [ ] Independent third-party penetration test (G-D06) or owner waiver.
-- [ ] arm64 / physical / independent-hypervisor VM matrix (G-D03) or owner waiver.
-- [ ] Real-host failed-update rollback, Core+masquerade/hopping posture/TLS/port/redirect scan.
-- [ ] Production signing ceremony (G-D10), final owner-signed artifacts.
-- [ ] Owner MCPR/docs/accepted-risk/key-loss sign-off (G-D02/G-D09/G-D12).
-- [ ] Explicit F-04/F-14 scope waiver/backlog decision.
+## Final cross-milestone closure checklist (2026-12-24)
+
+Evidence: `research/final-closure-evidence/`; definitive report:
+`research/final-project-closure-report.md`.
+
+- [x] Full Go race suite on current code (`go test -race -count=1 -p 4 ./...`, WSL Linux amd64, Go 1.27.5/gcc) — PASS.
+- [x] Windows full Go suite/vet/gofmt — PASS.
+- [x] PostgreSQL 16.2 store suite + M13 notification/step-up/retention/master-key rotation/reverse-rollback/decryption integration — PASS.
+- [x] PostgreSQL 16.2 encrypted backup/restore/PITR on schema 12 — PASS.
+- [x] PostgreSQL 16.2 production profile (TLS/SCRAM/least privilege/runtime role) + immediate-stop crash recovery on schema 12 — PASS.
+- [x] SQLite rotation/rollback/decryption + retention/chain/quota-preservation tests — PASS.
+- [x] Live clean install, M11.1 schema 9 -> M13 schema 12 upgrade, API/Core E2E, backup/verify/restore/clean-host DR, purge uninstall — PASS.
+- [x] Live 1.0.0-m13 -> 1.0.0-m13.1 upgrade, explicit rollback, post-rollback health/doctor, purge uninstall — PASS.
+- [x] Fresh-install posture/doctor/custody + isolated TLS 1.2/1.3 + HSTS/CSP + HTTP→HTTPS 308 redirect + full TCP 1-65535 scan (panel + redirect only) + static scan — PASS.
+- [x] Failed-update rollback fault-injection tests (migration failure, post-upgrade health failure) — PASS.
+- [x] Frontend typecheck/lint/Vitest 23/23/build + Playwright 5/5 (including step-up restore UI) — PASS.
+- [x] ACME HTTP-01/DNS-01 mock CA/provider issue/renew/cleanup/redaction — PASS.
+- [ ] ACME public staging/production and real Cloudflare DNS-01 — `NOT VERIFIED` (no public domain/credentials; do not ask owner for secrets).
+- [ ] M11.1 full original M11 WSL operational harness rerun — `DEFERRED`; only M11.1 baseline install/Core/instance/user/subscription + schema 9->12 upgrade repeated in M13 E2E.
+- [ ] M12 live multi-node/Agent/NAT VM E2E rerun on post-audit commit — `NOT VERIFIED` (historical M12 PASS at 8e0eebb; current-code Go race/PG/profile/crash/PITR PASS).
+- [ ] External HTTP proxy load benchmark / saturation / long soak with owner-approved capacity targets — `NOT VERIFIED`/owner decision (G-D05/G-B12.).
+- [ ] Independent third-party penetration test — `NOT VERIFIED` (G-D06).
+- [ ] arm64 / physical bare-metal / independent-hypervisor VM matrix — `NOT VERIFIED` (G-D03; amd64 four-distro WSL2 historical + current Ubuntu 24.04 evidence).
+- [ ] Production signing-key ceremony/final owner-signed artifacts — `NOT VERIFIED`/owner-controlled (G-D10); disposable rehearsal candidates verified.
+- [ ] Owner MCPR, documentation, accepted-risk `G-E01..G-E12`, residual key-loss acknowledgement — `NOT VERIFIED`/pending signature (G-D02/G-D09/G-D12).
+- [ ] Explicit owner decision for F-04 remote metrics and F-14 CLI parity/SDK — `DEFERRED` backlog unless scope expanded.
+- [ ] Tag/push/release publication — not performed by boundary; owner-controlled after closure.
 
 > Rules: no gate is `[x]` without evidence matching its original definition; no compile/mock substitute for required integration/E2E; no production/VPS access; no push/tag/release/history rewrite without owner authorization; do not suppress failures or weaken controls.
 

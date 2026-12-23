@@ -1,0 +1,41 @@
+=== install upgrade/rollback tests ===
+=== RUN   TestAgentOnlyInstallUpgradeRollbackAndUninstall
+--- PASS: TestAgentOnlyInstallUpgradeRollbackAndUninstall (0.66s)
+=== RUN   TestUpgradeRollbackOnMigrationAndHealthFailure
+=== RUN   TestUpgradeRollbackOnMigrationAndHealthFailure/migration_failure
+=== RUN   TestUpgradeRollbackOnMigrationAndHealthFailure/post-upgrade_health_failure
+--- PASS: TestUpgradeRollbackOnMigrationAndHealthFailure (0.97s)
+    --- PASS: TestUpgradeRollbackOnMigrationAndHealthFailure/migration_failure (0.50s)
+    --- PASS: TestUpgradeRollbackOnMigrationAndHealthFailure/post-upgrade_health_failure (0.47s)
+=== RUN   TestUpgradeSuccessPreservesDataAndPreUpgradeBackup
+--- PASS: TestUpgradeSuccessPreservesDataAndPreUpgradeBackup (0.39s)
+PASS
+ok  	h2mp.local/h2mp/internal/install	2.054s
+=== server TLS/redirect tests ===
+=== RUN   TestM13PanelHTTPRedirectToHTTPS
+--- PASS: TestM13PanelHTTPRedirectToHTTPS (0.32s)
+=== RUN   TestM13RedirectListenerRequiresTLSAndDistinctAddress
+--- PASS: TestM13RedirectListenerRequiresTLSAndDistinctAddress (0.00s)
+=== RUN   TestServeTLSAndCLIHelpers
+--- PASS: TestServeTLSAndCLIHelpers (1.08s)
+PASS
+ok  	h2mp.local/h2mp/internal/server	1.454s
+=== SQLite rotation/retention/step-up tests ===
+=== RUN   TestM13StepUpEnforcesPasswordAndExpiry
+--- PASS: TestM13StepUpEnforcesPasswordAndExpiry (0.43s)
+=== RUN   TestM13NotificationChannelSecretEncryptionAndConfigValidation
+--- PASS: TestM13NotificationChannelSecretEncryptionAndConfigValidation (0.45s)
+=== RUN   TestM13RetentionPrunesAuditAndVerifiesChain
+--- PASS: TestM13RetentionPrunesAuditAndVerifiesChain (0.42s)
+=== RUN   TestM13RetentionPreservesUsageTotalsAfterRawAndHourlyPrune
+--- PASS: TestM13RetentionPreservesUsageTotalsAfterRawAndHourlyPrune (0.45s)
+=== RUN   TestM13MasterKeyRotationRewrapsSecretsAndFailsClosed
+--- PASS: TestM13MasterKeyRotationRewrapsSecretsAndFailsClosed (0.48s)
+=== RUN   TestM13CertRenewJobIsSeededAndExecutable
+--- PASS: TestM13CertRenewJobIsSeededAndExecutable (0.49s)
+=== RUN   TestM13RetentionJobExpiresBackupsAndPreservesUnexpired
+--- PASS: TestM13RetentionJobExpiresBackupsAndPreservesUnexpired (1.35s)
+=== RUN   TestM13RetentionJobDoesNotMarkBackupDeletedWhenArchiveRemovalFails
+--- PASS: TestM13RetentionJobDoesNotMarkBackupDeletedWhenArchiveRemovalFails (0.79s)
+PASS
+ok  	h2mp.local/h2mp/internal/app	4.903s

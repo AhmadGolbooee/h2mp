@@ -1,0 +1,25 @@
+[pg-profile] PostgreSQL server: postgres (PostgreSQL) 16.2
+[pg-profile] psql client: psql (PostgreSQL) 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)
+[pg-profile] go binary: /mnt/c/Users/X/AppData/Local/Temp/opencode/final-closure-pg/h2mp-server
+[pg-profile] initialize disposable PostgreSQL cluster (scram host auth, local trust admin socket)
+[pg-profile] apply least-privilege role template (pre-migration roles/default grants)
+[pg-profile] run bootstrap/migrations with migration role over TLS
+[pg-profile] re-run idempotent role template after migration for runtime grants/revoke
+[pg-profile] verify PostgreSQL TLS, role privileges and private listener
+[pg-profile] DENIED CREATE TABLE DDL: ERROR:  permission denied for schema public LINE 1: CREATE TABLE m13_should_fail(id int)                      ^ 
+[pg-profile] DENIED UPDATE audit_events: ERROR:  permission denied for table audit_events 
+[pg-profile] DENIED DELETE audit_events: ERROR:  permission denied for table audit_events 
+[pg-profile] DENIED plaintext host connection (hostnossl reject)
+[pg-profile] listener check PASS: TCP local bind(s) 127.0.0.1:55440; no wildcard binding
+[pg-profile] PASS migration role DDL allowed; app role DDL denied
+[pg-profile] start Control Plane with runtime-role DSN file (no password in argv)
+[pg-profile] PASS CP started with runtime role and healthz 200
+[pg-profile] PASS API bootstrap/login/create remote server over runtime role
+[pg-profile] seeded committed operation task and accounting event via runtime role
+[pg-profile] crash PostgreSQL immediately while uncommitted transaction is open
+[pg-profile] PASS CP alive during DB outage; DB-backed authenticated API returned HTTP 401 (no fabricated success)
+[pg-profile] restart PostgreSQL after crash; verify recovery, integrity, and CP reconnection
+[pg-profile] PASS crash recovery: committed task/accounting row exactly once; uncommitted rows rolled back; duplicate accounting event rejected
+[pg-profile] PASS CP reconnected after PostgreSQL recovery and served DB-backed API
+[pg-profile] PASS no generated password in CP argv/log
+[pg-profile] ALL POSTGRESQL PRODUCTION PROFILE + CRASH CHECKS PASSED

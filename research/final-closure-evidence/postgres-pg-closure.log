@@ -1,0 +1,19 @@
+[pg-closure] PostgreSQL server: postgres (PostgreSQL) 16.2
+[pg-closure] pg_dump client: pg_dump (PostgreSQL) 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)
+[pg-closure] initdb portable cluster
+[pg-closure] bootstrap real H2MP PostgreSQL schema v12
+[pg-closure] 1) pg_dump + encrypted archive + verify
+[h2mp-pg] PostgreSQL backup completed and verified: /tmp/h2mp-m13-pg-closure/backups/pg-closure-0001.h2mpbak
+[h2mp-pg] PostgreSQL backup verification PASS (encrypted archive, key, checksum, pg_restore listing)
+[pg-closure] verify PASS: pg_major=16 schema=12
+[pg-closure] negative archive checks PASS (wrong key and tamper rejected)
+[pg-closure] 2) transactional restore into fresh isolated database + data verification
+[h2mp-pg] PostgreSQL restore PASS (transactional restore into isolated target database verified)
+[pg-closure] restore PASS: schema=12 marker=1:baseline-before-backup public_tables=70
+[pg-closure] 3) archive_mode base backup + WAL PITR to selected recovery time
+NOTICE:  all required WAL segments have been archived
+[h2mp-pg] PostgreSQL base backup completed with archive_mode=on
+[pg-closure] PITR target_time=2026-12-24 01:02:56.638215 archived_wal=000000010000000000000004 archive_files=5
+[h2mp-pg] PITR isolated recovery verified and left running on port 55433 (socket /tmp/h2mp-m13-pg-closure/pitr-socket)
+[pg-closure] PITR PASS: promoted, rows=0:base-row,1:before-target (post-target row excluded)
+[pg-closure] ALL POSTGRESQL BACKUP/RESTORE/PITR CHECKS PASSED

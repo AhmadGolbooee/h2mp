@@ -1,0 +1,7 @@
+=== PostgreSQL 16 Go store suite ===
+ok  	h2mp.local/h2mp/internal/store/postgres	40.719s
+=== M13 PostgreSQL app integration (notification/step-up/retention/rotation/rollback) ===
+=== RUN   TestM13PostgresNotificationStepUpRetentionAndRotation
+--- PASS: TestM13PostgresNotificationStepUpRetentionAndRotation (2.17s)
+PASS
+ok  	h2mp.local/h2mp/internal/app	2.182s

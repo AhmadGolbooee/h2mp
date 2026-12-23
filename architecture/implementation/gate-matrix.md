@@ -205,3 +205,38 @@ and `v1.0.0-m11.1` remain unchanged.
 | G-D02/G-D10/G-D12 owner/signing | **NOT VERIFIED / owner pending** | MCPR acceptance, production signing ceremony, docs/accepted-risk sign-off remain owner-controlled. |
 | M13 defects/fixes | M13-01/03/04/06 FIXED; M13-02/07 mitigated/documented; M13-08..11 open external/owner | `research/m13-evidence/final-verification/defect-log.md` |
 | P2/P3 backlog | DEFERRED | Post-MCPR backlog unchanged; no unrelated features implemented. |
+
+## 12. Final cross-milestone closure verification (2026-12-24)
+
+- **Code baseline:** implementation remediation commit `9dec17e`; current test commit
+  `d8d7915` (clean implementation tree); prior M12 final source `8e0eebb`; tags
+  `v1.0.0-m11`, `v1.0.0-m11.1` unchanged.
+- **Evidence directory:** `research/final-closure-evidence/`.
+- **Definitive report:** `research/final-project-closure-report.md`.
+- **Implementation complete:** YES for M13/MCPR baseline scope; F-04/F-14 remain
+  deferred backlog unless owner expands scope.
+- **Technical verification complete:** NO (external/unavailable items below).
+- **Milestone acceptance complete:** NO (owner signatures pending).
+- **Release ready:** **NO** (`RELEASE NOT READY`).
+
+| Gate / item | Final status | Current evidence / remaining requirement |
+|---|---|---|
+| G-D02 / MCPR | **NOT VERIFIED** | Technical both-mode/internal evidence and Go/PG suites pass; owner MCPR acceptance signature still pending. |
+| G-D03 distro/systemd/arch | **NOT VERIFIED** | amd64 WSL2 historical four-distro matrix PASS; current Ubuntu 24.04 fresh install/upgrade/rollback/restore/posture PASS; arm64, physical/bare-metal and independent-hypervisor VMs not verified (owner scope/environment). |
+| G-D04 SBOM/licence | **PASS** | Current disposable-key signed bundles built/verified with SBOM, dependency inventory, pinned Core hash/version and clean-tree provenance; no new dependencies. |
+| G-D05 performance/scale | **NOT VERIFIED** | Historical campaign-defined SQLite/PG benchmarks PASS; owner-approved capacity targets, external proxy load benchmark, saturation/soak not verified (G-D05/G-B12). |
+| G-D06 security regression/pen-test | **NOT VERIFIED** | Full Go race suite, static/secret/provenance, frontend, canary, TLS/port/redirect and mock security regression PASS; independent third-party pen-test not performed. |
+| G-D07 upgrade/downgrade/DR | **PASS** | Current live M11.1 schema 9→M13 schema 12, v1→v2 upgrade, explicit rollback, SQLite clean-host restore with separate keys, PG16.2 encrypted backup/restore/PITR schema 12, PG profile/crash schema 12, downgrade/min-version/tamper/unsigned/wrong-key refusal PASS. |
+| G-D08 retention/storage/disk-full | **PASS** | Current SQLite + PG16.2 audit prune/tombstones/chain verification, usage day-rollup quota-total preservation, retained backup/disk integrity historical real tmpfs disk-full PASS (`storage-and-retention.md`); retention windows fixed. |
+| G-D09 key custody/rotation/DR | **NOT VERIFIED** | Current SQLite + PG16.2 full-DB master-key rotation, reverse-rollback data path and decryption/fail-closed tests PASS; clean-host separate-key restore PASS; owner residual key-loss risk acknowledgement pending. |
+| G-D10 signing ceremony/offline bundle | **NOT VERIFIED** | Current clean signed disposable-key standalone v1/v2 candidates verified and offline install/upgrade/rollback PASS; production key ceremony/final owner-signed artifacts not executed (owner-controlled). |
+| G-D11 fresh-install posture/TLS/port | **PASS** | Current signed fresh install: loopback-only panel, 34 doctor checks, custody modes, no default credentials/journal leak, TLS 1.0/1.1 rejected, TLS 1.2/1.3 + HSTS/CSP, HTTP→HTTPS 308 redirect verified, full TCP 1-65535 scan shows only panel TLS+redirect ports, non-loopback plain HTTP refused, static scan clean. |
+| G-D12 docs/runbooks/known limitations | **NOT VERIFIED** | Docs/runbooks/known limitations updated for schema 12 and new features; owner documentation/accepted-risk sign-off pending. |
+| G-B21 / PANEL-14 P1 minimal | **PASS** | Minimal encrypted webhook channel, SSRF/redirect guards, durable delivery/history/test-send; local/API/notify tests PASS; full catalogue/email P2 backlog. |
+| PANEL-04 / PANEL-11 / G-C16 step-up | **PASS** | Step-up password/TOTP, TTL/invalidation, protected routes, CLI/UI/host E2E gate confirmed (standalone restore required step-up before success); tests PASS. |
+| CORE-12 / PANEL-15 / G-B16 | **PASS (mock/provider surface) / NOT VERIFIED public staging** | `cert_renew` seeded/executed, HTTP-01 + DNS-01 mock CA/provider tests PASS, encrypted DNS credentials; public ACME staging/real Cloudflare DNS-01 not verified (no credentials/domain). |
+| PANEL-10 panel TLS/redirect | **PASS (startup/uploaded cert + redirect) / panel ACME runtime not implemented** | Live redirected 308 + TLS/port scan PASS; panel ACME runtime remains documented limitation. |
+| F-04 remote metrics / F-14 CLI parity/SDK | **DEFERRED** | Explicitly post-MCPR backlog/owner scope decision; no fake implementation. |
+| M11.1 full M11 WSL harness | **DEFERRED** | Original full M11 operational harness not rerun; current M13 E2E re-ran M11.1 install/Core/instance/user/subscription and schema 9→12 upgrade. |
+| M12 live multi-node VM on post-audit commit | **NOT VERIFIED (not rerun)** | Historical M12 live VM PASS at `8e0eebb`; current-code full race/PG store/PG profile/crash/PITR/app integration PASS. |
+| G-E01..G-E12 accepted risks | **ACCEPTED RISK (documented; owner acknowledgement pending)** | Recorded in gate matrix/known limitations; owner sign-off via G-D09/G-D12 remains pending. |
