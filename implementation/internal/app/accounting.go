@@ -25,6 +25,90 @@ type QuotaInput struct {
 	Enabled     *bool  `json:"enabled,omitempty"`
 }
 
+type quotaSpec struct {
+	period      domain.QuotaPeriod
+	limit       int64
+	anchor      time.Time
+	action      domain.QuotaAction
+	enabled     bool
+	anchorInput string
+}
+
+func parseQuotaInputs(inputs []QuotaInput) ([]quotaSpec, error) {
+	if len(inputs) > 16 {
+		return nil, domain.ValidationError("quotas", "too many quota definitions")
+	}
+	parsed := make([]quotaSpec, 0, len(inputs))
+	seenPeriod := map[domain.QuotaPeriod]bool{}
+	for _, in := range inputs {
+		period := domain.QuotaPeriod(strings.ToLower(strings.TrimSpace(in.Period)))
+		if !period.Valid() {
+			return nil, domain.ValidationError("period", "must be daily, weekly, monthly or total")
+		}
+		if seenPeriod[period] {
+			return nil, domain.ValidationError("period", "duplicate quota period")
+		}
+		seenPeriod[period] = true
+		if in.LimitBytes < 0 {
+			return nil, domain.ValidationError("limit_bytes", "must be >= 0")
+		}
+		action := domain.QuotaAction(strings.ToLower(strings.TrimSpace(in.Action)))
+		if action == "" {
+			action = domain.QuotaActionBlockAuth
+		}
+		if !action.Valid() {
+			return nil, domain.ValidationError("action", "must be disable, block_auth or notify_only")
+		}
+		anchorRaw := strings.TrimSpace(in.ResetAnchor)
+		if anchorRaw == "" {
+			anchorRaw = "1970-01-01T00:00:00Z"
+		}
+		anchor, parseErr := domain.ParseResetAnchor(anchorRaw)
+		if parseErr != nil {
+			return nil, parseErr
+		}
+		enabled := true
+		if in.Enabled != nil {
+			enabled = *in.Enabled
+		}
+		parsed = append(parsed, quotaSpec{period: period, limit: in.LimitBytes, anchor: anchor, action: action, enabled: enabled, anchorInput: anchorRaw})
+	}
+	return parsed, nil
+}
+
+func (s *Service) createUserQuotasTx(ctx context.Context, tx store.Store, scope domain.TenantScope, principal *Principal, userID domain.ID, specs []quotaSpec, now time.Time) ([]domain.TrafficQuota, error) {
+	out := make([]domain.TrafficQuota, 0, len(specs))
+	for _, p := range specs {
+		id, err := s.nextID()
+		if err != nil {
+			return nil, err
+		}
+		q := domain.TrafficQuota{
+			ID: id, TenantID: scope.TenantID, SubjectType: domain.QuotaSubjectUser, SubjectID: userID,
+			Period: p.period, LimitBytes: p.limit, ResetAnchor: p.anchor, Action: p.action, Enabled: p.enabled,
+			CreatedAt: now, UpdatedAt: now, Version: 1,
+		}
+		if err := q.Validate(); err != nil {
+			return nil, err
+		}
+		if err := tx.Accounting().CreateQuota(ctx, scope, q); err != nil {
+			return nil, err
+		}
+		if _, err := s.auditTx(ctx, tx, domain.AuditAppend{
+			TenantID: &scope.TenantID, ActorType: principal.ActorType, ActorID: principal.ActorID(),
+			Action: "quota.created", ResourceType: "traffic_quota", ResourceID: stringPtr(string(q.ID)),
+			Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{
+				"user_id": string(userID), "period": string(q.Period), "limit_bytes": q.LimitBytes,
+				"reset_anchor": domain.FormatResetAnchor(q.ResetAnchor), "action": string(q.Action), "enabled": q.Enabled,
+			}),
+		}); err != nil {
+			return nil, err
+		}
+		out = append(out, q)
+	}
+	return out, nil
+}
+
 // QuotaView is the API-safe quota representation with parsed UTC anchor.
 type QuotaView struct {
 	ID          string    `json:"id"`
@@ -97,53 +181,15 @@ func (s *Service) ReplaceUserQuotas(ctx context.Context, principal *Principal, u
 	if err != nil {
 		return nil, err
 	}
-	if len(inputs) > 16 {
-		return nil, domain.ValidationError("quotas", "too many quota definitions")
+	parsed, err := parseQuotaInputs(inputs)
+	if err != nil {
+		return nil, err
+	}
+	seenPeriod := map[domain.QuotaPeriod]bool{}
+	for _, p := range parsed {
+		seenPeriod[p.period] = true
 	}
 	now := s.now()
-	type parsedQuota struct {
-		period      domain.QuotaPeriod
-		limit       int64
-		anchor      time.Time
-		action      domain.QuotaAction
-		enabled     bool
-		anchorInput string
-	}
-	parsed := make([]parsedQuota, 0, len(inputs))
-	seenPeriod := map[domain.QuotaPeriod]bool{}
-	for _, in := range inputs {
-		period := domain.QuotaPeriod(strings.ToLower(strings.TrimSpace(in.Period)))
-		if !period.Valid() {
-			return nil, domain.ValidationError("period", "must be daily, weekly, monthly or total")
-		}
-		if seenPeriod[period] {
-			return nil, domain.ValidationError("period", "duplicate quota period")
-		}
-		seenPeriod[period] = true
-		if in.LimitBytes < 0 {
-			return nil, domain.ValidationError("limit_bytes", "must be >= 0")
-		}
-		action := domain.QuotaAction(strings.ToLower(strings.TrimSpace(in.Action)))
-		if action == "" {
-			action = domain.QuotaActionBlockAuth
-		}
-		if !action.Valid() {
-			return nil, domain.ValidationError("action", "must be disable, block_auth or notify_only")
-		}
-		anchorRaw := strings.TrimSpace(in.ResetAnchor)
-		if anchorRaw == "" {
-			anchorRaw = "1970-01-01T00:00:00Z"
-		}
-		anchor, parseErr := domain.ParseResetAnchor(anchorRaw)
-		if parseErr != nil {
-			return nil, parseErr
-		}
-		enabled := true
-		if in.Enabled != nil {
-			enabled = *in.Enabled
-		}
-		parsed = append(parsed, parsedQuota{period: period, limit: in.LimitBytes, anchor: anchor, action: action, enabled: enabled, anchorInput: anchorRaw})
-	}
 	err = s.store.WithTx(ctx, func(tx store.Store) error {
 		user, err := tx.Users().Get(ctx, scope, userID)
 		if err != nil {

@@ -44,6 +44,21 @@ func (h *Handler) handleGetServer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
+func (h *Handler) handleGetServerLive(w http.ResponseWriter, r *http.Request) {
+	id, err := parsePathID(r)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	view, err := h.svc.GetServerLive(r.Context(), principalFromContext(r.Context()), id)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, view)
+}
+
 func (h *Handler) handleGetServerHealth(w http.ResponseWriter, r *http.Request) {
 	id, err := parsePathID(r)
 	if err != nil {

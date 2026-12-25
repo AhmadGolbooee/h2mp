@@ -2,13 +2,13 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '@/api/client'
-import type { AuditEvent, Subscription } from '@/api/types'
+import type { AuditEvent, Subscription, SubscriptionUsage } from '@/api/types'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
-import { formatDateTime, formatRelative } from '@/utils/format'
+import { formatBytes, formatDateTime, formatRelative } from '@/utils/format'
 
 const route = useRoute()
 const auth = useAuthStore()
@@ -21,6 +21,8 @@ const renderFormat = ref('uri')
 const renderText = ref('')
 const renderLoading = ref(false)
 const audit = ref<AuditEvent[]>([])
+const usage = ref<SubscriptionUsage | null>(null)
+const usageUrl = computed(() => (sub.value?.url_path ? absoluteUrl(`${sub.value.url_path}/usage`) : ''))
 
 const editOpen = ref(false)
 const editForm = ref({ formats: [] as string[], expires_at: '', clear_expires_at: false })
@@ -58,6 +60,7 @@ async function load() {
     sub.value = await api.get<Subscription>(`/subscriptions/${id.value}`)
     if (sub.value.formats.includes(renderFormat.value) === false && sub.value.formats.length) renderFormat.value = sub.value.formats[0]
     await loadRender()
+    try { usage.value = await api.get<SubscriptionUsage>(`/subscriptions/${id.value}/usage`) } catch { usage.value = null }
     if (auth.can('audit:read')) {
       try { audit.value = (await api.get<{ items: AuditEvent[] }>('/audit-events', { query: { resource_type: 'subscription', resource_id: id.value, limit: 50 } })).items || [] } catch { audit.value = [] }
     }
@@ -168,6 +171,29 @@ onMounted(load)
             </div>
           </template>
           <div v-else class="small muted">No stored URL for this legacy subscription. Use Rotate &amp; show new links to create and persist links.</div>
+        </div>
+      </div>
+
+      <div v-if="usage" class="card mt-4">
+        <div class="card-header"><h2>Reported userinfo usage</h2><span class="small muted">Standard Subscription-Userinfo header</span></div>
+        <div class="card-body">
+          <div class="grid grid-4 mb-3">
+            <div class="kpi-card"><div class="kpi-label">Used</div><div class="kpi-value small-title">{{ formatBytes(usage.used_bytes) }}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Upload</div><div class="kpi-value small-title">{{ formatBytes(usage.upload_bytes) }}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Download</div><div class="kpi-value small-title">{{ formatBytes(usage.download_bytes) }}</div></div>
+            <div class="kpi-card"><div class="kpi-label">{{ usage.has_quota ? 'Remaining' : 'Traffic limit' }}</div><div class="kpi-value small-title">{{ usage.has_quota ? formatBytes(usage.remaining_bytes ?? 0) : 'No quota' }}</div><div class="kpi-meta" v-if="usage.has_quota">Total {{ formatBytes(usage.total_bytes) }} ({{ usage.quota_period }})</div></div>
+          </div>
+          <div class="table-wrap" v-if="usage.quotas?.length"><table class="table">
+            <thead><tr><th>Period</th><th>Used</th><th>Reserved</th><th>Remaining</th><th>Limit</th><th>Action</th><th>Exhausted</th></tr></thead>
+            <tbody>
+              <tr v-for="q in usage.quotas" :key="q.period"><td>{{ q.period }}</td><td>{{ formatBytes(q.used_bytes) }}</td><td>{{ formatBytes(q.reserved_bytes) }}</td><td>{{ formatBytes(q.remaining_bytes) }}</td><td>{{ formatBytes(q.limit_bytes) }}</td><td>{{ q.action }}</td><td>{{ q.exhausted ? 'Yes' : 'No' }}</td></tr>
+            </tbody>
+          </table></div>
+          <div class="form-field mt-3" v-if="usageUrl">
+            <label>Usage endpoint (reports the same data as JSON)</label>
+            <div class="row"><input class="input mono" readonly :value="usageUrl" /><button type="button" class="btn btn-sm" @click="copyText(usageUrl, 'Usage URL')">Copy</button></div>
+          </div>
+          <p class="small muted mt-2">Subscription responses include <span class="mono">Subscription-Userinfo: upload=…; download=…; total=…; expire=…</span> so Hysteria, Clash/Mihomo, sing-box and Xray clients display consumed traffic directly.</p>
         </div>
       </div>
 

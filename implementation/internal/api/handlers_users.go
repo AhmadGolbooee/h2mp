@@ -85,16 +85,21 @@ func userDTOFrom(view app.UserView) userDTO {
 }
 
 type createUserRequest struct {
-	Username        string     `json:"username"`
-	DisplayName     string     `json:"display_name"`
-	Status          string     `json:"status"`
-	ExpiresAt       *time.Time `json:"expires_at"`
-	AccessProfileID string     `json:"access_profile_id"`
-	AuthPolicyID    string     `json:"auth_policy_id"`
-	Notes           string     `json:"notes"`
-	Tags            []string   `json:"tags"`
-	CredentialKind  string     `json:"credential_kind"`
-	Password        string     `json:"password"`
+	Username          string           `json:"username"`
+	DisplayName       string           `json:"display_name"`
+	Status            string           `json:"status"`
+	ExpiresAt         *time.Time       `json:"expires_at"`
+	AccessProfileID   string           `json:"access_profile_id"`
+	AuthPolicyID      string           `json:"auth_policy_id"`
+	Notes             string           `json:"notes"`
+	Tags              []string         `json:"tags"`
+	CredentialKind    string           `json:"credential_kind"`
+	Password          string           `json:"password"`
+	Quotas            []app.QuotaInput `json:"quotas"`
+	TrafficLimitBytes *int64           `json:"traffic_limit_bytes"`
+	QuotaPeriod       string           `json:"quota_period"`
+	QuotaAction       string           `json:"quota_action"`
+	QuotaResetAnchor  string           `json:"quota_reset_anchor"`
 }
 
 type updateUserRequest struct {
@@ -151,23 +156,49 @@ func (h *Handler) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	if req.Status == "" {
 		status = ""
 	}
+	quotas := req.Quotas
+	if req.TrafficLimitBytes != nil {
+		if len(quotas) > 0 {
+			h.writeProblem(w, r, domain.ValidationError("quotas", "provide either quotas or traffic_limit_bytes, not both"))
+			return
+		}
+		period := strings.TrimSpace(req.QuotaPeriod)
+		if period == "" {
+			period = string(domain.QuotaTotal)
+		}
+		action := strings.TrimSpace(req.QuotaAction)
+		if action == "" {
+			action = string(domain.QuotaActionBlockAuth)
+		}
+		anchor := strings.TrimSpace(req.QuotaResetAnchor)
+		if anchor == "" {
+			anchor = "1970-01-01T00:00:00Z"
+		}
+		quotas = []app.QuotaInput{{
+			Period: period, LimitBytes: *req.TrafficLimitBytes, ResetAnchor: anchor, Action: action,
+		}}
+	}
 	result, err := h.svc.CreateUser(r.Context(), principalFromContext(r.Context()), app.CreateUserInput{
 		Username: req.Username, DisplayName: req.DisplayName, Status: status, ExpiresAt: req.ExpiresAt,
 		AccessProfileID: req.AccessProfileID, AuthPolicyID: req.AuthPolicyID, Notes: req.Notes, Tags: req.Tags,
-		CredentialKind: domain.UserCredentialKind(req.CredentialKind), Password: req.Password,
+		CredentialKind: domain.UserCredentialKind(req.CredentialKind), Password: req.Password, Quotas: quotas,
 	})
 	if err != nil {
 		h.writeProblem(w, r, err)
 		return
 	}
-	w.Header().Set("Location", "/api/v1/users/"+string(result.User.ID))
-	writeJSON(w, http.StatusCreated, map[string]any{
+	response := map[string]any{
 		"user":                   userDTOFrom(app.UserView{User: result.User}),
 		"credential":             credentialDTOFrom(result.Credential),
 		"secret":                 result.Secret,
 		"secret_shown":           result.SecretShown,
 		"secret_shown_once_only": result.SecretShown,
-	})
+	}
+	if len(result.Quotas) > 0 {
+		response["quotas"] = result.Quotas
+	}
+	w.Header().Set("Location", "/api/v1/users/"+string(result.User.ID))
+	writeJSON(w, http.StatusCreated, response)
 }
 
 func (h *Handler) handleGetUser(w http.ResponseWriter, r *http.Request) {

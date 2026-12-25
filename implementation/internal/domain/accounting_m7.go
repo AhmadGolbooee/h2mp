@@ -532,6 +532,13 @@ type UsageBucketRow struct {
 	RxBytes     int64     `json:"rx_bytes"`
 }
 
+// UsageUserDirectionTotal is per-user accepted traffic totals over a window.
+type UsageUserDirectionTotal struct {
+	UserID  ID    `json:"user_id"`
+	TxBytes int64 `json:"tx_bytes"`
+	RxBytes int64 `json:"rx_bytes"`
+}
+
 // UsageFilter selects usage buckets for aggregation/export.
 type UsageFilter struct {
 	UserID     *ID

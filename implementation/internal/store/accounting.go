@@ -23,6 +23,7 @@ type AccountingRepository interface {
 	// Usage aggregation/reset markers.
 	UsageBytes(ctx context.Context, scope domain.TenantScope, userID domain.ID, start, end *time.Time) (int64, error)
 	UsageDirectionTotals(ctx context.Context, scope domain.TenantScope, start, end *time.Time) (txBytes, rxBytes int64, err error)
+	UsageDirectionTotalsByUser(ctx context.Context, scope domain.TenantScope, userID *domain.ID, serverID *domain.ID, start, end *time.Time) ([]domain.UsageUserDirectionTotal, error)
 	LatestUsageEventAt(ctx context.Context, scope domain.TenantScope, userID domain.ID) (*time.Time, error)
 	LatestUsageReset(ctx context.Context, scope domain.TenantScope, userID domain.ID) (*time.Time, error)
 	InsertUsageReset(ctx context.Context, scope domain.TenantScope, reset domain.UsageReset) error

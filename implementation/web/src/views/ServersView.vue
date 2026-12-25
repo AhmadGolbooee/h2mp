@@ -1,13 +1,13 @@
 ﻿<script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, errorMessage } from '@/api/client'
-import type { Backup, ServerInfo } from '@/api/types'
+import type { Backup, NodeLive, ServerInfo } from '@/api/types'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
-import { formatBytes, formatDateTime, formatRelative } from '@/utils/format'
+import { formatBytes, formatDateTime, formatRate, formatRelative } from '@/utils/format'
 
 interface ManagedServer extends ServerInfo {
   location?: string
@@ -34,6 +34,12 @@ const form = ref({ name: '', location: '', tags: '' })
 const enrollment = ref<EnrollmentToken | null>(null)
 const tokenOpen = ref(false)
 
+const liveByServer = ref<Record<string, NodeLive>>({})
+const liveOpen = ref(false)
+const liveServer = ref<ManagedServer | null>(null)
+const liveError = ref('')
+let liveTimer: number | undefined
+
 const nodeBackupsOpen = ref(false)
 const nodeBackupServer = ref<ManagedServer | null>(null)
 const nodeBackups = ref<Backup[]>([])
@@ -52,16 +58,43 @@ const localCount = computed(() => servers.value.filter((s) => s.kind === 'local'
 const remoteCount = computed(() => servers.value.filter((s) => s.kind === 'remote').length)
 const onlineCount = computed(() => servers.value.filter((s) => s.status === 'online').length)
 
+async function loadLive() {
+  try {
+    const results = await Promise.allSettled(servers.value.map(async (server) => {
+      const data = await api.get<NodeLive>(`/servers/${server.server_id}/live`)
+      liveByServer.value = { ...liveByServer.value, [server.server_id]: data }
+    }))
+    if (liveServer.value) {
+      const current = liveByServer.value[liveServer.value.server_id]
+      if (!current) { liveError.value = 'Unable to load live stats for this node.'; return }
+      liveError.value = ''
+    }
+    const failures = results.filter((r) => r.status === 'rejected').length
+    if (failures === results.length && results.length > 0 && !liveError.value) {
+      liveError.value = 'Live node statistics are unavailable.'
+    }
+  } catch {
+    liveError.value = 'Live node statistics are unavailable.'
+  }
+}
 async function load() {
   loading.value = true
   error.value = ''
   try {
     servers.value = (await api.get<{ items: ManagedServer[] }>('/servers')).items || []
+    await loadLive()
   } catch (err) {
     error.value = errorMessage(err)
   } finally {
     loading.value = false
   }
+}
+function liveFor(serverId: string): NodeLive | undefined { return liveByServer.value[serverId] }
+function openLive(server: ManagedServer) {
+  liveServer.value = server
+  liveError.value = ''
+  liveOpen.value = true
+  void loadLive()
 }
 function openCreate() {
   form.value = { name: '', location: '', tags: '' }
@@ -203,7 +236,11 @@ async function executeNodeRestore() {
     await loadNodeBackups()
   } catch (err) { nodeRestoreError.value = errorMessage(err) } finally { nodeRestoreBusy.value = false }
 }
-onMounted(load)
+onMounted(() => {
+  void load()
+  liveTimer = window.setInterval(() => { if (servers.value.length > 0) void loadLive() }, 5000)
+})
+onUnmounted(() => { if (liveTimer) window.clearInterval(liveTimer) })
 </script>
 
 <template>
@@ -222,7 +259,7 @@ onMounted(load)
     <AppSkeleton v-if="loading && servers.length === 0" :rows="6" />
     <div v-else class="card">
       <div class="table-wrap"><table class="table">
-        <thead><tr><th>Server</th><th>Kind</th><th>Status</th><th>Agent / certificate</th><th>Instances</th><th>Last seen</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Server</th><th>Kind</th><th>Status</th><th>Agent / certificate</th><th>Instances</th><th>Connected users</th><th>Live traffic (total)</th><th>Last seen</th><th>Actions</th></tr></thead>
         <tbody>
           <tr v-for="server in servers" :key="server.server_id">
             <td><span class="strong">{{ server.name }}</span><div class="small muted mono">{{ server.server_id }}</div><div v-if="server.location" class="small muted">{{ server.location }}</div></td>
@@ -235,15 +272,31 @@ onMounted(load)
               <div v-if="server.core_agent_version" class="muted">core-agent {{ server.core_agent_version }}</div>
             </td>
             <td><span class="strong">{{ (server.instance_ids || []).length }}</span><div v-for="id in (server.instance_ids || []).slice(0, 3)" :key="id" class="small mono muted">{{ id.slice(0, 8) }}</div></td>
+            <td class="small">
+              <template v-if="liveFor(server.server_id)">
+                <span class="strong">{{ liveFor(server.server_id)!.connected_users }}</span> user(s)
+                <div class="muted">{{ liveFor(server.server_id)!.connected_connections }} connection(s)</div>
+                <div v-if="liveFor(server.server_id)!.online_data_stale" class="text-danger">online evidence stale</div>
+              </template>
+              <span v-else class="muted">-</span>
+            </td>
+            <td class="small">
+              <template v-if="liveFor(server.server_id)">
+                <div>Upload: <span class="strong">{{ formatRate(liveFor(server.server_id)!.total_upload_bytes_per_second) }}</span></div>
+                <div>Download: <span class="strong">{{ formatRate(liveFor(server.server_id)!.total_download_bytes_per_second) }}</span></div>
+              </template>
+              <span v-else class="muted">-</span>
+            </td>
             <td class="small muted">{{ server.last_seen_at ? formatRelative(server.last_seen_at) : 'never' }}<div>{{ server.last_seen_at ? formatDateTime(server.last_seen_at) : '' }}</div></td>
             <td><div class="row gap-1">
+              <button type="button" class="btn btn-sm" @click="openLive(server)">Live info</button>
               <button v-if="server.kind === 'remote' && server.status === 'pending' && auth.can('enrollment:create')" type="button" class="btn btn-sm" :disabled="busy" @click="createToken(server)">Enrollment token</button>
               <button v-if="server.kind === 'remote' && server.status !== 'revoked' && auth.can('backup:read')" type="button" class="btn btn-sm" :disabled="busy" @click="openNodeBackups(server)">Node backups</button>
               <button v-if="server.kind === 'remote' && server.status !== 'revoked' && auth.can('server:write')" type="button" class="btn btn-sm btn-danger" :disabled="busy" @click="revoke(server)">Revoke</button>
               <button v-if="server.kind === 'remote' && server.status !== 'revoked' && auth.can('server:delete')" type="button" class="btn btn-sm btn-danger" :disabled="busy" @click="decommission(server)">Decommission</button>
             </div></td>
           </tr>
-          <tr v-if="servers.length === 0"><td colspan="7" class="table-empty">No servers yet.</td></tr>
+          <tr v-if="servers.length === 0"><td colspan="9" class="table-empty">No servers yet.</td></tr>
         </tbody>
       </table></div>
       <div class="card-body small muted">Remote Agent management is outbound-only: no inbound SSH or agent listener is required on a node. A stale heartbeat is shown as offline, never online. Enrollment tokens are displayed once and stored only as keyed hashes.</div>
@@ -266,6 +319,34 @@ onMounted(load)
         <div class="form-field"><label>Enrollment token</label><pre class="mono selectable token-box">{{ enrollment.token }}</pre></div>
       </div>
       <template #footer><button type="button" class="btn" @click="tokenOpen = false">Close</button><button type="button" class="btn btn-primary" @click="copyToken">Copy token</button></template>
+    </AppModal>
+
+    <AppModal :open="liveOpen" :title="`Live node info - ${liveServer?.name || ''}`" size="lg" @close="liveOpen = false">
+      <div v-if="liveError" class="alert-banner danger mb-3">{{ liveError }}</div>
+      <template v-if="liveServer && liveFor(liveServer.server_id)">
+        <div class="grid grid-3 mb-3">
+          <div class="card kpi-card"><div class="kpi-label">Connected users</div><div class="kpi-value">{{ liveFor(liveServer.server_id)!.connected_users }}</div><div class="kpi-meta">{{ liveFor(liveServer.server_id)!.connected_connections }} connection(s)</div></div>
+          <div class="card kpi-card"><div class="kpi-label">Total upload</div><div class="kpi-value small-title">{{ formatRate(liveFor(liveServer.server_id)!.total_upload_bytes_per_second) }}</div><div class="kpi-meta">{{ liveFor(liveServer.server_id)!.window_seconds }}s window</div></div>
+          <div class="card kpi-card"><div class="kpi-label">Total download</div><div class="kpi-value small-title">{{ formatRate(liveFor(liveServer.server_id)!.total_download_bytes_per_second) }}</div><div class="kpi-meta">Sampled {{ formatRelative(liveFor(liveServer.server_id)!.sampled_at) }}</div></div>
+        </div>
+        <div v-if="liveFor(liveServer.server_id)!.online_data_stale" class="alert-banner warning mb-3">Some online session evidence for this node is stale and was excluded from the connected-user count. Traffic rates come only from accepted accounting events in the last {{ liveFor(liveServer.server_id)!.window_seconds }} seconds.</div>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>User</th><th>Instances</th><th>Connections</th><th>Upload</th><th>Download</th><th>Total rate</th></tr></thead>
+          <tbody>
+            <tr v-for="u in liveFor(liveServer.server_id)!.users" :key="u.user_id">
+              <td><span class="strong">{{ u.username }}</span><div class="small mono muted">{{ u.user_id.slice(0, 8) }}</div></td>
+              <td class="small"><span v-for="inst in u.instances" :key="inst" class="tag">{{ inst }}</span><span v-if="u.instances.length === 0" class="muted">-</span></td>
+              <td>{{ u.online_connections }}</td>
+              <td>{{ formatRate(u.upload_bytes_per_second) }}</td>
+              <td>{{ formatRate(u.download_bytes_per_second) }}</td>
+              <td>{{ formatRate(u.upload_bytes_per_second + u.download_bytes_per_second) }}</td>
+            </tr>
+            <tr v-if="liveFor(liveServer.server_id)!.users.length === 0"><td colspan="6" class="table-empty">No connected users or recent traffic on this node.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="small muted mt-2">Rates are computed from per-user accepted traffic events in the last {{ liveFor(liveServer.server_id)!.window_seconds }} seconds divided by the window length. Auto-refreshes every 5 seconds while this page is open.</div>
+      </template>
+      <template #footer><button type="button" class="btn" :disabled="!liveServer" @click="liveServer && loadLive()">Refresh now</button><button type="button" class="btn btn-primary" @click="liveOpen = false">Close</button></template>
     </AppModal>
 
     <AppModal :open="nodeBackupsOpen" :title="`Node backups - ${nodeBackupServer?.name || ''}`" size="lg" @close="nodeBackupsOpen = false">

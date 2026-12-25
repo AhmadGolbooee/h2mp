@@ -99,6 +99,17 @@ export interface ConfigMeta {
 export interface InstanceList { items: InstanceView[]; next_cursor?: string }
 export interface ServerInfo { server_id: string; tenant_id: string; name: string; kind: string; status: string; agent_id?: string; instance_ids: string[] }
 export interface ServerHealth { server_id: string; status: string; agent?: Record<string, any>; instance_count: number; running_count: number }
+export interface NodeLiveUser {
+  user_id: string; username: string; instances: string[]; online_connections: number
+  upload_bytes_per_second: number; download_bytes_per_second: number
+  tx_bytes_window: number; rx_bytes_window: number
+}
+export interface NodeLive {
+  server_id: string; server_name: string; sampled_at: string; window_seconds: number
+  connected_users: number; connected_connections: number
+  total_upload_bytes_per_second: number; total_download_bytes_per_second: number
+  online_observed_at?: string | null; online_data_stale: boolean; users: NodeLiveUser[]
+}
 export interface SystemHealth { status: string; version: string; bootstrapped: boolean; schema_version?: number; database: string; local_server?: ServerInfo }
 export interface SystemSettings {
   monitoring_enabled: boolean; metrics_retention_days: number; alert_eval_interval_seconds: number
@@ -113,7 +124,16 @@ export interface Subscription {
   created_at: string; updated_at: string; version: number
   url_path?: string; url_paths?: Record<string, string>
 }
-export interface SubscriptionSecret { subscription: Subscription; token?: string; url_path?: string; secret_shown?: boolean }
+export interface SubscriptionSecret { subscription: Subscription; token?: string; url_path?: string; url_paths?: Record<string, string>; secret_shown?: boolean }
+export interface SubscriptionQuotaUsage {
+  period: string; action: string; limit_bytes: number; used_bytes: number; reserved_bytes: number
+  remaining_bytes: number; exhausted: boolean; window_start?: string | null; window_end?: string | null
+}
+export interface SubscriptionUsage {
+  upload_bytes: number; download_bytes: number; used_bytes: number; total_bytes?: number
+  remaining_bytes?: number | null; has_quota: boolean; quota_period?: string; quota_action?: string
+  quotas: SubscriptionQuotaUsage[]; expires_at?: string | null; window_start?: string | null; window_end?: string | null
+}
 export interface SubscriptionPlan {
   id: string; name: string; description: string; access_profile_id: string; formats: string[]; expires_in_days?: number | null
   quotas: Array<{ period: string; limit_bytes: number; reset_anchor: string; action: string; enabled: boolean }>; created_at: string; updated_at: string; version: number

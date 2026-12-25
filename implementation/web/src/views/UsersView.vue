@@ -50,7 +50,7 @@ const totalInfo = computed(() => `${users.value.length} user(s) on this page`)
 const createOpen = ref(false)
 const saving = ref(false)
 const formError = ref('')
-const newUser = ref({ username: '', display_name: '', access_profile_id: '', auth_policy_id: '', status: '', expires_at: '', notes: '', tags: '', credential_kind: 'userpass' })
+const newUser = ref({ username: '', display_name: '', access_profile_id: '', auth_policy_id: '', status: '', expires_at: '', notes: '', tags: '', credential_kind: 'userpass', quota_enabled: false, quota_period: 'total', quota_limit_gb: 10, quota_action: 'block_auth' })
 const secretModal = ref(false)
 const secretValue = ref('')
 const secretTitle = ref('Credential secret')
@@ -135,7 +135,7 @@ function saveColumns() {
 
 function openCreate() {
   formError.value = ''
-  newUser.value = { username: '', display_name: '', access_profile_id: profiles.value.find((p) => p.is_default)?.id || profiles.value[0]?.id || '', auth_policy_id: '', status: '', expires_at: '', notes: '', tags: '', credential_kind: 'userpass' }
+  newUser.value = { username: '', display_name: '', access_profile_id: profiles.value.find((p) => p.is_default)?.id || profiles.value[0]?.id || '', auth_policy_id: '', status: '', expires_at: '', notes: '', tags: '', credential_kind: 'userpass', quota_enabled: false, quota_period: 'total', quota_limit_gb: 10, quota_action: 'block_auth' }
   createOpen.value = true
 }
 async function createUser() {
@@ -157,6 +157,18 @@ async function createUser() {
   if (newUser.value.status) body.status = newUser.value.status
   if (newUser.value.expires_at) body.expires_at = new Date(newUser.value.expires_at).toISOString()
   if (newUser.value.tags.trim()) body.tags = newUser.value.tags.split(',').map((t) => t.trim()).filter(Boolean)
+  if (newUser.value.quota_enabled) {
+    const gb = Number(newUser.value.quota_limit_gb)
+    if (!Number.isFinite(gb) || gb < 0) { formError.value = 'Traffic limit must be a non-negative number of GiB'; return }
+    const anchor = new Date().toISOString().slice(0, 10) + 'T00:00:00Z'
+    body.quotas = [{
+      period: newUser.value.quota_period,
+      limit_bytes: Math.round(gb * 1024 * 1024 * 1024),
+      reset_anchor: anchor,
+      action: newUser.value.quota_action,
+      enabled: true,
+    }]
+  }
   saving.value = true
   try {
     const result = await api.post<any>('/users', body)
@@ -349,6 +361,15 @@ onMounted(async () => {
         <div class="form-field"><label for="u-expires">Account expires (optional)</label><input id="u-expires" v-model="newUser.expires_at" type="datetime-local" class="input" /><span class="form-help">Independent from subscription expiration.</span></div>
         <div class="form-field"><label for="u-tags">Tags (comma separated)</label><input id="u-tags" v-model="newUser.tags" class="input" placeholder="vip, team-a" /></div>
         <div class="form-field full"><label for="u-notes">Internal notes</label><textarea id="u-notes" v-model="newUser.notes" class="textarea" /></div>
+      </div>
+      <div v-if="auth.can('quota:write')" class="stack-sm mt-3">
+        <label class="checkbox-row"><input v-model="newUser.quota_enabled" type="checkbox" /> Set a traffic usage limit at creation</label>
+        <div v-if="newUser.quota_enabled" class="form-grid">
+          <div class="form-field"><label for="u-quota-period">Quota period</label><select id="u-quota-period" v-model="newUser.quota_period" class="select"><option value="total">Total (one-time allowance)</option><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="daily">Daily</option></select></div>
+          <div class="form-field"><label for="u-quota-limit">Traffic limit (GiB)</label><input id="u-quota-limit" v-model="newUser.quota_limit_gb" type="number" min="0" step="0.1" class="input" /><span class="form-help">Decimal GiB allowed. 0 makes the quota immediately exhausted.</span></div>
+          <div class="form-field"><label for="u-quota-action">When limit is reached</label><select id="u-quota-action" v-model="newUser.quota_action" class="select"><option value="block_auth">Block authentication and subscription (block_auth)</option><option value="disable">Disable user (disable)</option><option value="notify_only">Notify only (do not block)</option></select></div>
+        </div>
+        <div class="small muted">The subscription link reports used and total traffic through the standard <span class="mono">Subscription-Userinfo</span> header, and the usage endpoint <span class="mono">/sub/v1/&lt;token&gt;/usage</span> is available to the user.</div>
       </div>
       <template #footer><button type="button" class="btn" @click="createOpen = false">Cancel</button><button type="button" class="btn btn-primary" :disabled="saving" @click="createUser">{{ saving ? 'Creating…' : 'Create user' }}</button></template>
     </AppModal>

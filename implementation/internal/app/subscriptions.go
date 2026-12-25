@@ -116,6 +116,7 @@ type SubscriptionRenderResult struct {
 	ContentType    string
 	Body           []byte
 	ETag           string
+	UsageHeader    string
 }
 
 func subscriptionFormatsOrProfile(profileFormats string, requested []string) (string, error) {
@@ -790,10 +791,14 @@ func (s *Service) renderSubscriptionTx(ctx context.Context, tx store.Store, scop
 	if err != nil {
 		return result, domain.ConflictError("subscription configuration could not be rendered")
 	}
+	usage, err := s.subscriptionUsageTx(ctx, tx, scope, sub, user, now)
+	if err != nil {
+		return result, err
+	}
 	sum := sha256.Sum256(body)
 	result = SubscriptionRenderResult{
 		SubscriptionID: string(sub.ID), Format: format, ContentType: contentType, Body: body,
-		ETag: `"` + hex.EncodeToString(sum[:]) + `"`,
+		ETag: `"` + hex.EncodeToString(sum[:]) + `"`, UsageHeader: usage.HeaderValue(),
 	}
 	return result, nil
 }

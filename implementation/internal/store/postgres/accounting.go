@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -1128,4 +1129,111 @@ func (r accountingRepo) UsageDirectionTotals(ctx context.Context, scope domain.T
 		return 0, 0, store.MapError(err)
 	}
 	return tx + dayTx, rx + dayRx, nil
+}
+
+func (r accountingRepo) UsageDirectionTotalsByUser(ctx context.Context, scope domain.TenantScope, userID *domain.ID, serverID *domain.ID, start, end *time.Time) ([]domain.UsageUserDirectionTotal, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	agg := map[domain.ID]*domain.UsageUserDirectionTotal{}
+	query := `SELECT user_id, COALESCE(SUM(tx_bytes),0)::BIGINT, COALESCE(SUM(rx_bytes),0)::BIGINT FROM traffic_usage_events WHERE tenant_id=$1`
+	args := []any{string(scope.TenantID)}
+	idx := 2
+	if userID != nil {
+		query += ` AND user_id=$` + itoa(idx)
+		idx++
+		args = append(args, string(*userID))
+	}
+	if serverID != nil {
+		query += ` AND server_id=$` + itoa(idx)
+		idx++
+		args = append(args, string(*serverID))
+	}
+	if start != nil {
+		query += ` AND window_start>=$` + itoa(idx)
+		idx++
+		args = append(args, start.UTC())
+	}
+	if end != nil {
+		query += ` AND window_start<$` + itoa(idx)
+		idx++
+		args = append(args, end.UTC())
+	}
+	query += ` GROUP BY user_id`
+	rows, err := r.s.q().QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	for rows.Next() {
+		var uid domain.ID
+		var tx, rx int64
+		if err := rows.Scan(&uid, &tx, &rx); err != nil {
+			_ = rows.Close()
+			return nil, store.MapError(err)
+		}
+		item := agg[uid]
+		if item == nil {
+			item = &domain.UsageUserDirectionTotal{UserID: uid}
+			agg[uid] = item
+		}
+		item.TxBytes += tx
+		item.RxBytes += rx
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	_ = rows.Close()
+	dayQuery := `SELECT b.user_id, COALESCE(SUM(b.tx_bytes),0)::BIGINT, COALESCE(SUM(b.rx_bytes),0)::BIGINT FROM traffic_usage_buckets b JOIN hysteria_instances i ON i.id=b.instance_id AND i.tenant_id=b.tenant_id WHERE b.tenant_id=$1 AND b.granularity='day'`
+	dayArgs := []any{string(scope.TenantID)}
+	dayIdx := 2
+	if userID != nil {
+		dayQuery += ` AND b.user_id=$` + itoa(dayIdx)
+		dayIdx++
+		dayArgs = append(dayArgs, string(*userID))
+	}
+	if serverID != nil {
+		dayQuery += ` AND i.server_id=$` + itoa(dayIdx)
+		dayIdx++
+		dayArgs = append(dayArgs, string(*serverID))
+	}
+	if start != nil {
+		dayQuery += ` AND b.bucket_start>=$` + itoa(dayIdx)
+		dayIdx++
+		dayArgs = append(dayArgs, start.UTC())
+	}
+	if end != nil {
+		dayQuery += ` AND b.bucket_start<$` + itoa(dayIdx)
+		dayIdx++
+		dayArgs = append(dayArgs, end.UTC())
+	}
+	dayQuery += ` GROUP BY b.user_id`
+	dayRows, err := r.s.q().QueryContext(ctx, dayQuery, dayArgs...)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer dayRows.Close()
+	for dayRows.Next() {
+		var uid domain.ID
+		var tx, rx int64
+		if err := dayRows.Scan(&uid, &tx, &rx); err != nil {
+			return nil, store.MapError(err)
+		}
+		item := agg[uid]
+		if item == nil {
+			item = &domain.UsageUserDirectionTotal{UserID: uid}
+			agg[uid] = item
+		}
+		item.TxBytes += tx
+		item.RxBytes += rx
+	}
+	if err := dayRows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]domain.UsageUserDirectionTotal, 0, len(agg))
+	for _, item := range agg {
+		out = append(out, *item)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].UserID < out[j].UserID })
+	return out, nil
 }

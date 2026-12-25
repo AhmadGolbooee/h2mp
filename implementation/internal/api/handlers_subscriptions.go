@@ -233,6 +233,9 @@ func (h *Handler) handleRenderSubscription(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *Handler) writeSubscriptionResult(w http.ResponseWriter, r *http.Request, result app.SubscriptionRenderResult, public bool) {
+	if result.UsageHeader != "" {
+		w.Header().Set("Subscription-Userinfo", result.UsageHeader)
+	}
 	if matchesETag(r.Header.Get("If-None-Match"), result.ETag) {
 		w.Header().Set("ETag", result.ETag)
 		w.Header().Set("Cache-Control", "no-store")
@@ -344,6 +347,37 @@ func (h *Handler) handlePublicSubscriptionQR(w http.ResponseWriter, r *http.Requ
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
+}
+
+func (h *Handler) handleGetSubscriptionUsage(w http.ResponseWriter, r *http.Request) {
+	id, err := parsePathID(r)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	usage, err := h.svc.GetSubscriptionUsage(r.Context(), principalFromContext(r.Context()), id)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	w.Header().Set("Subscription-Userinfo", usage.HeaderValue())
+	writeJSON(w, http.StatusOK, usage)
+}
+
+func (h *Handler) handlePublicSubscriptionUsage(w http.ResponseWriter, r *http.Request) {
+	for key := range r.URL.Query() {
+		h.writeProblem(w, r, domain.NewError(domain.ProblemInvalidQuery, "unsupported query parameter "+key))
+		return
+	}
+	usage, err := h.svc.DeliverSubscriptionUsage(r.Context(), pathParam(r, "token"))
+	if err != nil {
+		h.writeProblem(w, r, domain.NotFoundError("subscription not available"))
+		return
+	}
+	w.Header().Set("Subscription-Userinfo", usage.HeaderValue())
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	writeJSON(w, http.StatusOK, usage)
 }
 
 // Subscription render QR helper used by CLI/tests without storing tokens.

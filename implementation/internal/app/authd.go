@@ -91,6 +91,7 @@ type CreateUserInput struct {
 	Tags            []string
 	CredentialKind  domain.UserCredentialKind
 	Password        string
+	Quotas          []QuotaInput
 }
 
 // CreateUserResult returns the created user and a one-time generated secret.
@@ -99,6 +100,7 @@ type CreateUserResult struct {
 	Credential  CredentialView    `json:"credential"`
 	Secret      string            `json:"secret,omitempty"`
 	SecretShown bool              `json:"secret_shown"`
+	Quotas      []QuotaView       `json:"quotas,omitempty"`
 }
 
 // RotateCredentialResult returns the rotated credential and a one-time secret.
@@ -339,6 +341,16 @@ func (s *Service) CreateUser(ctx context.Context, principal *Principal, input Cr
 	if err != nil {
 		return result, err
 	}
+	var quotaSpecs []quotaSpec
+	if len(input.Quotas) > 0 {
+		if err := s.Authorize(ctx, principal, "quota:write"); err != nil {
+			return result, err
+		}
+		quotaSpecs, err = parseQuotaInputs(input.Quotas)
+		if err != nil {
+			return result, err
+		}
+	}
 	now := s.now()
 	userID, err := s.nextID()
 	if err != nil {
@@ -372,6 +384,16 @@ func (s *Service) CreateUser(ctx context.Context, principal *Principal, input Cr
 		if err := tx.Credentials().Create(ctx, scope, cred); err != nil {
 			return err
 		}
+		if len(quotaSpecs) > 0 {
+			createdQuotas, err := s.createUserQuotasTx(ctx, tx, scope, principal, userID, quotaSpecs, now)
+			if err != nil {
+				return err
+			}
+			result.Quotas = make([]QuotaView, 0, len(createdQuotas))
+			for _, q := range createdQuotas {
+				result.Quotas = append(result.Quotas, quotaView(q))
+			}
+		}
 		result.User = user
 		result.Credential = credentialView(cred)
 		result.Credential.RecoverableSecretShown = shown
@@ -384,7 +406,7 @@ func (s *Service) CreateUser(ctx context.Context, principal *Principal, input Cr
 			Metadata: profileAuditMetadata(map[string]any{
 				"username": username, "status": string(status), "access_profile_id": string(profile.ID),
 				"credential_kind": string(cred.Kind), "credential_version": cred.Version,
-				"secret_shown_once": shown,
+				"secret_shown_once": shown, "quota_count": len(quotaSpecs),
 			}),
 		})
 		return err

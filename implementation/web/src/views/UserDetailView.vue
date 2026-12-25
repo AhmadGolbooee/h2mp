@@ -44,6 +44,18 @@ const quotaBusy = ref(false)
 
 const user = computed(() => detail.value?.user)
 const activeSubscription = computed(() => detail.value?.subscription || null)
+const nativeFormats = ['xray', 'singbox-full', 'mihomo'] as const
+const nativeLabels: Record<string, string> = { xray: 'Xray JSON (complete)', 'singbox-full': 'sing-box JSON (complete)', mihomo: 'Mihomo YAML (complete)' }
+const subPaths = computed<Record<string, string>>(() => activeSubscription.value?.url_paths || {})
+const subDefaultUrl = computed(() => activeSubscription.value?.url_path ? absoluteUrl(activeSubscription.value.url_path) : '')
+function absoluteUrl(path: string) { return typeof window !== 'undefined' && window.location ? window.location.origin + path : path }
+function copyText(value: string, label: string) {
+  navigator.clipboard?.writeText(value).then(() => ui.success(`${label} copied`)).catch(() => ui.info('Copy unavailable'))
+}
+function copySubLinks() {
+  const lines = [subDefaultUrl.value, ...nativeFormats.filter((f) => subPaths.value[f]).map((f) => `${nativeLabels[f]}: ${absoluteUrl(subPaths.value[f] || '')}`)].filter(Boolean)
+  copyText(lines.join('\n'), 'Subscription links')
+}
 const notes = computed(() => detail.value?.notes || [])
 const groups = computed(() => detail.value?.groups || [])
 const quotas = computed(() => detail.value?.quotas || [])
@@ -269,7 +281,17 @@ onMounted(async () => { await loadReference(); await load() })
             <dt>Rotated</dt><dd>{{ formatDateTime(activeSubscription.rotated_at) }}</dd>
             <dt>Version</dt><dd>{{ activeSubscription.version }}</dd>
           </dl>
-          <div class="alert-banner mt-3">Only the token prefix is stored for display. Full tokens are shown once at creation/rotation and are never retrievable.</div>
+          <div v-if="subDefaultUrl" class="stack-sm mt-3">
+            <div class="row-between"><strong>Subscription URLs (stored encrypted)</strong><button type="button" class="btn btn-sm" @click="copySubLinks">Copy all links</button></div>
+            <div class="form-field"><label>Default URL</label><div class="row"><input class="input mono" readonly :value="subDefaultUrl" /><button type="button" class="btn btn-sm" @click="copyText(subDefaultUrl, 'Default URL')">Copy</button></div></div>
+            <div v-for="f in nativeFormats" :key="f" v-show="subPaths[f]" class="form-field">
+              <label>{{ nativeLabels[f] }}</label>
+              <div class="row"><input class="input mono" readonly :value="absoluteUrl(subPaths[f] || '')" /><button type="button" class="btn btn-sm" @click="copyText(absoluteUrl(subPaths[f] || ''), nativeLabels[f] || f)">Copy</button></div>
+            </div>
+            <div class="form-field"><label>Usage endpoint (JSON)</label><div class="row"><input class="input mono" readonly :value="`${subDefaultUrl}/usage`" /><button type="button" class="btn btn-sm" @click="copyText(`${subDefaultUrl}/usage`, 'Usage endpoint')">Copy</button></div></div>
+            <div class="small muted">Clients receive used/total/expiry traffic in the standard <span class="mono">Subscription-Userinfo</span> response header when fetching this link.</div>
+          </div>
+          <div v-else class="alert-banner warning mt-3">This legacy subscription has no stored link. Rotate it once to generate and persist Xray/sing-box/Mihomo links.</div>
         </div>
         <div v-else class="card-body"><div class="empty-state"><div class="empty-title">No active subscription</div><div>Create one from the overview tab.</div></div></div>
       </div>

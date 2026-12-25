@@ -149,6 +149,8 @@ func (h *Handler) registerRoutes() {
 		Documented: true, OperationID: "getServer", Summary: "Get server details", Tags: []string{"servers"}})
 	h.register(route{Method: http.MethodDelete, Path: "/api/v1/servers/{id}", Handler: h.handleDecommissionServer, Auth: authAny, Permission: "server:delete",
 		JSONBody: true, Documented: true, OperationID: "decommissionServer", Summary: "Decommission a remote server and revoke credentials", Tags: []string{"servers"}, RequestBody: "RevokeServerRequest"})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers/{id}/live", Handler: h.handleGetServerLive, Auth: authAny, Permission: "server:read",
+		Documented: true, OperationID: "getServerLive", Summary: "Get live connected users and per-user/total traffic rates for a node", Tags: []string{"servers"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers/{id}/health", Handler: h.handleGetServerHealth, Auth: authAny, Permission: "server:read",
 		Documented: true, OperationID: "getServerHealth", Summary: "Get server/agent health summary", Tags: []string{"servers"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/servers/{id}/agent", Handler: h.handleGetServerAgent, Auth: authAny, Permission: "server:read",
@@ -338,10 +340,14 @@ func (h *Handler) registerRoutes() {
 		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "revokeSubscription", Summary: "Revoke subscription token", Tags: []string{"subscriptions"}, SuccessStatus: http.StatusNoContent})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/subscriptions/{id}/rotate", Handler: h.handleRotateSubscription, Auth: authAny, Permission: "subscription:write",
 		Idempotent: true, CacheResponse: false, Documented: true, OperationID: "rotateSubscription", Summary: "Rotate subscription token (old link invalid)", Tags: []string{"subscriptions"}, RequestBody: "RotateSubscriptionRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/usage", Handler: h.handleGetSubscriptionUsage, Auth: authAny, Permission: "subscription:read",
+		Documented: true, OperationID: "getSubscriptionUsage", Summary: "Get subscription userinfo usage and quota state", Tags: []string{"subscriptions"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/render", Handler: h.handleRenderSubscription, Auth: authAny, Permission: "subscription:read",
 		Documented: true, OperationID: "renderSubscription", Summary: "Render subscription client configuration", Tags: []string{"subscriptions"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/render/qr", Handler: h.handleRenderSubscriptionQR, Auth: authAny, Permission: "subscription:read",
 		Documented: true, OperationID: "renderSubscriptionQR", Summary: "Render subscription URI QR PNG (authenticated preview)", Tags: []string{"subscriptions"}})
+	h.register(route{Method: http.MethodGet, Path: "/sub/v1/{token}/usage", Handler: h.handlePublicSubscriptionUsage, Auth: authPublic,
+		RateLimit: "public_subscription", Documented: true, OperationID: "getPublicSubscriptionUsage", Summary: "Public subscription usage/quota metadata and Subscription-Userinfo header", Tags: []string{"subscriptions"}})
 	h.register(route{Method: http.MethodGet, Path: "/sub/v1/{token}/qr", Handler: h.handlePublicSubscriptionQR, Auth: authPublic,
 		RateLimit: "public_subscription", Documented: true, OperationID: "getPublicSubscriptionQR", Summary: "Public subscription URI QR", Tags: []string{"subscriptions"}})
 	h.register(route{Method: http.MethodGet, Path: "/sub/v1/{token}/{format}", Handler: h.handlePublicSubscriptionFormat, Auth: authPublic,
