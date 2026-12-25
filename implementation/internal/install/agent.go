@@ -122,7 +122,7 @@ func checkNoForeignFilesAgent(opts Options) error {
 	allowed := map[string]map[string]bool{
 		opts.ConfigRoot:     {"instances": true, "certs": true, "agent.json": true, "agent-cp-ca.pem": true},
 		opts.AuthdRoot:      {"authd.json": true},
-		opts.StateRoot:      {"helper": true, "install.json": true, "upgrade-snapshots": true},
+		opts.StateRoot:      {"helper": true, "install.json": true, "upgrade-snapshots": true, "wizard-state.json": true},
 		opts.AgentStateRoot: {"tls": true, "enroll.token": true, "desired-state": true, "accounting": true, "journal.json": true, "audit-buffer.json": true, "status.json": true, "identity.json": true, "accounting-targets.json": true},
 		opts.AuthdStateRoot: {"state.json": true, "offline-accounting.json": true, "audit-queue.jsonl": true, "pki": true},
 	}
@@ -390,8 +390,11 @@ func installAgentBinaries(opts Options, v release.VerifiedBundle) error {
 		}
 	}
 	if opts.CLIBinDir != opts.BinaryRoot {
-		if err := copyFileAtomicOwned(opts, filepath.Join(v.Dir, "bin", "h2mp"), filepath.Join(opts.CLIBinDir, "h2mp"), 0o755, 0, 0); err != nil {
-			return fmt.Errorf("install CLI binary: %w", err)
+		for _, name := range []string{"h2mp", "h2mp-wizard"} {
+			src := filepath.Join(v.Dir, "bin", name)
+			if err := copyFileAtomicOwned(opts, src, filepath.Join(opts.CLIBinDir, name), 0o755, 0, 0); err != nil {
+				return fmt.Errorf("install %s binary: %w", name, err)
+			}
 		}
 	}
 	return nil
@@ -815,7 +818,9 @@ func UninstallAgent(opts Options) error {
 	}
 	_ = os.Remove(opts.BinaryRoot)
 	if opts.CLIBinDir != opts.BinaryRoot {
-		_ = os.Remove(filepath.Join(opts.CLIBinDir, "h2mp"))
+		for _, name := range []string{"h2mp", "h2mp-wizard"} {
+			_ = os.Remove(filepath.Join(opts.CLIBinDir, name))
+		}
 	}
 	_ = os.Remove(opts.MetadataPath)
 	for _, path := range []string{

@@ -274,6 +274,10 @@ const (
 	AlertCategoryAccounting = "accounting"
 	AlertCategoryOperations = "operations"
 	AlertCategorySecurity   = "security"
+	// AlertCategoryCertificateExpiry drives certificate-expiry watch rules
+	// (installer campaign G-5); findings use ListRenewalDue with the rule
+	// threshold as a day-count horizon.
+	AlertCategoryCertificateExpiry = "certificate_expiry"
 )
 
 var alertCategories = map[string]bool{

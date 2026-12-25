@@ -154,13 +154,18 @@ No GPL-3.0/unlicensed Phase 2 code was copied.
   `b7025ca7532d0affe81c5fbe6815815dd65cee341c491d9b572aec80e4d309a3`,
   fingerprint `SHA256:ee3236d336f03518e2299a0b43eb9351a24ece9925c23be2cb10f88833f9d206`);
   production signing key ceremony remains G-D10/M13 and is not claimed.
-- Deployment scripts are tested only in disposable Ubuntu 24.04 amd64 WSL2
-  environments; no production server was contacted or modified. Platform
-  limitations remain as recorded (Ubuntu 24.04 amd64 WSL2 verified only;
-  bare-metal/VPS compatible by checks but not independently verified; Debian/
-  RHEL/arm64 unsupported; `go test -race` NOT VERIFIED; public ACME staging
-  NOT VERIFIED; DNS-01 BLOCKED; panel TLS runtime/ACME deferred; full-node DR
-  not claimed; M12/M13 not implemented).
+- **Status update (1.0.0-m13.2, 2026-12-25):** the current release candidate
+  supports Linux amd64 on Ubuntu 22.04/24.04, Debian 12+ and RHEL-family 9
+  (WSL2 executable matrix; bare-metal/independent VM/arm64 remain NOT
+  VERIFIED), includes the guided installer in both signed bundles, and verified
+  P1 standalone, P2 panel-only control-plane, P3 remote node, P4 all-in-one,
+  mid-run resume, nftables preflight, real Cloudflare DNS-01/A/AAAA and Let's
+  Encrypt **staging** issuance on disposable Ubuntu 24.04 WSL VMs. `go test
+  ./...`, `go test -race ./...` and `go vet ./...` pass. M12/M13 are
+  implemented; production signing ceremony, independent penetration test,
+  Let's Encrypt production issuance, real firewall apply via the wizard stage
+  and a full VPN client handshake remain NOT VERIFIED / owner-controlled.
+  No production server was contacted or modified.
 
 M0 was stdlib-only; M1 added only the two persistence drivers and their transitive requirements. `internal/testutil/repo_constraints_test.go` enforces the module allowlist and restricts third-party imports to the corresponding adapter packages.
 

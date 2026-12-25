@@ -1,4 +1,4 @@
-# Standalone Configuration (M11)
+# Standalone Configuration (1.0.0-m13.2)
 
 H2MP Standalone (Mode A) uses fixed, validated configuration files and
 systemd units. Product binaries do not require or invoke a shell; privileged
@@ -16,6 +16,9 @@ actions are limited to fixed H2MP paths and typed Helper RPCs.
 | `/etc/h2mp/instances/<name>/config.yaml` | Generated/modified Hysteria Core config (no update-check flag is in the unit ExecStart) | `root:hysteria 0640` (helper-managed) |
 | `/etc/h2mp/instances/<name>/tls/*` | Materialised certificate/key for Core | `hysteria`-readable dirs, key `0600`, cert `0640` |
 | `/run/h2mp-authd/ca.pem` | Local authd CA exchanged for Core `SSL_CERT_FILE` | `0644`, private CA key not exposed to Core |
+| `/etc/h2mp/panel-tls/panel.crt`, `panel.key` | Wizard-managed panel TLS certificate chain and private key | `root:h2mp 0640`, dir `0750` |
+| `/etc/h2mp/server-flags.env` | Non-secret server/TLS/Agent-gateway flags (`H2MP_SERVE_*`); argv wins | `root:root 0600` |
+| `/var/lib/h2mp/agent-ca/` | Remote Agent CA (`agent-ca.crt` 0644, `agent-ca.key` 0600) | `h2mp:h2mp 0700` |
 | `/etc/systemd/system/h2mp*.service` | Hardened unit templates installed from the verified release bundle | `root:root 0644` |
 
 Generated Agent/authd configs are validated with their strict loaders. An
@@ -39,24 +42,32 @@ restore it. Paths are fixed and absolute; symlinks are rejected.
 
 ## Panel listener and TLS policy
 
-- Default unit binds `127.0.0.1:8080` (loopback HTTP). This is the only
-  supported zero-configuration Mode A listener.
+- Default unit ExecStart has no `--listen` flag, so the server binds
+  `127.0.0.1:8080` (loopback HTTP) when no flags/env/TLS are configured.
+- The guided installer (`h2mp-wizard install`) can automatically issue and wire
+  a panel certificate through Cloudflare DNS-01 (Let's Encrypt staging was
+  verified in acceptance; production is NOT VERIFIED), writing
+  `/etc/h2mp/panel-tls/` (`0750 root:h2mp`, files `0640`) and
+  `/etc/h2mp/server-flags.env` (`0600`). The flags include the TLS
+  cert/key/redirect listener and the remote Agent gateway
+  (`H2MP_SERVE_AGENT_LISTEN=0.0.0.0:8443`,
+  `H2MP_SERVE_AGENT_CA_DIR=/var/lib/h2mp/agent-ca`). Explicit `h2mp-server`
+  argv flags take precedence over the flags file; environment variables fill
+  only flags not set on the command line.
 - Non-loopback binds are refused at startup unless TLS is configured via
-  `--tls-cert`/`--tls-key` (systemd drop-in or direct server invocation). Use
-  certificate files with appropriate `0600`/`0640` permissions for service
-  user `h2mp`.
-- Recommended remote access: keep loopback binding and terminate TLS in a
-  same-host reverse proxy, optionally configuring `--trusted-proxy` for
-  forwarded client IP handling. Do not expose the loopback panel directly or
-  put it behind a plain-HTTP proxy.
-- Panel TLS runtime/ACME is deferred for M11. ACME HTTP-01 issuance for
-  managed certificates is implemented and mock-CA verified; public staging
-  issuance is NOT VERIFIED. M13 adds a DNS-01 Cloudflare adapter with encrypted
-credentials and mock-provider tests; public staging/real-zone validation
-remains NOT VERIFIED. Certificate
-  inventory private keys are envelope-encrypted; generated hot-reload
-  material is written by the Helper under the instance directory and is never
-  returned by the API.
+  `--tls-cert`/`--tls-key` (or the wizard flags file). Certificate files must
+  be readable by service user `h2mp`.
+- For manual/other-provider access, keep loopback binding and terminate TLS in
+  a same-host reverse proxy, optionally configuring `--trusted-proxy` for
+  forwarded client IP handling, or use `--no-tls` with an SSH tunnel. Do not
+  expose the loopback panel directly over plain HTTP.
+- ACME HTTP-01 issuance for managed certificates is implemented and mock-CA
+  verified; DNS-01 with the Cloudflare adapter is verified against real
+  Cloudflare + Let's Encrypt **staging** through the wizard (real production
+  issuance and real firewall apply via the wizard remain NOT VERIFIED).
+  Certificate inventory private keys are envelope-encrypted; generated
+  hot-reload material is written by the Helper under the instance directory and
+  is never returned by the API.
 
 ## Runtime sockets and peer permissions
 

@@ -348,7 +348,20 @@ func TestRemoteExpiredEnrollmentTokenAndInFlightRevocation(t *testing.T) {
 		_, err := clientA.Poll(e.ctx, hbA.AgentID, agentproto.PollRequest{WaitSeconds: 1, MaxItems: 1})
 		done <- err
 	}()
-	time.Sleep(200 * time.Millisecond)
+	// Deterministic synchronization: wait until the gateway has actually
+	// admitted the poll (acquirePoll bumps the per-Agent active count) so the
+	// revocation is guaranteed to race the in-flight long-poll, not the
+	// request start. A fixed sleep here let the poll finish before revocation
+	// under full-suite race load; ActivePollCount is the exported in-flight
+	// signal for exactly this purpose. The deadline below is a test liveness
+	// bound only; it does not change any production timeout.
+	activeDeadline := time.Now().Add(10 * time.Second)
+	for e.gateway.ActivePollCount(hbA.AgentID) == 0 {
+		if time.Now().After(activeDeadline) {
+			t.Fatalf("in-flight poll never became active: active=%d", e.gateway.ActivePollCount(hbA.AgentID))
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	if _, err := e.svc.RevokeServerAgent(e.ctx, e.principal, serverA, "revoke_inflight"); err != nil {
 		t.Fatal(err)
 	}

@@ -90,7 +90,7 @@ func (p *CloudflareProvider) do(ctx context.Context, method, path string, body a
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return errors.New("DNS provider request failed")
+		return fmt.Errorf("DNS provider request failed: %w", err)
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -137,7 +137,7 @@ func (p *CloudflareProvider) CreateTXT(ctx context.Context, fqdn, value string) 
 			ID string `json:"id"`
 		} `json:"result"`
 	}
-	if err := p.do(ctx, http.MethodPost, "/zones/"+url.PathEscape(zoneID)+"/records", map[string]any{
+	if err := p.do(ctx, http.MethodPost, "/zones/"+url.PathEscape(zoneID)+"/dns_records", map[string]any{
 		"type": "TXT", "name": fqdn, "content": value, "ttl": 120,
 	}, &out); err != nil {
 		return DNSRecord{}, err
@@ -152,7 +152,7 @@ func (p *CloudflareProvider) DeleteTXT(ctx context.Context, record DNSRecord) er
 	if record.ZoneID == "" || record.RecordID == "" {
 		return errors.New("DNS record reference is incomplete")
 	}
-	return p.do(ctx, http.MethodDelete, "/zones/"+url.PathEscape(record.ZoneID)+"/records/"+url.PathEscape(record.RecordID), nil, nil)
+	return p.do(ctx, http.MethodDelete, "/zones/"+url.PathEscape(record.ZoneID)+"/dns_records/"+url.PathEscape(record.RecordID), nil, nil)
 }
 
 // DNS01Request is a bounded ACME DNS-01 request.
@@ -212,7 +212,13 @@ func IssueDNS01(ctx context.Context, accountKey crypto.Signer, req DNS01Request)
 		return result, fmt.Errorf("ACME directory discovery failed: %w", err)
 	}
 	if _, err := client.Register(ctx, &xacme.Account{Contact: []string{"mailto:" + contact}}, func(string) bool { return true }); err != nil {
-		return result, fmt.Errorf("ACME account registration failed: %w", err)
+		// The stored account key may already be registered with the CA (e.g. a
+		// previous issuance attempt registered the account but failed later).
+		// x/crypto has then already cached the account KID on the client, so
+		// continuing is safe and makes issuance retryable.
+		if !errors.Is(err, xacme.ErrAccountAlreadyExists) {
+			return result, fmt.Errorf("ACME account registration failed: %w", err)
+		}
 	}
 	order, err := client.AuthorizeOrder(ctx, xacme.DomainIDs(req.Domains...))
 	if err != nil {
@@ -289,19 +295,50 @@ func waitDNS01Propagation(ctx context.Context, fqdn, value string, timeout time.
 	if os.Getenv("H2MP_ACME_SKIP_DNS_PROPAGATION") == "1" {
 		return nil
 	}
+	// Query the zone's authoritative nameservers directly: a recursive
+	// resolver can cache the NXDOMAIN it saw immediately after the provider
+	// created the record (negative TTL is commonly minutes), which would make
+	// the whole wait fail even though the record is published. The default
+	// resolver stays as a fallback when NS discovery is unavailable.
+	resolvers := authoritativeResolvers(ctx, fqdn)
+	resolvers = append(resolvers, net.DefaultResolver)
+	// Wait a short grace period before the first lookup: providers publish a
+	// new record on their edges within a few seconds, and an immediate query
+	// can receive (and cache) the pre-publish NXDOMAIN for the zone's SOA
+	// negative TTL, which would fail the whole wait despite correct DNS.
+	grace := 8 * time.Second
+	if timeout/4 < grace {
+		grace = timeout / 4
+	}
+	if grace > 0 {
+		select {
+		case <-ctx.Done():
+			return errors.New("DNS-01 propagation cancelled")
+		case <-time.After(grace):
+		}
+	}
 	deadline := time.Now().Add(timeout)
+	var lastErr error
 	for {
-		lookupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		records, err := net.DefaultResolver.LookupTXT(lookupCtx, fqdn)
-		cancel()
-		if err == nil {
-			for _, rec := range records {
-				if rec == value {
-					return nil
+		for _, resolver := range resolvers {
+			lookupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			records, err := resolver.LookupTXT(lookupCtx, fqdn)
+			cancel()
+			if err == nil {
+				for _, rec := range records {
+					if rec == value {
+						return nil
+					}
 				}
+				lastErr = fmt.Errorf("TXT records present but challenge value not matched (%d records)", len(records))
+			} else {
+				lastErr = err
 			}
 		}
 		if time.Now().After(deadline) {
+			if lastErr != nil {
+				return fmt.Errorf("DNS-01 TXT propagation timed out (resolvers=%d, last lookup: %v)", len(resolvers), lastErr)
+			}
 			return errors.New("DNS-01 TXT propagation timed out")
 		}
 		select {
@@ -310,4 +347,56 @@ func waitDNS01Propagation(ctx context.Context, fqdn, value string, timeout time.
 		case <-time.After(2 * time.Second):
 		}
 	}
+}
+
+// authoritativeResolvers discovers the authoritative nameservers for fqdn and
+// returns resolvers that query them directly (bypassing recursive caches).
+func authoritativeResolvers(ctx context.Context, fqdn string) []*net.Resolver {
+	labels := strings.Split(strings.TrimSuffix(fqdn, "."), ".")
+	for i := 0; i < len(labels)-1; i++ {
+		candidate := strings.Join(labels[i:], ".")
+		nsCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		nsList, err := net.DefaultResolver.LookupNS(nsCtx, candidate)
+		cancel()
+		if err != nil || len(nsList) == 0 {
+			continue
+		}
+		out := make([]*net.Resolver, 0, len(nsList))
+		for _, ns := range nsList {
+			host := strings.TrimSuffix(ns.Host, ".")
+			if host == "" {
+				continue
+			}
+			// Resolve NS hostnames to concrete addresses ourselves and query
+			// IPv4 addresses first: on IPv4-only hosts (common for servers)
+			// the resolver's hostname dial may select an unreachable IPv6
+			// address, and UDP dialing does not iterate all addresses.
+			hostCtx, cancelLookup := context.WithTimeout(ctx, 4*time.Second)
+			addrs, lookupErr := net.DefaultResolver.LookupIPAddr(hostCtx, host)
+			cancelLookup()
+			if lookupErr != nil || len(addrs) == 0 {
+				continue
+			}
+			for _, want4 := range []bool{true, false} {
+				for _, ia := range addrs {
+					is4 := ia.IP.To4() != nil
+					if is4 != want4 || ia.IP.IsUnspecified() || ia.IP.IsMulticast() || ia.IP.IsLinkLocalUnicast() {
+						continue
+					}
+					ip := ia.IP
+					out = append(out, &net.Resolver{
+						PreferGo: true,
+						Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+							d := net.Dialer{Timeout: 4 * time.Second}
+							return d.DialContext(ctx, network, net.JoinHostPort(ip.String(), "53"))
+						},
+					})
+				}
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return nil
 }

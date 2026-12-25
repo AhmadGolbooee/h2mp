@@ -34,9 +34,9 @@ const (
 func RequiredBundleBinaries(channel string) ([]string, error) {
 	switch channel {
 	case ChannelStandalone:
-		return []string{"h2mp", "h2mp-server", "h2mp-agent", "h2mp-helper", "h2mp-authd"}, nil
+		return []string{"h2mp", "h2mp-server", "h2mp-agent", "h2mp-helper", "h2mp-authd", "h2mp-wizard"}, nil
 	case ChannelAgent:
-		return []string{"h2mp", "h2mp-agent", "h2mp-helper", "h2mp-authd"}, nil
+		return []string{"h2mp", "h2mp-agent", "h2mp-helper", "h2mp-authd", "h2mp-wizard"}, nil
 	default:
 		return nil, fmt.Errorf("%w: unsupported channel %q", ErrInvalidManifest, channel)
 	}

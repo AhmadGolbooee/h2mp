@@ -1,51 +1,100 @@
-# H2MP 1.0.0-m13 Release Notes — Hardening, Release Validation and MCPR
+# H2MP 1.0.0-m13.2 Release Candidate Notes — Hardening, Guided Installer and Release Preparation
 
-## Scope
+## Release identifier and status
 
-This M13 release candidate follows the completed M12 centralized/Mode B
-baseline and preserves both Standalone (Mode A) and Centralized (Mode B)
-profiles of the same binaries. M13 is a hardening, verification, remediation,
-documentation and release-engineering milestone; it adds no P2/P3 product
-features and keeps the pinned official Hysteria 2 Core v2.14.1 unchanged.
+- **Version:** `1.0.0-m13.2`
+- **Channel:** `standalone` (`h2mp-1.0.0-m13.2-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m13.2-linux-amd64`), Linux `amd64`.
+- **Schema:** 12.
+- **Status:** local release candidate prepared for evaluation — **not
+  published**. No Git tag, GitHub release or upload was created.
+- **Signing:** signed with a disposable campaign Ed25519 key outside the
+  repository. The production signing-key ceremony and out-of-band trust-root
+  distribution remain owner-controlled steps (`release-ceremony.md`).
+- **Baseline:** builds on the M13 hardening candidate (`1.0.0-m13` /
+  `1.0.0-m13.1` rehearsals, schema 12) and adds the guided installer
+  (`h2mp-wizard`) and release-preparation work below. Published tags
+  `v1.0.0-m11` and `v1.0.0-m11.1` remain unchanged.
 
-## M13 changes
+## What changed in 1.0.0-m13.2
 
-- **Distribution matrix expansion (amd64):** the Standalone/Agent installer now
+- **Guided installer (`h2mp-wizard`) in both signed bundles:** `bin/h2mp-wizard`
+  is built, signed, verified and installed to `/usr/local/bin/h2mp-wizard`.
+  `h2mp-wizard version` reports the release version; the wizard self-bootstraps
+  the verified `h2mp-helper` from the bundle (no manual copy on fresh hosts or
+  after purge) and is used for `install` and `enroll --node-side`.
+- **Four installation profiles:**
+  - `standalone` and `all-in-one`: full stack (panel, local Agent, Hysteria
+    core, instance units).
+  - `control-plane`: genuine **panel-only** install via helper `--panel-only`
+    (owner decision D4 resolved): only `h2mp`, `h2mp-helper`, `h2mp-authd`,
+    `h2mp-server`; no `h2mp-agent` binary/config/state/unit, no Hysteria core,
+    no `h2mp-instance@.service`. `h2mp-helper doctor` validates the panel-only
+    layout (34 checks).
+  - Remote Node: agent-only bundle with `enroll --node-side`; the agent bundle
+    contains no `h2mp-server` binary or unit.
+- **Automatic panel TLS via Cloudflare DNS-01:** the wizard runs a live
+  Cloudflare zone/DNS permission preflight before storing the token, stores the
+  token encrypted through the panel API, issues the panel certificate through
+  Let's Encrypt (DNS-01), writes `/etc/h2mp/panel-tls/` (`0750 root:h2mp`,
+  files `0640`) and `/etc/h2mp/server-flags.env`, restarts the server, verifies
+  HTTPS + HSTS and the HTTP→HTTPS redirect, and wires the remote Agent gateway
+  (`0.0.0.0:8443`, `/var/lib/h2mp/agent-ca`). `--staging` is recommended for
+  first validation.
+- **Real Cloudflare DNS-01 and A/AAAA automation:** Cloudflare `/dns_records`
+  paths fixed; ACME account registration idempotent; DNS-01 propagation checks
+  query authoritative nameservers by concrete IPv4 address with an 8s grace
+  period; A/AAAA upsert is opt-in, idempotent, conflict-safe (409 on different
+  content), rejects private/loopback/link-local IPv4 and offers AAAA only after
+  a strict global IPv6 + outbound `tcp6` reachability check. Real Cloudflare
+  API and Let's Encrypt **staging** were exercised end-to-end; Let's Encrypt
+  production remains **NOT VERIFIED**.
+- **Durable resume:** state is persisted atomically after each stage/milestone
+  (`install`, `login`, `dns`, `certificate`, `tls`, `firewall`, `report`); a
+  rerun skips completed stages, re-authenticates with the rotated password
+  without repeating rotation, and allows the panel to keep port 8080 occupied.
+  `--upgrade` forces the upgrade path on a completed install.
+- **Prerequisites and precedence:** `nftables` is checked in stage 0 with a
+  distro install hint before any mutation; `h2mp-server.service` ExecStart no
+  longer hard-codes `--listen`; explicit argv flags win over
+  `server-flags.env` (even at default values) and environment variables fill
+  unset flags.
+- **Fixes:** panel `WriteTimeout` 150s for synchronous ACME issuance;
+  `CAP_NET_BIND_SERVICE` for public port 443; panel-TLS file ownership;
+  HTTPS-check retry; `enroll --node-side` dispatch; wizard borrowed-fd flake
+  fix; FixedClock mock CA tests.
+- **Documentation:** installation-first root README, updated standalone/first-run/
+  upgrade/backup/troubleshooting/platform/known-limitations/release docs, and
+  honest recording of unverified production behavior.
+
+## M13 baseline changes preserved
+
+- **Distribution matrix expansion (amd64):** the Standalone/Agent installer
   accepts Ubuntu 22.04/24.04 LTS, Debian 12+ and RHEL-family 9
   (RHEL/Rocky/Alma/CentOS 9) on Linux amd64 with systemd >= 249; unsupported
-  OS/version/architecture still fails closed. Verified with signed install,
-  upgrade, downgrade refusal, helper/doctor, systemd hardening, nftables
-  preservation, real pinned Core/client E2E, purge uninstall and WSL
-  reboot-persistence on Ubuntu 24.04, Ubuntu 22.04, Debian 12 and Rocky 9.
-- **Retention safety:** backup deletion/expiry now fails honestly when archive
-  removal or metadata update fails instead of marking a backup deleted while
-  its archive remains; regression tests cover expired-backup cleanup and
-  removal-failure behavior.
-- **Reliability/operability:** documented M13 verification for disk-full
-  behavior, storage sizing, PostgreSQL backup/restore/PITR, clean-host DR,
-  multi-node outage/reconnect, signing/provenance and security regression.
-- **Post-audit M13 remediation (schema 12):** closes the documented P0/P1
-  implementation gaps:
-  - minimal external webhook alert channel with encrypted signing secret,
-    SSRF/DNS-rebinding/redirect protections, retry/backoff/dead-letter,
-    test-send and delivery history (`G-B21`/`PANEL-14` P1 minimal);
-  - session-bound step-up re-authentication (`POST /api/v1/auth/step-up`) for
-    restore/update and other designated sensitive actions, with TOTP support,
-    expiry/invalidation, audit and CLI/UI support (`PANEL-04`/`PANEL-11`/
-    `G-C16`);
-  - active default-seeded `cert_renew` durable scheduled job (`CORE-12`/
-    `PANEL-15`); ACME DNS-01 Cloudflare adapter with encrypted credentials and
-    mock-provider tests (`CORE-12`/`G-B16` provider surface);
-  - chain-safe audit/security retention with tombstones and usage/rollup
-    retention preserving quota totals (`G-B19`/`G-C09`/`G-C19`/`G-D08`);
-  - `h2mp-server rotate-key` full-DB envelope rewrap with atomic key swap and
-    previous-key escrow (`G-D09`/`G-C12`/`G-B14`);
-  - panel HTTP→HTTPS redirect listener (`--http-redirect`) when TLS is enabled
-    (`PANEL-10`).
-- **Documentation/runbooks:** added/updated platform support matrix, upgrade
-  and rollback guidance (including schema-changing upgrades), key custody/DR,
-  security response, storage/retention, known limitations, `m13-hardening-
-  implementation.md` and offline signing ceremony procedures.
+  OS/version/architecture fails closed. Verified with signed install, upgrade,
+  downgrade refusal, helper/doctor, systemd hardening, nftables preservation,
+  real pinned Core/client E2E, purge uninstall and WSL reboot-persistence on
+  Ubuntu 24.04, Ubuntu 22.04, Debian 12 and Rocky 9.
+- **Retention safety:** backup deletion/expiry fails honestly when archive
+  removal or metadata update fails; regression tests cover expired-backup
+  cleanup and removal-failure behavior.
+- **Reliability/operability:** verified disk-full behavior, storage sizing,
+  PostgreSQL backup/restore/PITR, clean-host DR, multi-node outage/reconnect,
+  signing/provenance and security regression.
+- **Post-audit M13 remediation (schema 12):** external webhook alert channel
+  with encrypted signing secret, SSRF/DNS-rebinding/redirect protections,
+  retry/backoff/dead-letter, test-send and delivery history; session-bound
+  step-up re-authentication for restore/update and designated sensitive
+  actions, with TOTP support and CLI/UI support; active default-seeded
+  `cert_renew` durable scheduled job; ACME DNS-01 Cloudflare adapter with
+  encrypted credentials; chain-safe audit/security retention with tombstones
+  and usage/rollup retention; `h2mp-server rotate-key` full-DB envelope rewrap
+  with atomic key swap and previous-key escrow; panel HTTP→HTTPS redirect
+  listener (`--http-redirect`).
+- **Documentation/runbooks:** platform support matrix, upgrade and rollback
+  guidance (schema-changing upgrades), key custody/DR, security response,
+  storage/retention, known limitations and offline signing ceremony procedures.
 
 ## Compatibility and upgrade notes
 
@@ -54,14 +103,18 @@ features and keeps the pinned official Hysteria 2 Core v2.14.1 unchanged.
   notification delivery/outbox rows, DNS-provider reference on certificates,
   audit prune tombstones, usage retention baselines and the updated SQLite/PG
   append-only delete guard. Standalone SQLite upgrades from `1.0.0-m11.1`
-  (schema 9) to `1.0.0-m13` were exercised end-to-end with data, instance,
-  certificate and Core echo preservation; repeat/upgrade migration tests cover
-  schema 12.
+  (schema 9) to the M13 schema 12 line were exercised end-to-end with data,
+  instance, certificate and Core echo preservation.
 - **Schema-changing upgrade procedure:** run the helper from the extracted new
   signed bundle (`<bundle>/bin/h2mp-helper upgrade --bundle <bundle>
   --public-key <trusted-release.pub>`), not an older installed helper that
-  predates the new migrations. The new helper embeds the new migrations and
-  records the resulting schema version in `/var/lib/h2mp/install.json`.
+  predates the new migrations. For Control Plane only add `--panel-only`; for a
+  Remote Node add `--mode agent` and use the agent bundle. The new helper
+  embeds the new migrations and records the resulting schema version in
+  `/var/lib/h2mp/install.json`.
+- **Prerequisites:** install `nftables` before installation on a clean host
+  (`apt-get install -y nftables` or `dnf install -y nftables`). The wizard and
+  helper fail fast with a clear hint if it is missing.
 - Release signing in this candidate uses a disposable campaign Ed25519 key
   outside the repository. Production key custody/ceremony remains an
   owner-controlled step (see `release-ceremony.md`); no production key was
@@ -73,11 +126,21 @@ features and keeps the pinned official Hysteria 2 Core v2.14.1 unchanged.
   systemd 249 (Ubuntu 22.04.5), systemd 252 (Debian 12), and systemd 252
   (Rocky Linux 9.9); nftables 1.0.2/1.0.6/1.0.9; pinned Core v2.14.1;
   PostgreSQL 16.2 isolated clusters for Mode B and backup/PITR drills.
+- **Installer acceptance (2026-12-25):** real disposable Ubuntu 24.04 WSL VMs
+  with real Cloudflare API and Let's Encrypt **staging**: P1 standalone, P2
+  control-plane (panel-only), P3 remote node, P4 all-in-one, mid-run resume,
+  nftables preflight and real Cloudflare A/AAAA upsert PASS; full
+  `go test ./...`, `go test -race ./...`, `go vet ./...` and bundle signature
+  verification PASS. Evidence: `research/installer-remediation-evidence/` and
+  `research/installer-implementation-report.md` §7.
 - **NOT VERIFIED / not claimed:** arm64, physical/bare-metal hosts, non-WSL
-  kernels, independent external hypervisor VMs, public ACME staging/production
-  issuance, real Cloudflare DNS-01 zone validation, independent third-party
-  penetration testing, production signing ceremony. See
-  `known-limitations.md` and `platform-support.md`.
+  kernels, independent external hypervisor VMs, Let's Encrypt **production**
+  issuance (staging verified), real nftables firewall apply through wizard stage
+  3b (runs used `--no-firewall`), automatic AAAA on a host with real public
+  IPv6 connectivity (gating unit-tested; Cloudflare AAAA API verified via panel
+  API), end-to-end VPN client tunnel handshake, independent third-party
+  penetration testing, production signing ceremony. See `known-limitations.md`
+  and `platform-support.md`.
 - **Scale/performance envelope:** benchmarked on an 8-vCPU WSL2 host for the
   documented moderate personal-use envelope (see
   `research/m13-performance-benchmark-report.md`); results are sequential
@@ -93,5 +156,5 @@ features and keeps the pinned official Hysteria 2 Core v2.14.1 unchanged.
 Centralized Mode B (Agent-only signed deployment, mTLS enrollment/rotation/
 revocation, PostgreSQL production profile, remote node backup/restore/update
 waves, PostgreSQL logical backup/restore and PITR) remains as verified in M12
-and is re-exercised in M13 evidence. Published tags `v1.0.0-m11` and
+and is re-exercised in M13/M13.2 evidence. Published tags `v1.0.0-m11` and
 `v1.0.0-m11.1` were not modified.

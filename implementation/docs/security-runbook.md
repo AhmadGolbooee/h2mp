@@ -14,27 +14,35 @@ part of the product.
    - verify manifest signature and artifact hashes (`h2mp update verify
      --bundle <bundle> --public-key <trusted.pub>`, `sha256sum -c SHA256SUMS`);
    - confirm pinned Core v2.14.1 hash/size before install.
-2. Install with a root-only secret channel (`h2mp-helper install ... --secret-fd
-   3 3>/root/h2mp-admin-secret.txt` or TTY); never pass secrets in argv.
-   Immediately change the one-time Owner password at first login and remove the
-   secret file.
+2. Install with the guided wizard (`h2mp-wizard install ...`, which rotates
+   the one-time Owner credential during install) or with a root-only secret
+   channel (`h2mp-helper install ... --secret-fd 3
+   3>/root/h2mp-admin-secret.txt` or TTY); never pass secrets in argv. With
+   the manual flow, immediately change the one-time Owner password at first
+   login and remove the secret file. The wizard self-bootstraps the verified
+   helper from the bundle; the host must have `nftables` installed.
 3. Run `/usr/local/lib/h2mp/h2mp-helper doctor --json` and require `ok=true`.
    Verify:
    - users `h2mp`, `h2mp-agent`, `h2mp-authd`, `hysteria` exist with nologin
-     shells; only `h2mp-helper` runs as root;
+     shells (Control Plane-only omits the local Agent/core runtime); only
+     `h2mp-helper` runs as root;
    - `/etc/h2mp` `0751 root:root`, state dirs `0700`, keys `0600`, configs
      `0640/0600`, Unix sockets `0660`;
    - units contain the hardening directives and Core unit contains
      `--disable-update-check` and `HYSTERIA_DISABLE_UPDATE_CHECK=1`;
-   - panel is loopback-only `127.0.0.1:8080` unless deliberately configured
-     with TLS on a non-loopback bind.
-4. For remote panel access, use an SSH tunnel or same-host TLS reverse proxy
-   (or configure `--tls-cert/--tls-key` with a non-loopback `--listen`). Add
-   `--http-redirect 0.0.0.0:80` (or another distinct address) to redirect all
-   plaintext HTTP requests to HTTPS; the redirect listener requires TLS and
-   never accepts credentials. M13 TLS scan verified TLS 1.2/1.3, HSTS,
-   CSP/security headers, rejection of TLS 1.0/1.1 and plaintext HTTP on the
-   TLS listener.
+   - panel is loopback-only `127.0.0.1:8080` when no TLS stage ran, or uses
+     wizard-managed TLS on `:443` with `/etc/h2mp/panel-tls/` and
+     `/etc/h2mp/server-flags.env`; explicit `h2mp-server` argv flags take
+     precedence over the env file.
+4. For remote panel access, use the wizard TLS stage (Let's Encrypt DNS-01 via
+   Cloudflare; use `--staging` for validation, production issuance is not
+   verified in acceptance), an SSH tunnel (for `--no-tls` loopback installs), or
+   an operator-managed reverse proxy. `--http-redirect 0.0.0.0:80` (or the
+   wizard-written value) redirects plaintext HTTP to HTTPS and never accepts
+   credentials. M13 TLS scan verified TLS 1.2/1.3, HSTS, CSP/security headers,
+   rejection of TLS 1.0/1.1 and plaintext HTTP on the TLS listener; the
+   installer acceptance verified HTTPS 200 + HSTS + HTTP 308 redirect and the
+   remote Agent gateway listener on `0.0.0.0:8443`.
 5. Escrow `/var/lib/h2mp/master.key` offline separately from backups; record
    recovery-key custody separately. See `key-custody-and-dr.md`.
 
@@ -59,9 +67,12 @@ part of the product.
   and usage rollups according to `internal/config/retention.go`; audit
   tombstones preserve chain verification and day rollups preserve quota totals.
 - Configure DNS-01 only with a scoped provider API token stored through
-  `POST /api/v1/dns-providers` (encrypted at rest, never returned/logged). The
-  Cloudflare adapter is implemented and mock-tested; public staging/production
-  issuance still requires owner verification.
+  `POST /api/v1/dns-providers`/the wizard (encrypted at rest, never
+  returned/logged). Real Cloudflare DNS-01 and Let's Encrypt **staging**
+  issuance were verified in disposable VMs; Let's Encrypt production issuance
+  remains unverified and requires owner validation. Real firewall apply via the
+  wizard stage was not verified (use provider/host firewall rules and
+  `--no-firewall` unless explicitly testing).
 
 ## 3. Secret and credential rotation
 

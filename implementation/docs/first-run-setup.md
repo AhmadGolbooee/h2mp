@@ -1,94 +1,115 @@
-# First-Run Setup (M11 Standalone)
+# First-Run Setup
 
-This page assumes `h2mp-helper install` completed successfully and the
-one-time Owner credential was captured from the installer's `--secret-fd`
-file (see `standalone-installation.md`). There are no default credentials.
+This page assumes the signed release `1.0.0-m13.2` was installed with
+`h2mp-wizard install` (recommended) or `h2mp-helper install` (manual flow). The
+root README contains the complete copy-paste walkthrough; this page summarizes
+first login, initial configuration and verification.
 
 ## 1. Verify service health
 
 ```bash
-curl -fsS http://127.0.0.1:8080/healthz
-curl -fsS http://127.0.0.1:8080/readyz
-/usr/local/lib/h2mp/h2mp-helper doctor
+sudo /usr/local/lib/h2mp/h2mp-helper doctor
 systemctl is-active h2mp-authd h2mp-server h2mp-helper h2mp-agent
+curl -sk https://127.0.0.1/healthz
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/healthz
 ```
 
-`h2mp-helper doctor` must report all checks ok. After the local Agent
+`h2mp-helper doctor` must report all checks as PASS (35 checks for full
+standalone/all-in-one, 34 for panel-only Control Plane; the latter intentionally
+has no `h2mp-agent` or Hysteria core/instance unit). After the local Agent
 heartbeats, authenticated health reports dependencies `database=ok`,
 `authd=ok`, `local_agent=online`; health reports `degraded` honestly if authd
 cannot be synchronised or the Agent is offline/stale.
 
-## 2. First login and password change
+For a `--no-tls` loopback-only install, replace the HTTPS check with
+`curl -fsS http://127.0.0.1:8080/healthz`.
 
-The CLI stores context/session files with mode `0600` and never accepts
-passwords in argv:
+## 2. First login and password
+
+### Wizard install (recommended)
+
+During installation the wizard relays the one-time bootstrap credential to the
+panel, logs in with it and immediately rotates it to the new admin password you
+entered at the `new admin password (rotates the one-time credential)` prompt.
+There is no default password and the one-time credential is dead after
+rotation. Open `https://<panel-hostname>/` and log in as user `owner` with the
+password you chose.
+
+### Manual helper install
+
+The one-time Owner credential is in the root-only `0600` file written through
+`--secret-fd` (for example `/root/h2mp-admin-secret.txt`). It is never printed.
+Log in, change the password immediately and delete the file:
 
 ```bash
-export H2MP_CONFIG=/root/.config/h2mp/config.json
-/usr/local/bin/h2mp auth login --url http://127.0.0.1:8080 \
-  --username owner --password-fd 3 3</root/h2mp-admin-secret.txt
+read -rsp 'One-time password: ' H2MP_CURRENT_PASSWORD; echo
+read -rsp 'New owner password: ' H2MP_NEW_PASSWORD; echo
+export H2MP_CURRENT_PASSWORD H2MP_NEW_PASSWORD
 
-# Prefer environment/fd/stdin/TTY; example with env:
-export H2MP_CURRENT_PASSWORD='<one-time-password>'
-export H2MP_NEW_PASSWORD='<strong-new-owner-passphrase>'
+/usr/local/bin/h2mp auth login --url https://panel.example.com \
+  --username owner --password-env H2MP_CURRENT_PASSWORD
 /usr/local/bin/h2mp auth change-password \
   --current-env H2MP_CURRENT_PASSWORD --new-env H2MP_NEW_PASSWORD
+
 unset H2MP_CURRENT_PASSWORD H2MP_NEW_PASSWORD
+sudo rm -f /root/h2mp-admin-secret.txt
 ```
 
-The first login forces a password change (`must_change_password`); all
-administrative API calls except the change-password flow are blocked until it
-is completed. Delete the one-time secret file after changing the password.
-`h2mp auth login` creates an opaque session cookie pair plus CSRF token; the
-context file stores only non-secret references, and the session file is
-`0600`. For automation prefer a scoped API key supplied via
-`H2MP_TOKEN`/`H2MP_API_KEY` or a `0600` token file.
+If the panel uses a Let's Encrypt staging certificate or a private CA, add
+`--ca-file /path/to/ca.pem` to the `auth login` command (on the server the
+chain is `/etc/h2mp/panel-tls/panel.crt`, readable by root or by copying it to
+a file readable by your admin user).
 
-Verify:
-
-```bash
-h2mp status
-h2mp doctor
-h2mp server list
-```
+The CLI stores context/session files with mode `0600` and never accepts
+passwords in argv. Session login uses an opaque cookie pair plus CSRF token;
+the context file stores only non-secret references. For automation prefer a
+scoped API key supplied via environment or a `0600` token file.
 
 ## 3. Panel access
 
-Default panel listener is `http://127.0.0.1:8080` (loopback HTTP only). Access
-it locally on the host or through an SSH tunnel:
+With TLS wired by the wizard, open `https://<panel-hostname>/`. Port 80
+redirects to HTTPS; the panel refuses plain HTTP on a non-loopback address.
+For `--no-tls` loopback installs, access `http://127.0.0.1:8080` locally or
+through an SSH tunnel:
 
 ```bash
-ssh -L 8080:127.0.0.1:8080 operator@host
+ssh -L 18080:127.0.0.1:8080 operator@host
+# browse http://localhost:18080
 ```
 
-For remote browsers use a same-host TLS reverse proxy (for example Caddy/nginx
-terminating HTTPS and proxying to `127.0.0.1:8080`), or configure startup TLS
-with `--tls-cert`/`--tls-key` plus a non-loopback `--listen` through a
-`systemd` drop-in. The server refuses plain HTTP on a non-loopback address.
-Panel runtime TLS/ACME automation remains deferred; public ACME issuance is not
-verified in M11.
+Automatic panel TLS uses Let's Encrypt DNS-01 through a Cloudflare API token
+(Zone:Read + DNS:Edit). `--staging` is the verified acceptance path; production
+Let's Encrypt issuance is implemented but **not verified** in acceptance. For
+manual/other-provider TLS, see `standalone-configuration.md` and
+`known-limitations.md`.
 
 ## 4. Minimal instance and client setup via CLI
 
-Create an instance config (example loopback test listener; do not expose plain
-UDP to untrusted networks without your network policy):
+Create a Hysteria 2 instance configuration (replace the domain/password):
 
 ```bash
 cat > /root/instance.yaml <<'YAML'
-listen: "127.0.0.1:24443"
+listen: ":24443"
 tls:
   sni_guard: strict
   sans: ["vpn.example.com"]
 auth:
-  type: http
-traffic_stats_port: 29001
+  type: password
+  password: replace-with-a-strong-password
+traffic_stats_port: 29031
 YAML
+chmod 600 /root/instance.yaml
 
 h2mp instance create --name edge --config-file /root/instance.yaml
+# Use the instance id from the output:
 h2mp config apply --instance <instance-id> --generation 1 --yes --wait
 ```
 
-Create an access profile, a client user and a subscription. Generated
+Applying the configuration starts `h2mp-instance@edge.service` and the pinned
+Hysteria Core on UDP `24443` with loopback stats on `29031`. Open the UDP port
+in your provider firewall.
+
+Create an access profile, client user and subscription. Generated
 credentials/tokens are delivered once to a secret descriptor, never to argv or
 plain logs:
 
@@ -102,11 +123,11 @@ h2mp profile create --name "Default" --template-file /root/profile.json \
 
 h2mp user create --username alice --display-name Alice \
   --profile-id <profile-id> --secret-fd 3 3>/root/alice.secret
-chmod 0600 /root/alice.secret
+chmod 600 /root/alice.secret
 
 h2mp subscription create --user-id <user-id> \
   --secret-fd 3 3>/root/sub.token
-chmod 0600 /root/sub.token
+chmod 600 /root/sub.token
 
 h2mp subscription render --id <subscription-id> --format uri
 ```
@@ -115,13 +136,17 @@ The public subscription endpoint is `/sub/v1/<token>` (formats
 `uri|clash|singbox|json`). Keep the user credential and subscription token
 secret; the renderer enforces trusted-CA `insecure:false` policy.
 
-## 5. Backups and systemd enablement
+## 5. Backups, key custody and systemd enablement
 
 - Immediately escrow `/var/lib/h2mp/master.key` offline with strict custody,
   and create an encrypted manual backup with a separate recovery key
   (`backup-and-recovery.md`). The database archive alone is insufficient for
   disaster recovery.
-- The installer enables and starts all four fixed units and starts the local
-  Agent. Core instance units are enabled when started by config apply so they
-  restart after reboot; explicitly stopped instances stay stopped.
+- The installer enables and starts the fixed units and starts the local Agent
+  (full profiles). Core instance units are enabled when started by config apply
+  so they restart after reboot; explicitly stopped instances stay stopped.
 - Verify reboot persistence with `systemctl is-enabled` and a planned restart.
+- Panel-only Control Plane installs do not include `h2mp-agent`,
+  `h2mp-instance@.service` or the Hysteria core; enroll remote nodes with
+  `h2mp-wizard enroll` and `h2mp-wizard enroll --node-side` as described in
+  the root README.

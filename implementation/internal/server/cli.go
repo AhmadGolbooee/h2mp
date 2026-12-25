@@ -274,6 +274,9 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	cfg.AuthdControlSocket = strings.TrimSpace(*authdControlSocket)
 	cfg.AuthdSyncInterval = *authdSyncInterval
 	cfg.Logger = logger
+	if applied := applyServeFlagEnvironment(fs, &cfg); applied > 0 {
+		logger.Info("serve_flag_environment_applied", "keys", applied)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	srv, err := New(ctx, cfg)
@@ -290,6 +293,48 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	}
 	logger.Info("server_shutdown")
 	return 0
+}
+
+// applyServeFlagEnvironment implements the installer TLS-wiring contract
+// (G-1): systemd loads the root-controlled, non-secret flag file
+// `/etc/h2mp/server-flags.env` (unit directive `EnvironmentFile=-...`), and
+// this fallback maps a fixed allowlist of those variables onto serve config.
+// Rules: an explicit command-line flag always wins (detected via fs.Visit, so
+// a flag passed with its default value still counts as explicit); absent or
+// empty variables change nothing; unknown variables are ignored; no secret
+// material is ever read from the environment. The shipped unit deliberately
+// omits --listen so the flag file can move the panel to its public listener.
+func applyServeFlagEnvironment(fs *flag.FlagSet, cfg *Config) int {
+	read := func(key string) string { return strings.TrimSpace(os.Getenv(key)) }
+	setFlags := make(map[string]bool)
+	fs.Visit(func(f *flag.Flag) { setFlags[f.Name] = true })
+	flagSet := func(name string) bool { return setFlags[name] }
+	applied := 0
+	apply := func(key, target string, set func(string)) {
+		value := read(key)
+		if value == "" {
+			return
+		}
+		if flagSet(target) {
+			return
+		}
+		set(value)
+		applied++
+	}
+	apply("H2MP_SERVE_LISTEN", "listen", func(v string) { cfg.ListenAddr = v })
+	apply("H2MP_SERVE_TLS_CERT", "tls-cert", func(v string) { cfg.TLSCertFile = v })
+	apply("H2MP_SERVE_TLS_KEY", "tls-key", func(v string) { cfg.TLSKeyFile = v })
+	apply("H2MP_SERVE_HTTP_REDIRECT", "http-redirect", func(v string) { cfg.HTTPRedirectAddr = v })
+	apply("H2MP_SERVE_TRUSTED_PROXY", "trusted-proxy", func(v string) {
+		prefixes, err := parseTrustedProxies(v)
+		if err != nil {
+			return
+		}
+		cfg.TrustedProxies = prefixes
+	})
+	apply("H2MP_SERVE_AGENT_LISTEN", "agent-listen", func(v string) { cfg.AgentListenAddr = v })
+	apply("H2MP_SERVE_AGENT_CA_DIR", "agent-ca-dir", func(v string) { cfg.AgentCADir = v })
+	return applied
 }
 
 func runKeygen(args []string, stdout, stderr io.Writer) int {

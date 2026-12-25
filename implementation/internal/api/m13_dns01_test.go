@@ -22,12 +22,16 @@ import (
 type mockCloudflare struct {
 	t       *testing.T
 	mu      sync.Mutex
-	records map[string]struct{ name, content string }
+	records map[string]mockCFRecord
 	nextID  int
 }
 
+type mockCFRecord struct {
+	name, content, rtype string
+}
+
 func newMockCloudflare(t *testing.T) *mockCloudflare {
-	return &mockCloudflare{t: t, records: map[string]struct{ name, content string }{}}
+	return &mockCloudflare{t: t, records: map[string]mockCFRecord{}}
 }
 
 func (m *mockCloudflare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -40,14 +44,15 @@ func (m *mockCloudflare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && r.URL.Path == "/zones":
 		name := r.URL.Query().Get("name")
 		if name == "example.com" || name == "localhost.test" {
-			_ = json.NewEncoder(w).Encode(map[string]any{"result": []map[string]any{{"id": "zone1"}}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": []map[string]any{{"id": "zone1", "name": name}}})
 		} else {
 			_ = json.NewEncoder(w).Encode(map[string]any{"result": []map[string]any{}})
 		}
-	case r.Method == http.MethodPost && r.URL.Path == "/zones/zone1/records":
+	case r.Method == http.MethodPost && r.URL.Path == "/zones/zone1/dns_records":
 		var body struct {
 			Name    string `json:"name"`
 			Content string `json:"content"`
+			Type    string `json:"type"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, "bad body", http.StatusBadRequest)
@@ -56,11 +61,24 @@ func (m *mockCloudflare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		m.nextID++
 		id := fmt.Sprintf("rec%d", m.nextID)
-		m.records[id] = struct{ name, content string }{body.Name, body.Content}
+		m.records[id] = mockCFRecord{name: body.Name, content: body.Content, rtype: body.Type}
 		m.mu.Unlock()
 		_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"id": id}})
-	case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/zones/zone1/records/"):
-		id := strings.TrimPrefix(r.URL.Path, "/zones/zone1/records/")
+	case r.Method == http.MethodGet && r.URL.Path == "/zones/zone1/dns_records":
+		// Filtered list used by the wizard address-record upsert.
+		q := r.URL.Query()
+		wantType, wantName := q.Get("type"), strings.TrimSuffix(q.Get("name"), ".")
+		m.mu.Lock()
+		out := []map[string]any{}
+		for id, rec := range m.records {
+			if rec.rtype == wantType && rec.name == wantName {
+				out = append(out, map[string]any{"id": id, "name": rec.name, "type": rec.rtype, "content": rec.content})
+			}
+		}
+		m.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{"result": out})
+	case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/zones/zone1/dns_records/"):
+		id := strings.TrimPrefix(r.URL.Path, "/zones/zone1/dns_records/")
 		m.mu.Lock()
 		delete(m.records, id)
 		m.mu.Unlock()
@@ -74,7 +92,7 @@ func (m *mockCloudflare) hasTXT(name string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, rec := range m.records {
-		if rec.name == name && rec.content != "" {
+		if rec.rtype == "TXT" && rec.name == name && rec.content != "" {
 			return true
 		}
 	}
@@ -91,16 +109,17 @@ type mockDNS01CA struct {
 	token      string
 	caKey      *ecdsa.PrivateKey
 	caCert     *x509.Certificate
+	now        time.Time
 }
 
-func newMockDNS01CA(t *testing.T, dns *mockCloudflare) *mockDNS01CA {
+func newMockDNS01CA(t *testing.T, dns *mockCloudflare, now time.Time) *mockDNS01CA {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "M13 Mock DNS ACME CA"},
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
+		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(24 * time.Hour),
 		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
@@ -111,7 +130,7 @@ func newMockDNS01CA(t *testing.T, dns *mockCloudflare) *mockDNS01CA {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &mockDNS01CA{t: t, dns: dns, token: "m13-dns01-token", caKey: key, caCert: cert}
+	return &mockDNS01CA{t: t, dns: dns, token: "m13-dns01-token", caKey: key, caCert: cert, now: now}
 }
 
 func (m *mockDNS01CA) url(r *http.Request, path string) string { return "http://" + r.Host + path }
@@ -185,7 +204,7 @@ func (m *mockDNS01CA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		serial, _ := rand.Int(rand.Reader, big.NewInt(1<<62))
 		tmpl := &x509.Certificate{
 			SerialNumber: serial, Subject: pkix.Name{CommonName: "localhost.test"}, DNSNames: csr.DNSNames,
-			NotBefore: time.Now().Add(-96 * time.Hour), NotAfter: time.Now().Add(90 * 24 * time.Hour),
+			NotBefore: m.now.Add(-96 * time.Hour), NotAfter: m.now.Add(90 * 24 * time.Hour),
 			KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		}
 		der, err := x509.CreateCertificate(rand.Reader, tmpl, m.caCert, csr.PublicKey, m.caKey)
@@ -214,10 +233,10 @@ func TestM13ACMEDNS01IssueRenewWithMockProviderAndCleanup(t *testing.T) {
 	dns := newMockCloudflare(t)
 	cfServer := httptest.NewServer(dns)
 	defer cfServer.Close()
-	caServer := httptest.NewServer(newMockDNS01CA(t, dns))
+	e := newAPIEnv(t, nil)
+	caServer := httptest.NewServer(newMockDNS01CA(t, dns, e.clock.Now()))
 	defer caServer.Close()
 
-	e := newAPIEnv(t, nil)
 	owner, _ := e.loggedInOwner()
 	resp, body := e.request(owner, http.MethodPost, "/api/v1/dns-providers", map[string]any{
 		"name": "mock cf", "type": "cloudflare",

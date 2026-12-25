@@ -36,14 +36,15 @@ From a clean final commit `<SOURCE_COMMIT>` on the build host:
 - `scripts/release-build.ps1` or `scripts/release-build.sh`;
 - SBOM/dependency inventory (`docs/provenance-and-dependencies.md` copied into
   bundle as `docs/DEPENDENCY-INVENTORY.md`; `sbom.json` generated);
-- release notes (`docs/release-notes-m13.md` becomes `docs/RELEASE-NOTES.md`).
+- release notes (`docs/release-notes-m13.md` becomes `docs/RELEASE-NOTES.md`;
+  current candidate notes are for `1.0.0-m13.2`).
 
 ## 3. Ceremony steps
 
 1. Confirm clean tree (`git status --porcelain -- .` empty for implementation)
    and record `git rev-parse HEAD`; never build from dirty source unless
    explicitly marked non-release.
-2. Set `H2MP_RELEASE_VERSION` (e.g. `1.0.0-m13`), `H2MP_MIN_VERSION`,
+2. Set `H2MP_RELEASE_VERSION` (e.g. `1.0.0-m13.2`), `H2MP_MIN_VERSION`,
    `H2MP_BUILD_DATE`/`SOURCE_DATE_EPOCH`, and
    `H2MP_RELEASE_SIGNING_KEY_FILE` (offline key path).
 3. Build **twice** into two clean output directories with identical version/
@@ -106,3 +107,12 @@ On the target offline host:
   `research/m13-evidence/final-verification/`).
 - Final owner-signed artifacts must be rebuilt from the final committed tree
   using the same procedure; exact final hashes go in the owner ceremony record.
+
+## 6. 1.0.0-m13.2 local candidate note
+
+The `1.0.0-m13.2` release-preparation candidate (guided installer + hardening
+baseline, schema 12) was built from the clean release-preparation commit using
+the disposable campaign key and includes standalone + agent channels. Its exact
+manifest/tar/SHA256SUMS hashes and public-key fingerprint are recorded in the
+release-preparation report; it is **not published** and does not replace the
+owner-controlled production ceremony above.

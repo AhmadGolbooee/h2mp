@@ -1,15 +1,20 @@
-# Troubleshooting (M11 Standalone)
+# Troubleshooting
 
 Run `/usr/local/lib/h2mp/h2mp-helper doctor` first; it checks users,
-metadata, Core hash/version, binaries, mode/owner custody, master key format,
-strict configs, unit hardening, listener policy, socket type/mode, fixed unit
-activity and service accounts without printing secrets.
+metadata, Core hash/version (full profiles), binaries, mode/owner custody,
+master key format, strict configs, unit hardening, listener policy, socket
+type/mode, fixed unit activity and service accounts without printing secrets.
+On a Remote Node use `h2mp-helper doctor --mode agent`. Control Plane-only
+installs intentionally have no `h2mp-agent`, Hysteria core or instance unit;
+doctor reports their absence as PASS checks.
 
 ## Install/upgrade failures
 
 | Symptom | Cause / resolution |
 |---|---|
-| `unsupported Linux distribution ... Ubuntu 24.04` or unsupported arch/systemd/nft | Host is outside verified matrix; install only on Ubuntu 24.04 amd64 with systemd 255/nftables 1.0.9 (G-D03/M13 for broader support). No production override. |
+| `unsupported Linux distribution ...` or unsupported arch/systemd | Host is outside the verified matrix: Linux amd64 on Ubuntu 22.04/24.04, Debian 12+ or RHEL-family 9 with systemd 249–257 and nftables installed. No production override. |
+| `nftables is required (missing /usr/sbin/nft)` | Install nftables first: `apt-get install -y nftables` (Debian/Ubuntu) or `dnf install -y nftables` (RHEL-family), then rerun the wizard/helper. The check fails before any host mutation. |
+| `127.0.0.1:8080 is already in use` | Another process occupies the pre-TLS panel listener. Stop it (or remove the partial non-H2MP process) and rerun. On an existing H2MP installation the wizard skips this check for resume/upgrade. |
 | `release bundle verification failed: invalid manifest signature` | Wrong trusted public key or modified manifest/signature. Use the separately trusted public key; never trust bundle `public.key` blindly. |
 | `artifact ... size mismatch` / missing unit / wrong Core | Tampered or incomplete bundle. Re-download and verify `SHA256SUMS` and signature. |
 | `conflicting file or directory ... exists` | Foreign file present in an H2MP-managed path. Inspect and move it; installer never overwrites unknown files. |
@@ -41,9 +46,34 @@ activity and service accounts without printing secrets.
 - `h2mp-server` crash/SIGKILL: systemd restarts; SQLite WAL recovery restores
   sessions/data. If repeated, inspect journal, disk space and file ownership
   (`h2mp:h2mp`, `/var/lib/h2mp` `0700`).
-- Panel not reachable remotely: default bind is loopback `127.0.0.1:8080` by
-  design. Use SSH tunnel or same-host TLS reverse proxy / configured TLS; do
-  not change to plain HTTP on a public interface.
+- Panel not reachable remotely: with `--no-tls` the default bind is loopback
+  `127.0.0.1:8080` by design — use an SSH tunnel (`ssh -L 18080:127.0.0.1:8080
+  user@host`) or configure TLS. With the wizard TLS stage the panel listens on
+  HTTPS `:443` and HTTP `:80` redirects with `308`; open TCP 80/443 (and 8443
+  for remote Agents) in the provider firewall. Never expose plain HTTP on a
+  public interface.
+- Cloudflare preflight / DNS-01 failure: verify the API token has Zone:Read +
+  DNS:Edit for the specific zone, the hostname belongs to that zone, outbound
+  HTTPS works, and DNS is delegated to Cloudflare. The wizard checks the zone
+  before storing the token and redacts tokens in errors. Try `--staging` while
+  diagnosing; Let's Encrypt production issuance is not verified in acceptance.
+- Panel certificate warning in the browser: expected with `--staging` (the
+  staging CA is untrusted). For a browser-trusted certificate omit `--staging`
+  on a real domain after validating DNS/firewall; production issuance is
+  implemented but NOT VERIFIED in this campaign.
+- Wizard/helper missing or failed after partial install: rerun the same
+  `h2mp-wizard install` command. State is saved after each stage in
+  `/var/lib/h2mp/wizard-state.json`, completed stages are skipped, the admin
+  password is requested again for resume, and the wizard self-bootstraps the
+  helper from the verified bundle. For a completed install, `--upgrade` forces
+  the helper upgrade path.
+- Remote node enrollment failure: confirm TCP 8443 is reachable from the node
+  to the Control Plane, `--control-plane https://<panel-host>:8443` is correct,
+  `--cp-ca-file` matches the Control Plane certificate chain, and the one-time
+  token file is `0600`, unexpired and unused. Check
+  `journalctl -u h2mp-agent` on the node and `h2mp-helper doctor --mode agent`.
+  A server that already has an enrolled agent rejects a second enrollment
+  token with `409`; a revoked server also rejects new tokens with `409`.
 
 ## Backup/restore issues
 

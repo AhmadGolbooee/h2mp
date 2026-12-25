@@ -1,14 +1,19 @@
-# H2MP Platform Support (M13)
+# H2MP Platform Support (1.0.0-m13.2)
 
 ## Supported matrix (evidence-based)
 
-M13 validates the Linux amd64 release candidate on four disposable WSL2 systemd
-environments. The same signed release bundle was installed on each, exercised
-end-to-end with the pinned official Hysteria 2 Core v2.14.1 and a real client,
-upgraded from `1.0.0-m13` to `1.0.0-m13.1`, checked for downgrade refusal,
-restarted across a WSL distro terminate/relaunch (Ubuntu 24.04 additionally
-across `wsl --shutdown`), and purge-uninstalled while preserving unrelated
-nftables tables/files.
+The `1.0.0-m13.2` release candidate carries the M13 hardening platform matrix
+and the guided-installer remediation acceptance. M13 validated the Linux amd64
+candidate on four disposable WSL2 systemd environments: the same signed release
+bundle was installed on each, exercised end-to-end with the pinned official
+Hysteria 2 Core v2.14.1 and a real client, upgraded from `1.0.0-m13` to
+`1.0.0-m13.1`, checked for downgrade refusal, restarted across a WSL distro
+terminate/relaunch (Ubuntu 24.04 additionally across `wsl --shutdown`), and
+purge-uninstalled while preserving unrelated nftables tables/files. The
+installer remediation (2026-12-25) additionally verified P1 standalone, P2
+panel-only control-plane, P3 remote node, P4 all-in-one, mid-run resume,
+nftables preflight and real Cloudflare/Let's Encrypt-staging flows on clean
+disposable Ubuntu 24.04 amd64 WSL2 VMs.
 
 | Platform | Architecture | systemd / nftables | M13 status |
 |---|---|---|---|
@@ -45,9 +50,15 @@ The signed installer fails closed on unsupported environments:
 ## Required host dependencies
 
 - Linux amd64, systemd (state running; tested 249/252/255), nftables at
-  `/usr/sbin/nft` (tested 1.0.2/1.0.6/1.0.9).
+  `/usr/sbin/nft` (tested 1.0.2/1.0.6/1.0.9). On a clean host install it first:
+  `apt-get install -y nftables` (Debian/Ubuntu) or `dnf install -y nftables`
+  (RHEL-family). `h2mp-wizard` and `h2mp-helper` fail fast with this hint
+  before any mutation if it is missing.
 - `useradd`/`userdel`/`groupdel` (shadow/passwd) for fixed service users.
 - util-linux/systemd tools (`systemctl`, `systemd-analyze` for operator checks).
+- For the guided Cloudflare DNS-01 panel TLS flow: outbound HTTPS to Cloudflare
+  and Let's Encrypt, a Cloudflare-managed hostname and an API token with
+  Zone:Read + DNS:Edit (or use `--no-tls` for a loopback-only install).
 - SQLite is embedded (`modernc.org/sqlite`); no external database, Node/npm,
   Redis or message broker is required at runtime for Mode A.
 - Mode B requires an external PostgreSQL server and operational client tools
@@ -70,23 +81,31 @@ The signed installer fails closed on unsupported environments:
 
 ## Panel listener policy
 
-The default Mode A panel binds `127.0.0.1:8080` (loopback HTTP). A non-loopback
-bind requires startup TLS (`--tls-cert`/`--tls-key`) or an operator-managed
-same-host TLS reverse proxy; the server refuses plain HTTP on a non-loopback
-address. When TLS is configured, `--http-redirect <addr>` starts a distinct
-plain-HTTP listener that answers every request with a 308 redirect to HTTPS and
-never accepts credentials. M13 TLS scan verified TLS 1.0/1.1 rejection, TLS
-1.2/1.3 success, HSTS (`max-age=31536000`), CSP/security headers,
-plaintext-to-TLS rejection and a full TCP scan showing only the intended panel
-port on the isolated target; the redirect behavior is covered by server tests.
+The default Mode A panel binds `127.0.0.1:8080` (loopback HTTP) when no TLS
+flags are configured. The guided installer wires Panel TLS on port 443 (with
+an HTTP→HTTPS redirect on port 80) using `/etc/h2mp/panel-tls/` and
+`/etc/h2mp/server-flags.env`; explicit `h2mp-server` argv flags take precedence
+over that file, and environment variables fill only flags not set on the
+command line. A non-loopback bind requires TLS (`--tls-cert`/`--tls-key`) or
+an operator-managed same-host TLS reverse proxy; the server refuses plain HTTP
+on a non-loopback address. When TLS is configured, `--http-redirect <addr>`
+starts a distinct plain-HTTP listener that answers with a 308 redirect to
+HTTPS and never accepts credentials. M13 TLS scan verified TLS 1.0/1.1
+rejection, TLS 1.2/1.3 success, HSTS (`max-age=31536000`), CSP/security
+headers, plaintext-to-TLS rejection and a full TCP scan showing only the
+intended panel port on the isolated target; the redirect behavior is covered
+by server tests and the installer acceptance.
 
 ## Certificate/ACME status
 
 HTTP-01 issuance/renewal is implemented and verified against a local RFC 8555
-mock CA. DNS-01 is implemented with a Cloudflare provider adapter using
-encrypted credentials and mock-provider/mock-CA issue/renew/cleanup tests
-(`challenge: "dns01"` + `dns_provider_id`); public ACME staging/production
-issuance and a real Cloudflare zone remain **NOT VERIFIED** (no public
-domain/credentials). Panel TLS runtime/ACME automation is not implemented;
-uploaded/operator-provided startup certificate is the supported path (plus
-`--http-redirect`); see `known-limitations.md`.
+mock CA. DNS-01 is implemented with the Cloudflare provider adapter and the
+guided installer; the 2026-12-25 acceptance verified real Cloudflare zone
+preflight, DNS-01 TXT publication, real Cloudflare A/AAAA upsert and Let's
+Encrypt **staging** certificate issuance and TLS wiring on disposable Ubuntu
+24.04 VMs (automatic renewal timing was not waited out end-to-end).
+Let's Encrypt **production** issuance remains **NOT VERIFIED** (acceptance used
+`--staging`); validate production on a disposable hostname before relying on
+it. The guided installer wires panel TLS automatically; manual/imported startup
+certificates remain supported separately (`--http-redirect`). See
+`known-limitations.md`.

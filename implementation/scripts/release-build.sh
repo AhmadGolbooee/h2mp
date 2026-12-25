@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 
-VERSION="${H2MP_RELEASE_VERSION:-1.0.0-m11}"
+VERSION="${H2MP_RELEASE_VERSION:-1.0.0-m13.2}"
 CHANNEL="${H2MP_RELEASE_CHANNEL:-standalone}"
 MIN_VERSION="${H2MP_MIN_VERSION:-1.0.0-m10}"
 OUT="${H2MP_RELEASE_OUT:-$ROOT/dist/release}"
@@ -42,11 +42,11 @@ if [ "$CORE_SHA" != "a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a
 fi
 if [ "$CHANNEL" = "agent" ]; then
   NAME="h2mp-agent-$VERSION-linux-amd64"
-  BINS="h2mp h2mp-agent h2mp-helper h2mp-authd"
+  BINS="h2mp h2mp-agent h2mp-helper h2mp-authd h2mp-wizard"
   UNITS="h2mp-helper.service h2mp-agent.service h2mp-authd.service h2mp-instance@.service"
 else
   NAME="h2mp-$VERSION-linux-amd64"
-  BINS="h2mp h2mp-server h2mp-agent h2mp-helper h2mp-authd"
+  BINS="h2mp h2mp-server h2mp-agent h2mp-helper h2mp-authd h2mp-wizard"
   UNITS="h2mp-helper.service h2mp-server.service h2mp-agent.service h2mp-authd.service h2mp-instance@.service"
 fi
 BUNDLE="$OUT/$NAME"
@@ -54,7 +54,11 @@ rm -rf "$BUNDLE"
 mkdir -p "$BUNDLE"/{bin,core,units,docs}
 LDFLAGS="-s -w -X h2mp.local/h2mp/internal/version.Version=$VERSION -X h2mp.local/h2mp/internal/version.Commit=$COMMIT -X h2mp.local/h2mp/internal/version.Date=$BUILD_DATE -X h2mp.local/h2mp/internal/version.Dirty=false"
 for bin in $BINS; do
-  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=local go build -trimpath -buildvcs=false -ldflags "$LDFLAGS" -o "$BUNDLE/bin/$bin" "./cmd/$bin"
+  BIN_LDFLAGS="$LDFLAGS"
+  if [ "$bin" = "h2mp-wizard" ]; then
+    BIN_LDFLAGS="$LDFLAGS -X main.version=$VERSION"
+  fi
+  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=local go build -trimpath -buildvcs=false -ldflags "$BIN_LDFLAGS" -o "$BUNDLE/bin/$bin" "./cmd/$bin"
 done
 cp "$CORE" "$BUNDLE/core/hysteria-linux-amd64"
 for unit in $UNITS; do cp "internal/helper/units/$unit" "$BUNDLE/units/"; done

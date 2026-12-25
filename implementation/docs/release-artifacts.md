@@ -4,28 +4,40 @@
 
 A release bundle is a deterministic directory and matching tar.gz:
 
+Two signed channels are produced:
+
 ```
+# Standalone channel (Standalone / All-in-one / Control Plane profiles)
 h2mp-<version>-linux-amd64/
-  bin/{h2mp,h2mp-server,h2mp-agent,h2mp-helper,h2mp-authd}   # static linux/amd64, 0755
+  bin/{h2mp,h2mp-server,h2mp-agent,h2mp-helper,h2mp-authd,h2mp-wizard}  # static linux/amd64, 0755
   core/hysteria-linux-amd64                                  # pinned official Core v2.14.1, 0755
   units/{h2mp-helper,h2mp-server,h2mp-agent,h2mp-authd,h2mp-instance@}.service  # 0644
-  manifest.json                                              # canonical signed bundle manifest (format_version 1)
-  manifest.sig                                               # detached hex Ed25519 signature (newline terminated)
-  public.key                                                 # matching public key (convenience only; do NOT trust blindly)
-  SHA256SUMS                                                 # manifest/signature/artifact digests
-  sbom.json                                                  # module inventory + Core identity (h2mp-sbom-v1)
-  docs/BUILD-INFO.txt                                        # version/commit/date/Core + `go version -m` inventory
-  docs/DEPENDENCY-INVENTORY.md                               # provenance/dependency policy snapshot
-  docs/RELEASE-NOTES.md                                      # release notes snapshot
+  manifest.json / manifest.sig / public.key / SHA256SUMS / sbom.json
+  docs/{BUILD-INFO.txt,DEPENDENCY-INVENTORY.md,RELEASE-NOTES.md}   # 0644
+
+# Agent channel (Remote Node profile)
+h2mp-agent-<version>-linux-amd64/
+  bin/{h2mp,h2mp-agent,h2mp-helper,h2mp-authd,h2mp-wizard}  # NO h2mp-server
+  core/hysteria-linux-amd64
+  units/{h2mp-helper,h2mp-agent,h2mp-authd,h2mp-instance@}.service  # NO h2mp-server.service
+  manifest.json / manifest.sig / public.key / SHA256SUMS / sbom.json
+  docs/{BUILD-INFO.txt,DEPENDENCY-INVENTORY.md,RELEASE-NOTES.md}
 ```
+
+`h2mp-wizard` is required in both channels (`release.RequiredBundleBinaries`),
+and its version string is stamped at build time with the release version via
+`-X main.version=<version>`. The Agent bundle validator rejects
+`bin/h2mp-server` and `units/h2mp-server.service`. Control Plane (`--panel-only`)
+installs only the four panel/control binaries from the standalone bundle and
+omits node-only artifacts at install time.
 
 No private keys, dev server assets, source maps, `node_modules`, test
 credentials or test-only binaries are included. `manifest.sig` is computed
 over the canonical (sorted-key, sorted-artifact) manifest bytes using Ed25519;
 the manifest freezes version, commit, build date (RFC3339), channel
-`standalone`, OS/arch, `min_version`, Core version/commit/SHA-256/size and
-every artifact path/hash/size/mode. M0's single-artifact `Manifest` type is
-preserved separately.
+(`standalone` or `agent`), OS/arch, `min_version`, Core version/commit/SHA-256/
+size and every artifact path/hash/size/mode. M0's single-artifact `Manifest`
+type is preserved separately.
 
 ## Build
 
@@ -39,7 +51,7 @@ PowerShell (Windows build host):
 
 ```powershell
 $env:H2MP_RELEASE_SIGNING_KEY_FILE = 'C:\path\to\release-signing.key' # 0600-equivalent restricted key; never commit
-$env:H2MP_RELEASE_VERSION = '1.0.0-m11.1'
+$env:H2MP_RELEASE_VERSION = '1.0.0-m13.2'
 $env:H2MP_MIN_VERSION = '1.0.0-m10'
 $env:H2MP_BUILD_DATE = '2026-12-22T00:00:00Z' # or SOURCE_DATE_EPOCH; defaults to git commit time
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\release-build.ps1
@@ -115,9 +127,9 @@ binaries, tar.gz and private keys are not committed. Full logs live under
 - M13 rebuilt clean-tree signed standalone and Agent-only candidates from
   source commit `a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d` (`dirty=false`)
   with the reusable `release-build.ps1`/`release-build.sh` pipeline; the
-  build now prefers `docs/release-notes-m13.md` for the bundle's
-  `docs/RELEASE-NOTES.md`. Two clean standalone builds produced identical
-  manifests/artifacts/tar hashes (see
+  build prefers `docs/release-notes-m13.md` for the bundle's
+  `docs/RELEASE-NOTES.md` (updated for `1.0.0-m13.2`). Two clean standalone
+  builds produced identical manifests/artifacts/tar hashes (see
   `research/m13-evidence/final-verification/reproducibility.log`).
 - M13 artifacts are signed with a disposable campaign Ed25519 key outside the
   repository. Production key generation/custody/ceremony remains
@@ -133,3 +145,18 @@ binaries, tar.gz and private keys are not committed. Full logs live under
   dependency inventory/release notes) are under
   `research/m13-evidence/final-verification/artifacts/`; binaries, tar.gz
   and private keys are not committed.
+
+## 1.0.0-m13.2 release candidate (2026-12-25)
+
+- Rebuilt from the clean release-preparation commit with the same reproducible
+  pipeline for both channels: standalone `h2mp-1.0.0-m13.2-linux-amd64` and
+  agent `h2mp-agent-1.0.0-m13.2-linux-amd64`, each with matching `.tar.gz`.
+  Build twice into clean directories for reproducibility comparison; bundle
+  contents, manifests, signatures, SHA256SUMS, SBOM and release notes are
+  verified with `release-tool verify` and `h2mp update verify`.
+- Both bundles include `bin/h2mp-wizard`; the standalone bundle contains all
+  six runtime/installer binaries and the agent bundle omits
+  `bin/h2mp-server` + `units/h2mp-server.service` by design.
+- Local candidate only: signed with the disposable campaign Ed25519 key;
+  production ceremony/trust-root distribution remains owner-controlled and no
+  upload/tag/release was performed.

@@ -44,13 +44,18 @@ This implementation note supplements `architecture/agent-protocol.md` and
 ## M12 closure additions
 
 - **Agent-only signed deployment:** `release.ChannelAgent` (`channel=agent`)
-  bundles contain `h2mp`, `h2mp-agent`, `h2mp-helper`, `h2mp-authd`, the pinned
-  Core and Agent/helper/authd/instance units, with no `h2mp-server` binary or
-  unit. Build with `scripts/release-build.ps1 -Channel agent` or
-  `H2MP_RELEASE_CHANNEL=agent scripts/release-build.sh`; output is
-  `h2mp-agent-<version>-linux-amd64`. `internal/release` provides safe
-  archive extraction/verification (`VerifyBundleArchive`) and channel layout
-  checks.
+  bundles contain `h2mp`, `h2mp-agent`, `h2mp-helper`, `h2mp-authd`,
+  `h2mp-wizard`, the pinned Core and Agent/helper/authd/instance units, with no
+  `h2mp-server` binary or unit. Build with `scripts/release-build.ps1 -Channel
+  agent` or `H2MP_RELEASE_CHANNEL=agent scripts/release-build.sh`; output is
+  `h2mp-agent-<version>-linux-amd64`. `internal/release` provides safe archive
+  extraction/verification (`VerifyBundleArchive`) and channel layout checks.
+  The recommended node install is `h2mp-wizard enroll --node-side` (it verifies
+  the bundle and self-bootstraps the helper; `--mode agent` helper install
+  remains available for manual/advanced use). The Control Plane advertises the
+  gateway through wizard stage 3 (`H2MP_SERVE_AGENT_LISTEN=0.0.0.0:8443`,
+  `H2MP_SERVE_AGENT_CA_DIR=/var/lib/h2mp/agent-ca`) and P2 `control-plane` is
+  genuinely panel-only.
 - **Installer:** `h2mp-helper install|upgrade|rollback|uninstall|status|doctor
   --mode agent` (see `internal/install/agent.go`) verifies signature/hash/Core
   pin/channel layout before mutation, refuses standalone/mixed installs and

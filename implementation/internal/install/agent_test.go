@@ -46,6 +46,7 @@ func writeAgentTestBundle(t *testing.T, dir, version string, mutate func(*releas
 	for _, name := range requiredAgentBinaries {
 		artifacts = append(artifacts, write("bin/"+name, "binary "+name+" "+version))
 	}
+	artifacts = append(artifacts, write("bin/h2mp-wizard", "binary h2mp-wizard "+version))
 	artifacts = append(artifacts, write("core/hysteria-linux-amd64", "core-"+version))
 	for _, name := range requiredAgentUnits {
 		content := "NoNewPrivileges=yes\nProtectSystem=strict\nProtectHome=yes\nPrivateTmp=yes\nRestrictAddressFamilies=AF_UNIX\nUMask=0077\n"

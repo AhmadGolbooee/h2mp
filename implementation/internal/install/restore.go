@@ -248,7 +248,7 @@ func RestoreOffline(ctx context.Context, opts Options) (RestoreResult, error) {
 		return out, errors.New("--backup archive path is required")
 	}
 	if !opts.SkipOwnership {
-		for _, unit := range fixedServiceOrder {
+		for _, unit := range runtimeServiceOrder(opts) {
 			active, err := helper.SystemctlActive(unit)
 			if err != nil {
 				return out, err
@@ -292,18 +292,27 @@ func RollbackUpgrade(ctx context.Context, opts Options, snapshotDir string) erro
 	for _, unit := range activeInstances {
 		_ = helper.Systemctl("stop", unit)
 	}
-	if err := stopServices(); err != nil {
+	if meta, metaErr := loadMetadata(opts.MetadataPath); metaErr == nil {
+		opts.PanelOnly = meta.PanelOnly
+	}
+	if err := stopServices(opts); err != nil {
 		return err
 	}
 	restoreErr := restoreDatabaseFromArchive(ctx, opts, ids, opts.BackupPath, false)
 	// Restore binaries/units/metadata from snapshot regardless, then report DB error.
-	for _, name := range append(append([]string{}, requiredBinaries...), "hysteria") {
+	for _, name := range runtimeBinaries(opts) {
 		src := filepath.Join(snapshotDir, name)
 		if _, statErr := os.Stat(src); statErr == nil {
 			_ = copyFileAtomicOwned(opts, src, filepath.Join(opts.BinaryRoot, name), 0o755, 0, 0)
 		}
 	}
-	for _, name := range requiredUnits {
+	if !opts.PanelOnly {
+		src := filepath.Join(snapshotDir, "hysteria")
+		if _, statErr := os.Stat(src); statErr == nil {
+			_ = copyFileAtomicOwned(opts, src, filepath.Join(opts.BinaryRoot, "hysteria"), 0o755, 0, 0)
+		}
+	}
+	for _, name := range runtimeUnits(opts) {
 		src := filepath.Join(snapshotDir, name)
 		if _, statErr := os.Stat(src); statErr == nil {
 			_ = copyFileAtomicOwned(opts, src, filepath.Join(opts.SystemdRoot, name), 0o644, 0, 0)

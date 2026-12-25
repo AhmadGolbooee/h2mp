@@ -1,5 +1,9 @@
 # H2MP 1.0.0-m11.1 Release Notes — Standalone (Mode A)
 
+> Historical release notes for the published `1.0.0-m11.1` release. The
+> current local release candidate is `1.0.0-m13.2`; see
+> `release-notes-m13.md` and the root `README.md`.
+
 ## Patch release 1.0.0-m11.1
 
 This is an M11 patch release on top of `1.0.0-m11` with no new features and no

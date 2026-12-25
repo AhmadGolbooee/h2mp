@@ -9,9 +9,11 @@ trusted public key. It validates:
   channel `standalone`, target `linux/amd64`;
 - every artifact path/hash/size/mode and rejection of undeclared/extra runtime
   files or symlinks;
-- required five binaries, pinned Hysteria Core v2.14.1 identity
+- required binaries for the channel (standalone bundle: `h2mp`, `h2mp-server`,
+  `h2mp-agent`, `h2mp-helper`, `h2mp-authd`, `h2mp-wizard`; agent bundle:
+  the same without `h2mp-server`), pinned Hysteria Core v2.14.1 identity
   (`9e099131c474a699d2c310bab676d0d717c497f0`, SHA-256 `a6890…53db2`, size
-  `25313440`), five unit templates and unit hardening tokens;
+  `25313440`), required unit templates and unit hardening tokens;
 - semantic version ordering against `/var/lib/h2mp/install.json`:
   - **downgrade refused** (`refusing downgrade from <installed> to <bundle>`);
   - `min_version` newer than installed refused;
@@ -23,13 +25,26 @@ trusted public key. It validates:
 ## Apply
 
 ```bash
-sudo /usr/local/lib/h2mp/h2mp-helper upgrade \
+# Standalone / all-in-one (run the helper from the extracted NEW bundle):
+sudo /path/to/h2mp-<new-version>-linux-amd64/bin/h2mp-helper upgrade \
   --bundle /path/to/h2mp-<new-version>-linux-amd64 \
   --public-key /path/to/trusted-release.pub \
   --json
+
+# Control Plane only (installed with --panel-only):
+sudo /path/to/h2mp-<new-version>-linux-amd64/bin/h2mp-helper upgrade --panel-only \
+  --bundle /path/to/h2mp-<new-version>-linux-amd64 \
+  --public-key /path/to/trusted-release.pub --json
+
+# Remote Node (use the extracted agent bundle and its helper):
+sudo /path/to/h2mp-agent-<new-version>-linux-amd64/bin/h2mp-helper upgrade --mode agent \
+  --bundle /path/to/h2mp-agent-<new-version>-linux-amd64 \
+  --public-key /path/to/trusted-release.pub --json
 ```
 
-Optional `--start=false` stages without starting services (testing/maintenance).
+`h2mp-wizard install --upgrade --profile <same-profile> --bundle ... --public-key ...`
+is the guided equivalent on a host that has wizard state. Optional
+`--start=false` stages without starting services (testing/maintenance).
 
 Order of operations:
 
@@ -45,8 +60,9 @@ Order of operations:
 5. Stop discovered instance units (names validated from
    `/etc/h2mp/instances`) and fixed units in reverse dependency order.
 6. Atomically install new binaries (temp file + fsync + rename), verify/install
-   pinned Core, validate/write units, run forward-only migrations (`0001`–`0009`
-   are never modified), write new metadata.
+   pinned Core (skipped for panel-only installs), validate/write units, run
+   forward-only migrations (existing migrations are never modified), write new
+   metadata.
 7. Start services, wait for active units, health/`/healthz` and verify instance
    units restart. Data, secrets, master key, configs, certs and backups are
    preserved.
@@ -105,11 +121,15 @@ were never installed by the M11 installer.
 
 ## Compatibility and limits
 
-- Only Ubuntu 24.04 amd64 WSL2-verified platform; other platforms fail closed
-  (G-D03, M13).
-- Production signing key ceremony/custody remains G-D10/M13; test evidence uses
-  a disposable Ed25519 key that is never committed.
-- Public ACME/DNS-01/panel TLS runtime limits in `platform-support.md` apply.
+- Supported platform matrix is Ubuntu 22.04/24.04, Debian 12+ and RHEL-family
+  9 on Linux amd64 with systemd 249–257 and nftables installed; unsupported
+  platforms fail closed (see `platform-support.md`). Physical/bare-metal hosts,
+  independent hypervisor VMs and arm64 remain NOT VERIFIED.
+- Production signing key ceremony/custody remains G-D10/M13; the
+  `1.0.0-m13.2` candidate uses a disposable Ed25519 key that is never committed.
+- Public ACME/panel TLS limits in `platform-support.md` and
+  `known-limitations.md` apply: real Cloudflare + Let's Encrypt staging were
+  verified; Let's Encrypt production is NOT VERIFIED.
 - Full-node/PostgreSQL disaster recovery remains M12/M13 and is not claimed.
 
 ## M13 upgrade verification and schema-changing procedure (2026-12-23)
@@ -125,9 +145,9 @@ were never installed by the M11 installer.
   --public-key <trusted-release.pub> --json`. An older installed helper only
   embeds its own migrations; the new server auto-migrates on startup but the
   old helper can leave `install.json` schema metadata at the old value.
-  Running the new bundle helper records the new schema (11) and installs the
-  new helper for future upgrades. This is documented as a known limitation in
-  `known-limitations.md`.
+  Running the new bundle helper records the new schema (12 for the
+  `1.0.0-m13.2` line) and installs the new helper for future upgrades. This is
+  documented as a known limitation in `known-limitations.md`.
 - Explicit rollback remains restore-based (`upgrade --rollback --backup ...
   --snapshot-dir ... --confirm`); migrations are forward-only. Failure-path
   rollback is covered by Go tests (injected migration/health failure) and

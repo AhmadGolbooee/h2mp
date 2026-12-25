@@ -144,7 +144,11 @@ func IssueHTTP01(ctx context.Context, accountKey crypto.Signer, req IssueRequest
 		return result, fmt.Errorf("ACME directory discovery failed: %w", err)
 	}
 	if _, err := client.Register(ctx, &xacme.Account{Contact: []string{"mailto:" + contact}}, func(string) bool { return true }); err != nil {
-		return result, fmt.Errorf("ACME account registration failed: %w", err)
+		// Same idempotency rule as IssueDNS01: a re-run against an already
+		// registered key must continue (the KID is cached by x/crypto).
+		if !errors.Is(err, xacme.ErrAccountAlreadyExists) {
+			return result, fmt.Errorf("ACME account registration failed: %w", err)
+		}
 	}
 	order, err := client.AuthorizeOrder(ctx, xacme.DomainIDs(req.Domains...))
 	if err != nil {

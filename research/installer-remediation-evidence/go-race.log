@@ -1,0 +1,46 @@
+== go test -race ./... ==
+?   	h2mp.local/h2mp/cmd/h2mp	[no test files]
+?   	h2mp.local/h2mp/cmd/h2mp-agent	[no test files]
+?   	h2mp.local/h2mp/cmd/h2mp-authd	[no test files]
+ok  	h2mp.local/h2mp/cmd/h2mp-helper	1.236s
+?   	h2mp.local/h2mp/cmd/h2mp-server	[no test files]
+ok  	h2mp.local/h2mp/cmd/h2mp-wizard	42.321s
+ok  	h2mp.local/h2mp/internal/acme	1.090s
+ok  	h2mp.local/h2mp/internal/agent	4.425s
+ok  	h2mp.local/h2mp/internal/agentgw	70.109s
+ok  	h2mp.local/h2mp/internal/agentproto	1.041s
+ok  	h2mp.local/h2mp/internal/agentremote	124.245s
+ok  	h2mp.local/h2mp/internal/api	292.027s
+ok  	h2mp.local/h2mp/internal/app	227.193s
+ok  	h2mp.local/h2mp/internal/authd	7.723s
+ok  	h2mp.local/h2mp/internal/backup	1.081s
+ok  	h2mp.local/h2mp/internal/cli	76.693s
+ok  	h2mp.local/h2mp/internal/clientconfig	1.150s
+ok  	h2mp.local/h2mp/internal/config	1.650s
+ok  	h2mp.local/h2mp/internal/core	1.436s
+ok  	h2mp.local/h2mp/internal/crypto	10.593s
+ok  	h2mp.local/h2mp/internal/domain	1.164s
+ok  	h2mp.local/h2mp/internal/helper	1.352s
+ok  	h2mp.local/h2mp/internal/install	89.956s
+ok  	h2mp.local/h2mp/internal/logging	1.115s
+ok  	h2mp.local/h2mp/internal/monitor	2.304s
+ok  	h2mp.local/h2mp/internal/network	1.054s
+?   	h2mp.local/h2mp/internal/nodebackup	[no test files]
+ok  	h2mp.local/h2mp/internal/notify	1.077s
+ok  	h2mp.local/h2mp/internal/ops	66.766s
+ok  	h2mp.local/h2mp/internal/pgbackup	14.078s
+ok  	h2mp.local/h2mp/internal/release	1.592s
+ok  	h2mp.local/h2mp/internal/schedule	1.231s
+ok  	h2mp.local/h2mp/internal/server	88.463s
+?   	h2mp.local/h2mp/internal/store	[no test files]
+ok  	h2mp.local/h2mp/internal/store/migrations	1.193s
+ok  	h2mp.local/h2mp/internal/store/postgres	1.201s
+ok  	h2mp.local/h2mp/internal/store/sqlite	134.606s
+?   	h2mp.local/h2mp/internal/store/storetest	[no test files]
+ok  	h2mp.local/h2mp/internal/testutil	2.526s
+ok  	h2mp.local/h2mp/internal/version	1.094s
+ok  	h2mp.local/h2mp/internal/web	1.217s
+?   	h2mp.local/h2mp/scripts/e2e-server	[no test files]
+?   	h2mp.local/h2mp/scripts/release-tool	[no test files]
+RACE-EXIT=0
+RACE-DONE

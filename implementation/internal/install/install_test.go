@@ -47,11 +47,17 @@ func writeTestBundle(t *testing.T, dir string, mutate func(*release.BundleManife
 	for _, name := range requiredBinaries {
 		artifacts = append(artifacts, write("bin/"+name, "binary "+name))
 	}
+	artifacts = append(artifacts, write("bin/h2mp-wizard", "binary h2mp-wizard"))
 	artifacts = append(artifacts, write("core/hysteria-linux-amd64", "core"))
 	for _, name := range requiredUnits {
 		content := "NoNewPrivileges=yes\nProtectSystem=strict\nProtectHome=yes\nPrivateTmp=yes\nRestrictAddressFamilies=AF_UNIX\nUMask=0077\n"
 		if name == "h2mp-instance@.service" {
 			content += "--disable-update-check\nHYSTERIA_DISABLE_UPDATE_CHECK=1\nSSL_CERT_FILE=/run/h2mp-authd/ca.pem\n"
+		}
+		if name == "h2mp-server.service" {
+			// Match the real release unit contract (G-1 TLS wiring): optional
+			// EnvironmentFile plus the loopback-default ExecStart prefix.
+			content += "EnvironmentFile=-/etc/h2mp/server-flags.env\nExecStart=/usr/local/lib/h2mp/h2mp-server serve --listen 127.0.0.1:8080\n"
 		}
 		artifacts = append(artifacts, write("units/"+name, content))
 	}
@@ -416,7 +422,7 @@ func TestUpgradeRollbackOnMigrationAndHealthFailure(t *testing.T) {
 	t.Cleanup(func() {
 		migrateDatabaseForInstall, startServicesForInstall, stopServicesForInstall = origMigrate, origStart, origStop
 	})
-	stopServicesForInstall = func() error { return nil }
+	stopServicesForInstall = func(Options) error { return nil }
 	for _, tc := range []struct {
 		name       string
 		start      bool
@@ -465,7 +471,7 @@ func TestUpgradeRollbackOnMigrationAndHealthFailure(t *testing.T) {
 func TestUpgradeSuccessPreservesDataAndPreUpgradeBackup(t *testing.T) {
 	origStart, origStop := startServicesForInstall, stopServicesForInstall
 	t.Cleanup(func() { startServicesForInstall, stopServicesForInstall = origStart, origStop })
-	stopServicesForInstall = func() error { return nil }
+	stopServicesForInstall = func(Options) error { return nil }
 	opts, pubPath, sentinel := prepareUpgradeFixture(t, false, "1.0.0-m11")
 	opts.PublicKeyPath = pubPath
 	opts.BundleDir = filepath.Join(filepath.Dir(opts.ConfigRoot), "bundle")
@@ -495,7 +501,7 @@ func TestUpgradeSuccessPreservesDataAndPreUpgradeBackup(t *testing.T) {
 func TestUpgradeMigratesSchemaV8ToV9AndPreservesData(t *testing.T) {
 	origStart, origStop := startServicesForInstall, stopServicesForInstall
 	t.Cleanup(func() { startServicesForInstall, stopServicesForInstall = origStart, origStop })
-	stopServicesForInstall = func() error { return nil }
+	stopServicesForInstall = func(Options) error { return nil }
 	opts, pubPath, sentinel := prepareUpgradeFixtureWithSchema(t, false, "1.0.0-m11", 8)
 	opts.PublicKeyPath = pubPath
 	opts.BundleDir = filepath.Join(filepath.Dir(opts.ConfigRoot), "bundle")

@@ -26,12 +26,42 @@ import (
 
 var requiredBinaries = []string{"h2mp", "h2mp-server", "h2mp-agent", "h2mp-helper", "h2mp-authd"}
 
+// panelOnlyBinaries is the runtime binary set for a Control-Plane-only
+// installation (D4): no local Agent binary.
+var panelOnlyBinaries = []string{"h2mp", "h2mp-server", "h2mp-helper", "h2mp-authd"}
+
 var requiredUnits = []string{
 	"h2mp-helper.service", "h2mp-server.service", "h2mp-agent.service",
 	"h2mp-authd.service", "h2mp-instance@.service",
 }
 
+// panelOnlyUnits installs no local Agent or Hysteria instance unit.
+var panelOnlyUnits = []string{"h2mp-helper.service", "h2mp-server.service", "h2mp-authd.service"}
+
 var fixedServiceOrder = []string{"h2mp-authd.service", "h2mp-server.service", "h2mp-helper.service", "h2mp-agent.service"}
+
+var panelOnlyServiceOrder = []string{"h2mp-authd.service", "h2mp-server.service", "h2mp-helper.service"}
+
+func runtimeBinaries(opts Options) []string {
+	if opts.PanelOnly {
+		return panelOnlyBinaries
+	}
+	return requiredBinaries
+}
+
+func runtimeUnits(opts Options) []string {
+	if opts.PanelOnly {
+		return panelOnlyUnits
+	}
+	return requiredUnits
+}
+
+func runtimeServiceOrder(opts Options) []string {
+	if opts.PanelOnly {
+		return panelOnlyServiceOrder
+	}
+	return fixedServiceOrder
+}
 
 // Test seams for failure-path exercises (migration and post-upgrade health
 // rollback). Production code always uses the concrete implementations.
@@ -109,14 +139,29 @@ func validateUnitContent(name string, data []byte) error {
 	if name == "h2mp-server.service" && strings.Contains(text, "--listen 0.0.0.0") && !strings.Contains(text, "--tls-cert") {
 		return errors.New("server unit must not expose plain HTTP on a public interface")
 	}
+	if name == "h2mp-server.service" {
+		// TLS wiring contract (installer campaign G-1): the unit may consume a
+		// root-controlled, non-secret flag environment file. The leading "-"
+		// keeps pre-wizard installations (file absent) running unchanged.
+		const envFileContract = "EnvironmentFile=-/etc/h2mp/server-flags.env"
+		if !strings.Contains(text, envFileContract) {
+			return fmt.Errorf("server unit is missing required directive %s", envFileContract)
+		}
+		// The unit omits --listen on purpose (the server defaults to
+		// 127.0.0.1:8080 and server-flags.env may move it); it must never
+		// expose plain HTTP on a public interface without TLS.
+		if !strings.Contains(text, "ExecStart=/usr/local/lib/h2mp/h2mp-server serve ") {
+			return errors.New("server unit ExecStart must invoke the fixed h2mp-server serve entry point")
+		}
+	}
 	return nil
 }
 
 func checkNoForeignFiles(opts Options) error {
 	allowed := map[string]map[string]bool{
-		opts.ConfigRoot:     {"instances": true, "certs": true, "agent.json": true},
+		opts.ConfigRoot:     {"instances": true, "certs": true, "panel-tls": true, "agent.json": true, "server-flags.env": true},
 		opts.AuthdRoot:      {"authd.json": true},
-		opts.StateRoot:      {"h2mp.db": true, "h2mp.db-wal": true, "h2mp.db-shm": true, "master.key": true, "helper": true, "backups": true, "restore-workspace": true, "install.json": true, "upgrade-snapshots": true},
+		opts.StateRoot:      {"h2mp.db": true, "h2mp.db-wal": true, "h2mp.db-shm": true, "master.key": true, "helper": true, "backups": true, "restore-workspace": true, "install.json": true, "upgrade-snapshots": true, "wizard-state.json": true, "agent-ca": true},
 		opts.AgentStateRoot: {"desired-state": true, "accounting": true, "journal.json": true, "audit-buffer.json": true, "status.json": true, "identity.json": true, "accounting-targets.json": true},
 		opts.AuthdStateRoot: {"state.json": true, "offline-accounting.json": true, "audit-queue.jsonl": true, "pki": true},
 	}
@@ -152,6 +197,7 @@ func prepareDirectories(opts Options, ids serviceIDs) error {
 		{opts.ConfigRoot, 0o751, 0, 0},
 		{filepath.Join(opts.ConfigRoot, "instances"), 0o750, 0, ids.hysteriaGID},
 		{filepath.Join(opts.ConfigRoot, "certs"), 0o700, 0, 0},
+		{filepath.Join(opts.ConfigRoot, "panel-tls"), 0o750, 0, ids.h2mpGID},
 		{opts.AuthdRoot, 0o750, ids.authdUID, ids.h2mpGID},
 		{opts.StateRoot, 0o700, ids.h2mpUID, ids.h2mpGID},
 		{filepath.Join(opts.StateRoot, "helper"), 0o700, 0, 0},
@@ -166,6 +212,17 @@ func prepareDirectories(opts Options, ids serviceIDs) error {
 		{opts.BinaryRoot, 0o755, 0, 0},
 		{opts.CLIBinDir, 0o755, 0, 0},
 	}
+	if opts.PanelOnly {
+		// Control-Plane-only (D4): no local Agent state or runtime directory.
+		filtered := specs[:0]
+		for _, spec := range specs {
+			if spec.path == opts.AgentStateRoot || spec.path == opts.AgentRuntimeRoot {
+				continue
+			}
+			filtered = append(filtered, spec)
+		}
+		specs = filtered
+	}
 	for _, spec := range specs {
 		if err := mkdirOwned(opts, spec.path, spec.mode, spec.uid, spec.gid); err != nil {
 			return err
@@ -175,17 +232,21 @@ func prepareDirectories(opts Options, ids serviceIDs) error {
 }
 
 func installBinaries(opts Options, v release.VerifiedBundle) error {
-	for _, name := range requiredBinaries {
+	for _, name := range runtimeBinaries(opts) {
 		src := filepath.Join(v.Dir, "bin", name)
 		dst := filepath.Join(opts.BinaryRoot, name)
 		if err := copyFileAtomicOwned(opts, src, dst, 0o755, 0, 0); err != nil {
 			return fmt.Errorf("install binary %s: %w", name, err)
 		}
 	}
-	// Install the CLI into /usr/local/bin so operators can run `h2mp` directly.
+	// Install the CLI (and the signed orchestrator) into /usr/local/bin so
+	// operators can run `h2mp` / `h2mp-wizard` directly.
 	if opts.CLIBinDir != opts.BinaryRoot {
-		if err := copyFileAtomicOwned(opts, filepath.Join(v.Dir, "bin", "h2mp"), filepath.Join(opts.CLIBinDir, "h2mp"), 0o755, 0, 0); err != nil {
-			return fmt.Errorf("install CLI binary: %w", err)
+		for _, name := range []string{"h2mp", "h2mp-wizard"} {
+			src := filepath.Join(v.Dir, "bin", name)
+			if err := copyFileAtomicOwned(opts, src, filepath.Join(opts.CLIBinDir, name), 0o755, 0, 0); err != nil {
+				return fmt.Errorf("install %s binary: %w", name, err)
+			}
 		}
 	}
 	return nil
@@ -209,7 +270,7 @@ func installCoreBinary(opts Options, v release.VerifiedBundle) (core.BinaryIdent
 }
 
 func installUnits(opts Options, v release.VerifiedBundle) error {
-	for _, name := range requiredUnits {
+	for _, name := range runtimeUnits(opts) {
 		data, err := os.ReadFile(filepath.Join(v.Dir, "units", name))
 		if err != nil {
 			return fmt.Errorf("read unit %s: %w", name, err)
@@ -410,7 +471,7 @@ func startServices(opts Options) error {
 	if err := helper.Systemctl("daemon-reload", ""); err != nil {
 		return err
 	}
-	for _, unit := range fixedServiceOrder {
+	for _, unit := range runtimeServiceOrder(opts) {
 		if err := helper.Systemctl("enable", unit); err != nil {
 			return err
 		}
@@ -421,16 +482,31 @@ func startServices(opts Options) error {
 	return waitHealthy(opts, 20*time.Second)
 }
 
-func stopServices() error {
+func stopServices(opts Options) error {
 	// Stop dependents first. Instance units are stopped by Upgrade/Uninstall
 	// separately using safe names discovered from /etc/h2mp/instances.
+	order := runtimeServiceOrder(opts)
+	// Reverse: server before authd, helper, agent? Keep a fixed safe order
+	// with dependents stopped first.
 	var firstErr error
 	for _, unit := range []string{"h2mp-agent.service", "h2mp-helper.service", "h2mp-server.service", "h2mp-authd.service"} {
+		if !containsString(order, unit) {
+			continue
+		}
 		if err := helper.Systemctl("stop", unit); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
 	return firstErr
+}
+
+func containsString(list []string, want string) bool {
+	for _, item := range list {
+		if item == want {
+			return true
+		}
+	}
+	return false
 }
 
 func waitHealthy(opts Options, timeout time.Duration) error {
@@ -440,7 +516,7 @@ func waitHealthy(opts Options, timeout time.Duration) error {
 	var lastErr error
 	for time.Now().Before(deadline) {
 		allActive := true
-		for _, unit := range fixedServiceOrder {
+		for _, unit := range runtimeServiceOrder(opts) {
 			active, err := helper.SystemctlActive(unit)
 			if err != nil || !active {
 				allActive = false
@@ -536,15 +612,20 @@ func Install(ctx context.Context, opts Options) (Result, error) {
 	if err := installBinaries(opts, verified); err != nil {
 		return result, err
 	}
-	coreIdentity, err := installCoreBinary(opts, verified)
-	if err != nil {
-		return result, err
+	var coreIdentity core.BinaryIdentity
+	if !opts.PanelOnly {
+		coreIdentity, err = installCoreBinary(opts, verified)
+		if err != nil {
+			return result, err
+		}
 	}
 	if err := installUnits(opts, verified); err != nil {
 		return result, err
 	}
-	if err := writeOrValidateAgentConfig(opts, ids); err != nil {
-		return result, err
+	if !opts.PanelOnly {
+		if err := writeOrValidateAgentConfig(opts, ids); err != nil {
+			return result, err
+		}
 	}
 	if err := writeOrValidateAuthdConfig(opts, ids); err != nil {
 		return result, err
@@ -569,7 +650,7 @@ func Install(ctx context.Context, opts Options) (Result, error) {
 		SchemaVersion: schema, ManifestSHA256: verified.ManifestHash,
 		CoreVersion: verified.Manifest.CoreVersion, CoreCommit: verified.Manifest.CoreCommit,
 		CoreSHA256: verified.Manifest.CoreSHA256, CoreSize: verified.Manifest.CoreSize,
-		InstalledAt: installedAt, UpdatedAt: now,
+		InstalledAt: installedAt, UpdatedAt: now, PanelOnly: opts.PanelOnly,
 	}
 	if err := writeMetadata(opts, newMeta); err != nil {
 		return result, err
@@ -578,6 +659,7 @@ func Install(ctx context.Context, opts Options) (Result, error) {
 		Version: newMeta.Version, Commit: newMeta.Commit, SchemaVersion: schema,
 		AlreadyInitialized: alreadyInitialized, Bootstrapped: bootstrapped, AdminUsername: adminUsername,
 		Reinstalled: existing, CoreInstalledSHA256: coreIdentity.SHA256, ManifestSHA256: verified.ManifestHash,
+		PanelOnly: opts.PanelOnly,
 	}
 	if opts.Start {
 		if err := startServicesForInstall(opts); err != nil {
@@ -585,7 +667,11 @@ func Install(ctx context.Context, opts Options) (Result, error) {
 		}
 		result.ServicesStarted = true
 	}
-	fmt.Fprintf(opts.Output, "H2MP %s installed (schema %d, core %s verified)\n", newMeta.Version, schema, coreIdentity.SHA256)
+	if opts.PanelOnly {
+		fmt.Fprintf(opts.Output, "H2MP %s installed (schema %d, control-plane-only: no local agent or Hysteria core)\n", newMeta.Version, schema)
+	} else {
+		fmt.Fprintf(opts.Output, "H2MP %s installed (schema %d, core %s verified)\n", newMeta.Version, schema, coreIdentity.SHA256)
+	}
 	if bootstrapped {
 		fmt.Fprintln(opts.Output, "First-run administrator created; one-time password delivered only to the secret output channel.")
 	} else if existing {
@@ -619,6 +705,11 @@ func Upgrade(ctx context.Context, opts Options) (Result, error) {
 	if err != nil {
 		return result, fmt.Errorf("existing installation metadata unavailable: %w", err)
 	}
+	if opts.PanelOnly && !meta.PanelOnly {
+		return result, errors.New("existing installation is not control-plane-only; refusing to switch profile during upgrade")
+	}
+	// Upgrades preserve the installed profile (D4).
+	opts.PanelOnly = meta.PanelOnly
 	cmp, err := release.CompareVersions(verified.Manifest.Version, meta.Version)
 	if err != nil {
 		return result, err
@@ -643,8 +734,10 @@ func Upgrade(ctx context.Context, opts Options) (Result, error) {
 	if err := ensureMasterKey(opts, ids); err != nil {
 		return result, err
 	}
-	if err := writeOrValidateAgentConfig(opts, ids); err != nil {
-		return result, err
+	if !opts.PanelOnly {
+		if err := writeOrValidateAgentConfig(opts, ids); err != nil {
+			return result, err
+		}
 	}
 	if err := writeOrValidateAuthdConfig(opts, ids); err != nil {
 		return result, err
@@ -654,7 +747,7 @@ func Upgrade(ctx context.Context, opts Options) (Result, error) {
 	if err := mkdirOwned(opts, snapshotDir, 0o700, 0, 0); err != nil {
 		return result, err
 	}
-	for _, name := range append(append([]string{}, requiredBinaries...), "hysteria") {
+	for _, name := range runtimeBinaries(opts) {
 		src := filepath.Join(opts.BinaryRoot, name)
 		if _, statErr := os.Stat(src); statErr == nil {
 			if err := copyFileAtomicOwned(opts, src, filepath.Join(snapshotDir, name), 0o755, 0, 0); err != nil {
@@ -662,7 +755,12 @@ func Upgrade(ctx context.Context, opts Options) (Result, error) {
 			}
 		}
 	}
-	for _, name := range requiredUnits {
+	if _, statErr := os.Stat(filepath.Join(opts.BinaryRoot, "hysteria")); !opts.PanelOnly && statErr == nil {
+		if err := copyFileAtomicOwned(opts, filepath.Join(opts.BinaryRoot, "hysteria"), filepath.Join(snapshotDir, "hysteria"), 0o755, 0, 0); err != nil {
+			return result, err
+		}
+	}
+	for _, name := range runtimeUnits(opts) {
 		src := filepath.Join(opts.SystemdRoot, name)
 		if _, statErr := os.Stat(src); statErr == nil {
 			if err := copyFileAtomicOwned(opts, src, filepath.Join(snapshotDir, name), 0o644, 0, 0); err != nil {
@@ -684,21 +782,21 @@ func Upgrade(ctx context.Context, opts Options) (Result, error) {
 	for _, unit := range activeInstances {
 		_ = helper.Systemctl("stop", unit)
 	}
-	if err := stopServicesForInstall(); err != nil {
+	if err := stopServicesForInstall(opts); err != nil {
 		return result, fmt.Errorf("stop services before upgrade: %w", err)
 	}
 	rollback := func(cause error) (Result, error) {
-		_ = stopServicesForInstall()
+		_ = stopServicesForInstall(opts)
 		// Restore DB from encrypted pre-upgrade backup using master key.
 		restoreErr := restoreDatabaseFromArchive(ctx, opts, ids, backupPath, false)
 		// Restore binaries/units/metadata snapshot.
-		for _, name := range append(append([]string{}, requiredBinaries...), "hysteria") {
+		for _, name := range append(append([]string{}, runtimeBinaries(opts)...), "hysteria") {
 			src := filepath.Join(snapshotDir, name)
 			if _, statErr := os.Stat(src); statErr == nil {
 				_ = copyFileAtomicOwned(opts, src, filepath.Join(opts.BinaryRoot, name), 0o755, 0, 0)
 			}
 		}
-		for _, name := range requiredUnits {
+		for _, name := range runtimeUnits(opts) {
 			src := filepath.Join(snapshotDir, name)
 			if _, statErr := os.Stat(src); statErr == nil {
 				_ = copyFileAtomicOwned(opts, src, filepath.Join(opts.SystemdRoot, name), 0o644, 0, 0)
@@ -721,9 +819,12 @@ func Upgrade(ctx context.Context, opts Options) (Result, error) {
 	if err := installBinaries(opts, verified); err != nil {
 		return rollback(err)
 	}
-	coreIdentity, err := installCoreBinary(opts, verified)
-	if err != nil {
-		return rollback(err)
+	var coreIdentity core.BinaryIdentity
+	if !opts.PanelOnly {
+		coreIdentity, err = installCoreBinary(opts, verified)
+		if err != nil {
+			return rollback(err)
+		}
 	}
 	if err := installUnits(opts, verified); err != nil {
 		return rollback(err)
@@ -739,7 +840,7 @@ func Upgrade(ctx context.Context, opts Options) (Result, error) {
 		SchemaVersion: schema, ManifestSHA256: verified.ManifestHash,
 		CoreVersion: verified.Manifest.CoreVersion, CoreCommit: verified.Manifest.CoreCommit,
 		CoreSHA256: verified.Manifest.CoreSHA256, CoreSize: verified.Manifest.CoreSize,
-		InstalledAt: meta.InstalledAt, UpdatedAt: nowRFC3339(),
+		InstalledAt: meta.InstalledAt, UpdatedAt: nowRFC3339(), PanelOnly: opts.PanelOnly,
 	}
 	if err := writeMetadata(opts, newMeta); err != nil {
 		return rollback(err)
@@ -748,6 +849,7 @@ func Upgrade(ctx context.Context, opts Options) (Result, error) {
 		Version: newMeta.Version, Commit: newMeta.Commit, SchemaVersion: schema,
 		AlreadyInitialized: true, Reinstalled: cmp == 0, UpgradedFrom: meta.Version,
 		PreUpgradeBackup: backupPath, CoreInstalledSHA256: coreIdentity.SHA256, ManifestSHA256: verified.ManifestHash,
+		PanelOnly: opts.PanelOnly,
 	}
 	if opts.Start {
 		if err := startServicesForInstall(opts); err != nil {
@@ -827,7 +929,9 @@ func Uninstall(opts Options) error {
 	// never recursively deleted.
 	_ = os.Remove(opts.BinaryRoot)
 	if opts.CLIBinDir != opts.BinaryRoot {
-		_ = os.Remove(filepath.Join(opts.CLIBinDir, "h2mp"))
+		for _, name := range []string{"h2mp", "h2mp-wizard"} {
+			_ = os.Remove(filepath.Join(opts.CLIBinDir, name))
+		}
 	}
 	_ = os.Remove(opts.MetadataPath)
 	for _, path := range []string{

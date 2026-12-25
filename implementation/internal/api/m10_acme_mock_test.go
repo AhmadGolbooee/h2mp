@@ -30,16 +30,17 @@ type m10MockCA struct {
 	token      string
 	caKey      *ecdsa.PrivateKey
 	caCert     *x509.Certificate
+	now        time.Time
 }
 
-func newM10MockCA(t *testing.T, port int) *m10MockCA {
+func newM10MockCA(t *testing.T, port int, now time.Time) *m10MockCA {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "M10 Mock ACME CA"},
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
+		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(24 * time.Hour),
 		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
@@ -50,7 +51,7 @@ func newM10MockCA(t *testing.T, port int) *m10MockCA {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &m10MockCA{t: t, port: port, caKey: key, caCert: cert, token: "m10-mock-token-0123456789"}
+	return &m10MockCA{t: t, port: port, caKey: key, caCert: cert, token: "m10-mock-token-0123456789", now: now}
 }
 
 func (m *m10MockCA) nonceHeader(w http.ResponseWriter) {
@@ -135,7 +136,7 @@ func (m *m10MockCA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		serial, _ := rand.Int(rand.Reader, big.NewInt(1<<62))
 		tmpl := &x509.Certificate{
 			SerialNumber: serial, Subject: pkix.Name{CommonName: "localhost.test"}, DNSNames: csr.DNSNames,
-			NotBefore: time.Now().Add(-96 * time.Hour), NotAfter: time.Now().Add(90 * 24 * time.Hour),
+			NotBefore: m.now.Add(-96 * time.Hour), NotAfter: m.now.Add(90 * 24 * time.Hour),
 			KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		}
 		der, err := x509.CreateCertificate(rand.Reader, tmpl, m.caCert, csr.PublicKey, m.caKey)
@@ -167,10 +168,10 @@ func TestM10ACMEHTTP01IssueRenewAndRedactionWithMockCA(t *testing.T) {
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
 	_ = ln.Close()
-	server := httptest.NewServer(newM10MockCA(t, port))
+	e := newAPIEnv(t, nil)
+	server := httptest.NewServer(newM10MockCA(t, port, e.clock.Now()))
 	defer server.Close()
 
-	e := newAPIEnv(t, nil)
 	owner, _ := e.loggedInOwner()
 	resp, body := e.request(owner, http.MethodPost, "/api/v1/acme-accounts", map[string]any{
 		"name": "mock CA", "directory_url": server.URL + "/directory", "contact_email": "ops@example.com",

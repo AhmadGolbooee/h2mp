@@ -10,7 +10,15 @@ Group=h2mp
 RuntimeDirectory=h2mp
 RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=yes
-ExecStart=/usr/local/lib/h2mp/h2mp-server serve --listen 127.0.0.1:8080 --db /var/lib/h2mp/h2mp.db --master-key /var/lib/h2mp/master.key --agent-socket /run/h2mp/agent.sock --agent-allowed-user h2mp-agent --agent-tenant-slug default --agent-server-name local --authd-socket /run/h2mp/authd.sock --authd-allowed-user h2mp-authd --authd-control-socket /run/h2mp-authd/control.sock
+# The wizard's default public panel listener (443) requires binding a
+# low port as the unprivileged h2mp user (same pattern as h2mp-instance@.service).
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+EnvironmentFile=-/etc/h2mp/server-flags.env
+# The default loopback listener (127.0.0.1:8080) comes from the server's own
+# defaults, so server-flags.env can override the public listener. Explicit
+# command-line flags override environment values.
+ExecStart=/usr/local/lib/h2mp/h2mp-server serve --db /var/lib/h2mp/h2mp.db --master-key /var/lib/h2mp/master.key --agent-socket /run/h2mp/agent.sock --agent-allowed-user h2mp-agent --agent-tenant-slug default --agent-server-name local --authd-socket /run/h2mp/authd.sock --authd-allowed-user h2mp-authd --authd-control-socket /run/h2mp-authd/control.sock
 Restart=on-failure
 RestartSec=3s
 TimeoutStartSec=30s

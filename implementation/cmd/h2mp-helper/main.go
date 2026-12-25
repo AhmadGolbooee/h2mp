@@ -367,6 +367,7 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 	instanceName := fs.String("instance-name", "", "installation display name")
 	jsonOut := fs.Bool("json", false, "emit JSON result (never contains secrets)")
 	mode := fs.String("mode", "standalone", "install mode: standalone or agent")
+	panelOnly := fs.Bool("panel-only", false, "control-plane-only install: no local Agent service/binary or Hysteria core (wizard profile control-plane, decision D4)")
 	controlPlaneURL := fs.String("control-plane-url", "", "Control Plane HTTPS URL (agent mode)")
 	cpCAFile := fs.String("cp-ca-file", "", "pinned Control Plane TLS CA PEM file (agent mode)")
 	tokenFile := fs.String("enrollment-token-file", "", "0600 file containing one-time enrollment token (agent mode)")
@@ -381,6 +382,10 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 	installMode := strings.ToLower(strings.TrimSpace(*mode))
 	if installMode != "standalone" && installMode != "agent" {
 		_, _ = fmt.Fprintln(stderr, "error: --mode must be standalone or agent")
+		return 2
+	}
+	if installMode == "agent" && *panelOnly {
+		_, _ = fmt.Fprintln(stderr, "error: --panel-only is only valid for standalone installs")
 		return 2
 	}
 	if installMode == "agent" {
@@ -467,6 +472,7 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 	opts.CLIBinDir = *cliBinDir
 	opts.Start = *start
 	opts.Bootstrap = *bootstrap
+	opts.PanelOnly = *panelOnly
 	opts.AdminUsername = *adminUsername
 	opts.AdminDisplayName = *adminDisplayName
 	opts.AdminEmail = *adminEmail
@@ -508,6 +514,7 @@ func runUpgrade(args []string, stdout, stderr io.Writer) int {
 	snapshotDir := fs.String("snapshot-dir", "", "pre-upgrade binary/unit snapshot directory")
 	confirm := fs.Bool("confirm", false, "confirm explicit rollback")
 	mode := fs.String("mode", "standalone", "upgrade mode: standalone or agent")
+	panelOnly := fs.Bool("panel-only", false, "upgrade a control-plane-only installation (must match installed metadata)")
 	jsonOut := fs.Bool("json", false, "emit JSON result")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -521,8 +528,13 @@ func runUpgrade(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "error: --mode must be standalone or agent")
 		return 2
 	}
+	if upgradeMode == "agent" && *panelOnly {
+		_, _ = fmt.Fprintln(stderr, "error: --panel-only is only valid for standalone installs")
+		return 2
+	}
 	opts := install.DefaultOptions()
 	opts.Start = *start
+	opts.PanelOnly = *panelOnly
 	opts.Output = stdout
 	if *jsonOut {
 		opts.Output = stderr

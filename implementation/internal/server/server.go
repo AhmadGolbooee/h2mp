@@ -341,9 +341,14 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    1 << 20,
+		// 150s: synchronous ACME DNS-01 issuance (bounded at 120s upstream)
+		// legitimately exceeds 30s; a shorter WriteTimeout closes the
+		// connection before the handler's response and the client observes a
+		// bare EOF. The wizard's own client timeout (120s) stays the effective
+		// bound from the operator's side.
+		WriteTimeout:   150 * time.Second,
+		IdleTimeout:    60 * time.Second,
+		MaxHeaderBytes: 1 << 20,
 	}
 	var redirectSrv *http.Server
 	if strings.TrimSpace(cfg.HTTPRedirectAddr) != "" {

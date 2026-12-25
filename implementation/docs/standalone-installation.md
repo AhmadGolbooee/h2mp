@@ -1,31 +1,130 @@
-# Standalone Installation and Uninstall (M11)
+# Standalone Installation and Uninstall
+
+Release candidate: **`1.0.0-m13.2`** (Linux amd64; schema 12).
+
+The recommended path is the guided `h2mp-wizard` inside the signed bundle.
+The main installation walkthrough is in the root
+[`README.md`](../../README.md); this page is the detailed reference.
 
 ## 1. Obtain and trust a signed release bundle
 
-A release consists of `h2mp-<version>-linux-amd64/` and a deterministic
-`h2mp-<version>-linux-amd64.tar.gz`. The bundle contains five static Go
-binaries (`h2mp`, `h2mp-server`, `h2mp-agent`, `h2mp-helper`, `h2mp-authd`),
-the pinned official Hysteria Core (`core/hysteria-linux-amd64` v2.14.1),
-five hardened systemd unit templates, `manifest.json`, `manifest.sig`,
-`SHA256SUMS`, `public.key`, `sbom.json` and docs.
+A release consists of:
+
+- `h2mp-<version>-linux-amd64/` and deterministic
+  `h2mp-<version>-linux-amd64.tar.gz` — **standalone bundle** used for the
+  Standalone, All-in-one and Control Plane profiles. It contains:
+  - six static Go binaries: `h2mp`, `h2mp-server`, `h2mp-agent`, `h2mp-helper`,
+    `h2mp-authd`, `h2mp-wizard`;
+  - pinned official Hysteria Core (`core/hysteria-linux-amd64`, v2.14.1);
+  - five hardened systemd unit templates (`h2mp-helper`, `h2mp-server`,
+    `h2mp-agent`, `h2mp-authd`, `h2mp-instance@`);
+  - `manifest.json`, `manifest.sig`, `SHA256SUMS`, `public.key`, `sbom.json`,
+    and `docs/` (`BUILD-INFO.txt`, `DEPENDENCY-INVENTORY.md`,
+    `RELEASE-NOTES.md`).
+- `h2mp-agent-<version>-linux-amd64/` and matching `.tar.gz` — **agent bundle**
+  used for the Remote Node profile. It contains five static Go binaries
+  (`h2mp`, `h2mp-agent`, `h2mp-helper`, `h2mp-authd`, `h2mp-wizard`), the
+  pinned Core, and the Agent/helper/authd/instance unit templates. It contains
+  **no** `h2mp-server` binary and **no** `h2mp-server.service` unit.
 
 **Never trust `public.key` inside the bundle by itself.** Obtain the trusted
 release public key through a separate trusted channel and pass it explicitly
 with `--public-key`.
 
-The release build/test key is a disposable test key; production signing key
-generation/custody/ceremony remains G-D10/M13 and is not shipped or committed.
-For build/verification commands see `release-artifacts.md`.
+The current `1.0.0-m13.2` candidate is signed with a disposable campaign Ed25519
+test key; production signing-key generation, custody and ceremony remain
+owner-controlled (`release-ceremony.md`). For build/verification commands see
+`release-artifacts.md`.
 
-## 2. Install (root, Ubuntu 24.04 amd64)
+## 2. Prerequisites
 
-Extract the tar.gz to a root-owned temporary directory, then run the bundle's
-`h2mp-helper` from the extracted directory (it installs itself under
-`/usr/local/lib/h2mp`):
+- Linux amd64 (x86_64): Ubuntu 22.04/24.04 LTS, Debian 12+, or Rocky/RHEL-family
+  9, with systemd running (tested systemd 249–255).
+- `nftables` installed (`/usr/sbin/nft`):
+  `sudo apt-get install -y nftables` (Debian/Ubuntu) or
+  `sudo dnf install -y nftables` (RHEL-family).
+- At least 256 MiB free on the filesystem containing `/var/lib`.
+- Root privileges for install/upgrade/uninstall.
+- Outbound HTTPS to reach Cloudflare/Let's Encrypt.
+- For automatic panel TLS: a Cloudflare-managed domain and an API token with
+  Zone:Read + DNS:Edit (see the root README).
+
+The helper and wizard fail fast with an install hint when `nftables` is
+missing, before mutating the host.
+
+## 3. Guided install (recommended)
+
+Extract the standalone bundle and run its wizard as root:
 
 ```bash
-sudo /path/to/h2mp-1.0.0-m11-linux-amd64/bin/h2mp-helper install \
-  --bundle /path/to/h2mp-1.0.0-m11-linux-amd64 \
+sudo apt-get update && sudo apt-get install -y nftables
+tar -xzf h2mp-1.0.0-m13.2-linux-amd64.tar.gz
+cd h2mp-1.0.0-m13.2-linux-amd64
+read -rsp 'Cloudflare API token: ' H2MP_CF_TOKEN; echo
+export H2MP_CF_TOKEN
+sudo --preserve-env=H2MP_CF_TOKEN ./bin/h2mp-wizard install \
+  --profile standalone \
+  --bundle "$PWD" \
+  --public-key /path/to/trusted-release.pub \
+  --hostname panel.example.com \
+  --email admin@example.com \
+  --staging \
+  --no-firewall \
+  --cf-token-env H2MP_CF_TOKEN
+unset H2MP_CF_TOKEN
+```
+
+Profiles:
+
+- `standalone` / `all-in-one`: full stack (panel + local Agent + Hysteria core
+  + instance units).
+- `control-plane`: genuinely **panel-only** (`h2mp-helper` gets
+  `--panel-only`): installs only `h2mp`, `h2mp-helper`, `h2mp-authd`,
+  `h2mp-server`; no `h2mp-agent` binary/config/state/unit, no Hysteria core
+  and no `h2mp-instance@.service`. Metadata records profile
+  `control-plane-only` and `h2mp-helper doctor` validates the absence checks.
+- `node` is not driven through `install`; use `h2mp-wizard enroll` on the
+  Control Plane and `h2mp-wizard enroll --node-side` on the node (section 9 of
+  the README).
+- `--no-tls` skips DNS/TLS for a loopback-only install and `--no-firewall`
+  skips the optional firewall stage. `--no-tls` exposes the panel only on
+  `127.0.0.1:8080` (use an SSH tunnel).
+
+The wizard verifies the signed bundle and self-bootstraps `h2mp-helper` from
+`bin/h2mp-helper` when missing/different; no manual helper copy is needed.
+It writes progress to `/var/lib/h2mp/wizard-state.json` after each stage
+(`install`, `login`, `dns`, `certificate`, `tls`, `firewall`, `report`). A
+failed run can be re-run with the same command: completed stages are skipped,
+the panel password is requested again without repeating rotation, and the
+port-8080 preflight is skipped because the installation is already recorded.
+Use `--upgrade` on an existing completed install to force the helper upgrade
+path.
+
+Cloudflare token guidance (also printed by the wizard):
+
+1. Open <https://dash.cloudflare.com/profile/api-tokens> → Create Token →
+   Custom token.
+2. Permissions: Zone → Zone → Read **and** Zone → DNS → Edit.
+3. Zone Resources: Include → Specific zone.
+4. Copy the token once; H2MP never stores it in plaintext or logs.
+
+The A-record prompt is opt-in (`n` is the default; type `y` to let H2MP create
+or verify the record). Proxied mode requires typing `full-strict` to
+acknowledge that the wizard never changes zone-wide SSL/TLS settings. AAAA is
+offered only after a strict public IPv6 reachability check (global public IPv6
+source + successful outbound `tcp6` dial).
+
+`--staging` is recommended for first validation and is what real-VM acceptance
+used. Omitting `--staging` selects Let's Encrypt production (implemented, but
+production issuance was not verified in acceptance). In real-VM acceptance,
+firewall apply via the wizard was skipped with `--no-firewall`; open TCP
+80/443/8443 in your cloud firewall/security group yourself.
+
+## 4. Manual helper install (advanced/fallback)
+
+```bash
+sudo ./bin/h2mp-helper install \
+  --bundle "$PWD" \
   --public-key /path/to/trusted-release.pub \
   --secret-fd 3 \
   --json 3>/root/h2mp-admin-secret.txt
@@ -33,51 +132,46 @@ chmod 0600 /root/h2mp-admin-secret.txt
 ```
 
 - `--secret-fd N` (or an interactive TTY) is required for the first-run
-  one-time Owner credential. The secret is written only to that descriptor and
-  is never printed to stdout, logs or arguments. Non-interactive install without
-  a secret channel fails closed before mutating the host.
+  one-time Owner credential. It is never printed to stdout, logs or arguments.
+  Non-interactive install without a secret channel fails closed.
 - `--json` keeps stdout as one JSON result object; human progress goes to
-  stderr. The result contains version, commit, schema version (`9`), bootstrap
+  stderr. The result contains version, commit, schema version (`12`), bootstrap
   state, service state, installed Core SHA-256 and manifest SHA-256, never
   secrets.
 - Optional flags: `--admin-username`, `--admin-display-name`, `--admin-email`,
-  `--tenant-slug`, `--tenant-name`, `--instance-name`, `--start=false`.
-- The installer verifies the bundle signature and every artifact hash/size,
-  validates the pinned Core identity (hash/size/version/commit) and unit
-  hardening content, rejects unknown/extra runtime files, symlinks and
-  conflicting foreign files, checks the panel loopback port is free, creates
+  `--tenant-slug`, `--tenant-name`, `--instance-name`, `--start=false`,
+  `--mode agent`, `--panel-only`, `--control-plane-url`, `--cp-ca-file`,
+  `--enrollment-token-file`, `--enrollment-token-fd`.
+- The installer verifies the bundle signature, every artifact hash/size/mode,
+  pinned Core identity, unit hardening, rejects unknown/extra runtime files,
+  symlinks and conflicting foreign files, checks nftables/platform/disk, creates
   fixed users/directories/keys/configs, applies forward-only migrations
-  `0001`–`0009`, bootstraps the installation atomically, starts services and
-  verifies `/healthz` plus all four fixed units.
-
-### First-run secret handling
-
-Use a restricted file/descriptor, store the one-time password in a password
-manager, and change it at first login (`first-run-setup.md`). The one-time
-password is shown only once and is rejected/expired by the existing bootstrap
-rules; it is not stored in plaintext in the database.
+  `0001`–`0012`, bootstraps the installation atomically, starts services and
+  verifies health plus fixed units.
 
 ### Idempotent/repeated install
 
 Re-running the same signed release install on an initialised host is safe:
 existing master key, database, configs, certs, backups and Owner credentials
-are preserved; no new secret is generated/reset. If an earlier install stopped
-after DB/bootstrap but before metadata/units were written, stop services and
-re-run the same bundle; the installer resumes without resetting data or
-credentials. A bundle with a different version/commit is rejected with an
-instruction to use `upgrade`.
+are preserved; no new secret is generated/reset. A bundle with a different
+version/commit is rejected with an instruction to use `upgrade`.
 
-## 3. Installed layout, owners and modes
+## 5. Installed layout, owners and modes
+
+The standalone/full layout installs:
 
 | Path | Owner:Group | Mode | Notes |
 |---|---|---|---|
-| `/usr/local/lib/h2mp/{h2mp,h2mp-server,h2mp-agent,h2mp-helper,h2mp-authd}` | `root:root` | `0755` | Release binaries |
-| `/usr/local/lib/h2mp/hysteria` | `root:root` | `0755` | Verified pinned Core v2.14.1 |
+| `/usr/local/lib/h2mp/{h2mp,h2mp-server,h2mp-agent,h2mp-helper,h2mp-authd}` | `root:root` | `0755` | Release binaries (Control Plane only omits `h2mp-agent`) |
+| `/usr/local/lib/h2mp/hysteria` | `root:root` | `0755` | Verified pinned Core v2.14.1 (omitted in Control Plane only) |
 | `/usr/local/bin/h2mp` | `root:root` | `0755` | Operator CLI entry |
+| `/usr/local/bin/h2mp-wizard` | `root:root` | `0755` | Guided installer binary |
 | `/etc/h2mp/` | `root:root` | `0751` | Traversable config root |
 | `/etc/h2mp/instances/` | `root:hysteria` | `0750` | Materialised instance configs/certs |
 | `/etc/h2mp/certs/` | `root:root` | `0700` | Helper cert write allowlist |
-| `/etc/h2mp/agent.json` | `h2mp-agent:h2mp-agent` | `0600` | Strict Agent config |
+| `/etc/h2mp/panel-tls/` | `root:h2mp` | `0750` | Wizard-managed panel TLS (`panel.crt`/`panel.key` `0640`) |
+| `/etc/h2mp/server-flags.env` | `root:root` | `0600` | Non-secret server/TLS/gateway flags |
+| `/etc/h2mp/agent.json` | `h2mp-agent:h2mp-agent` | `0600` | Strict Agent config (omitted in Control Plane only) |
 | `/etc/h2mp-authd/` | `h2mp-authd:h2mp` | `0750` | Authd config dir |
 | `/etc/h2mp-authd/authd.json` | `h2mp-authd:h2mp` | `0600` | Strict authd config |
 | `/var/lib/h2mp/` | `h2mp:h2mp` | `0700` | Control-plane state root |
@@ -86,42 +180,58 @@ instruction to use `upgrade`.
 | `/var/lib/h2mp/backups/` | `h2mp:h2mp` | `0700` | Encrypted `.h2mpbak` archives |
 | `/var/lib/h2mp/restore-workspace/` | `h2mp:h2mp` | `0700` | Isolated restore workspace |
 | `/var/lib/h2mp/helper/{,firewall}/` | `root:root` | `0700` | Helper snapshots |
+| `/var/lib/h2mp/agent-ca/` | `h2mp:h2mp` | `0700` | Remote Agent CA (`agent-ca.crt` 0644, key 0600) created on gateway use |
 | `/var/lib/h2mp/install.json` | `root:root` | `0644` | Installed release metadata (no secrets) |
-| `/var/lib/h2mp-agent/` | `h2mp-agent:h2mp-agent` | `0700` | Agent state/identity/cache/WAL |
+| `/var/lib/h2mp/wizard-state.json` | `root:root` | `0600` | Non-secret resumable wizard state |
+| `/var/lib/h2mp-agent/` | `h2mp-agent:h2mp-agent` | `0700` | Agent state/identity/cache/WAL (omitted in Control Plane only) |
 | `/var/lib/h2mp-authd/` | `h2mp-authd:h2mp` | `0700` | Authd CA/state/offline ledger |
 | `/run/h2mp/` | `h2mp:h2mp` (systemd) | `0750` | `agent.sock`, `authd.sock`, `helper.sock` (`0660`) |
 | `/run/h2mp-authd/` | `h2mp-authd:h2mp` | `0755` | control socket `0660`, local CA/cert exchange |
-| `/run/h2mp-agent/` | `h2mp-agent:h2mp-agent` | `0755` | accounting IPC socket `0660` |
+| `/run/h2mp-agent/` | `h2mp-agent:h2mp-agent` | `0755` | accounting IPC socket `0660` (full profiles only) |
 | `/etc/systemd/system/h2mp*.service` | `root:root` | `0644` | Hardened units, verified from bundle |
 
 Fixed service accounts: `h2mp`, `h2mp-agent`, `h2mp-authd`, `hysteria` — system
 users (`-r -U -M`, home `/nonexistent`, shell `/usr/sbin/nologin`). Only
 `h2mp-helper` runs as root; the server, Agent, authd and Core instances never
-run as root. **Deviation from preflight note:** Agent state lives in its own
-`/var/lib/h2mp-agent` (`h2mp-agent:h2mp-agent 0700`) rather than under
-`/var/lib/h2mp/agent`, because the server state root is `h2mp:h2mp 0700` and
-the unprivileged Agent cannot traverse/own it safely. Doctor checks this path.
+run as root. Control Plane only does not install the Agent binary/unit/config or
+the Hysteria core/instance unit (the `h2mp` group/user may still exist for
+panel state).
 
-## 4. Post-install checks
+## 6. Post-install checks
 
 ```bash
-/usr/local/lib/h2mp/h2mp-helper doctor --json
+/usr/local/lib/h2mp/h2mp-helper doctor
 systemctl is-active h2mp-authd h2mp-server h2mp-helper h2mp-agent
+curl -sk https://127.0.0.1/healthz
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/healthz
 ```
 
-`doctor` checks service users, metadata, pinned Core binary, five binaries,
-all custody modes/owners, master key format, strict Agent/authd configs, unit
-hardening content, panel listener policy, runtime Unix socket modes/type,
-fixed unit activity and system service accounts. It prints no secret values.
+`doctor` checks service users, metadata, pinned Core binary, binaries (six on
+full standalone; four on panel-only), custody modes/owners, master key format,
+strict Agent/authd configs, unit hardening, panel listener policy, runtime Unix
+socket modes/type and fixed unit activity. Expected counts in acceptance:
+**35 PASS** for standalone/all-in-one and **34 PASS** for Control Plane only
+(including `core_binary`, `agent_binary_absent`, `agent_config_absent`,
+`unit_h2mp-agent.service_absent`, `unit_h2mp-instance@.service_absent`). It
+prints no secret values.
 
-## 5. Uninstall
+The wizard's Stage 3 writes `/etc/h2mp/server-flags.env` with the panel TLS
+paths, HTTP redirect listener and remote Agent gateway settings
+(`H2MP_SERVE_AGENT_LISTEN=0.0.0.0:8443`,
+`H2MP_SERVE_AGENT_CA_DIR=/var/lib/h2mp/agent-ca`). Explicit `h2mp-server`
+argv flags take precedence over this file; environment variables fill flags
+not set on the command line. The server unit's ExecStart omits `--listen`, so
+the default `127.0.0.1:8080` is used when no TLS/env flags exist.
 
-Application removal stops/disables fixed and instance units, removes the five
-unit templates, release binaries, CLI entry, runtime sockets/directories,
-installed metadata, only the H2MP-owned `inet h2mp` nftables table, and removes
-the empty `/usr/local/lib/h2mp` directory (foreign files are never recursively
-deleted). **By default config, data, master key, certificates, backups and
-service users are preserved.** Re-running uninstall is idempotent.
+## 7. Uninstall
+
+Application removal stops/disables fixed and instance units, removes unit
+templates, release binaries (including `/usr/local/bin/h2mp-wizard`), CLI
+entry, runtime sockets/directories, installed metadata, only the H2MP-owned
+`inet h2mp` nftables table, and removes the empty `/usr/local/lib/h2mp`
+directory (foreign files are never recursively deleted). **By default config,
+data, master key, certificates, backups and service users are preserved.**
+Re-running uninstall is idempotent.
 
 ```bash
 # Default: remove application only, preserve config/data/master key/certs/backups/users
@@ -131,6 +241,9 @@ sudo /usr/local/lib/h2mp/h2mp-helper uninstall --json
 sudo /usr/local/lib/h2mp/h2mp-helper uninstall --purge-config --confirm-purge --json
 sudo /usr/local/lib/h2mp/h2mp-helper uninstall --purge-data --confirm-purge --json
 sudo /usr/local/lib/h2mp/h2mp-helper uninstall --remove-users --confirm-purge --json
+
+# Remote node (agent-only installation):
+sudo /usr/local/lib/h2mp/h2mp-helper uninstall --mode agent --json
 ```
 
 - `--purge-config` removes `/etc/h2mp` and `/etc/h2mp-authd`.
@@ -147,11 +260,14 @@ A default uninstall followed by a reinstall of the same release reuses the
 preserved database/master key/configs without resetting Owner credentials or
 bootstrap state. For full clean-host recovery see `backup-and-recovery.md`.
 
-## M13 platform/status addendum
+## 8. Verification status for `1.0.0-m13.2`
 
-M13 extends validated installation to amd64 Ubuntu 22.04/24.04, Debian 12+
-and RHEL-family 9 (Rocky 9 tested) on systemd >= 249, with the same signed
-installer and fail-closed unsupported-platform checks. Schema in M13 is 11;
-upgrades crossing new migrations should run the new bundle's helper. Artifacts
-in examples above are historical M11 names; see `platform-support.md`,
-`upgrade-and-rollback.md` and `known-limitations.md` for current status.
+Real-VM acceptance on disposable Ubuntu 24.04 WSL2 VMs with real Cloudflare and
+Let's Encrypt staging passed for P1 standalone, P2 control-plane (panel-only),
+P3 remote node, P4 all-in-one, mid-run resume, nftables preflight failure and
+real Cloudflare A/AAAA upsert; see
+`research/installer-remediation-evidence/` and
+`research/installer-implementation-report.md` §7. Let's Encrypt production
+issuance, real firewall apply via stage 3b, automatic AAAA on a real IPv6 host
+and an end-to-end VPN client handshake remain **NOT VERIFIED** (see
+`known-limitations.md`).

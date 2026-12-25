@@ -1,0 +1,107 @@
+== go vet ./... ==
+VET-EXIT=0
+== go test ./... ==
+?   	h2mp.local/h2mp/cmd/h2mp	[no test files]
+?   	h2mp.local/h2mp/cmd/h2mp-agent	[no test files]
+?   	h2mp.local/h2mp/cmd/h2mp-authd	[no test files]
+ok  	h2mp.local/h2mp/cmd/h2mp-helper	0.108s
+?   	h2mp.local/h2mp/cmd/h2mp-server	[no test files]
+ok  	h2mp.local/h2mp/cmd/h2mp-wizard	7.046s
+ok  	h2mp.local/h2mp/internal/acme	0.144s
+ok  	h2mp.local/h2mp/internal/agent	3.008s
+ok  	h2mp.local/h2mp/internal/agentgw	12.862s
+ok  	h2mp.local/h2mp/internal/agentproto	0.021s
+ok  	h2mp.local/h2mp/internal/agentremote	19.405s
+ok  	h2mp.local/h2mp/internal/api	28.761s
+ok  	h2mp.local/h2mp/internal/app	21.753s
+ok  	h2mp.local/h2mp/internal/authd	2.247s
+ok  	h2mp.local/h2mp/internal/backup	0.014s
+ok  	h2mp.local/h2mp/internal/cli	7.206s
+ok  	h2mp.local/h2mp/internal/clientconfig	0.059s
+ok  	h2mp.local/h2mp/internal/config	0.074s
+ok  	h2mp.local/h2mp/internal/core	0.237s
+ok  	h2mp.local/h2mp/internal/crypto	1.935s
+ok  	h2mp.local/h2mp/internal/domain	0.023s
+ok  	h2mp.local/h2mp/internal/helper	0.121s
+ok  	h2mp.local/h2mp/internal/install	7.091s
+ok  	h2mp.local/h2mp/internal/logging	0.008s
+ok  	h2mp.local/h2mp/internal/monitor	1.208s
+ok  	h2mp.local/h2mp/internal/network	0.005s
+?   	h2mp.local/h2mp/internal/nodebackup	[no test files]
+ok  	h2mp.local/h2mp/internal/notify	0.020s
+ok  	h2mp.local/h2mp/internal/ops	2.673s
+ok  	h2mp.local/h2mp/internal/pgbackup	2.173s
+ok  	h2mp.local/h2mp/internal/release	0.056s
+ok  	h2mp.local/h2mp/internal/schedule	0.013s
+ok  	h2mp.local/h2mp/internal/server	5.493s
+?   	h2mp.local/h2mp/internal/store	[no test files]
+ok  	h2mp.local/h2mp/internal/store/migrations	0.012s
+ok  	h2mp.local/h2mp/internal/store/postgres	0.019s
+ok  	h2mp.local/h2mp/internal/store/sqlite	7.846s
+?   	h2mp.local/h2mp/internal/store/storetest	[no test files]
+ok  	h2mp.local/h2mp/internal/testutil	0.237s
+ok  	h2mp.local/h2mp/internal/version	0.008s
+ok  	h2mp.local/h2mp/internal/web	0.007s
+?   	h2mp.local/h2mp/scripts/e2e-server	[no test files]
+?   	h2mp.local/h2mp/scripts/release-tool	[no test files]
+TEST-EXIT=0
+== go test -count=1 ./cmd/h2mp-wizard ./internal/api ./internal/acme ./internal/server ./internal/install ./internal/release ==
+ok  	h2mp.local/h2mp/cmd/h2mp-wizard	5.250s
+ok  	h2mp.local/h2mp/internal/api	17.685s
+ok  	h2mp.local/h2mp/internal/acme	0.024s
+ok  	h2mp.local/h2mp/internal/server	3.493s
+ok  	h2mp.local/h2mp/internal/install	3.533s
+ok  	h2mp.local/h2mp/internal/release	0.028s
+FOCUSED-TEST-EXIT=0
+== bundle verify standalone ==
+VERIFIED 1.0.0-m12 commit=e0f072bff0b04e592b500a2065710f63b039d605 linux/amd64 artifacts=16 manifest_sha256=f45db22bd503fe6b58c1f12d8362750ff45ed372f005af9ad01c1887ed30821e
+VERIFY-SA-EXIT=0
+== bundle verify agent ==
+VERIFIED 1.0.0-m12 commit=e0f072bff0b04e592b500a2065710f63b039d605 linux/amd64 artifacts=14 manifest_sha256=58c45631573045eaf2f432e1b5bb3f794e1424333c732700ff3112e283a34e75
+VERIFY-AGENT-EXIT=0
+== M0 static constraints? ==
+?   	h2mp.local/h2mp/cmd/h2mp	[no test files]
+?   	h2mp.local/h2mp/cmd/h2mp-agent	[no test files]
+?   	h2mp.local/h2mp/cmd/h2mp-authd	[no test files]
+ok  	h2mp.local/h2mp/cmd/h2mp-helper	0.075s [no tests to run]
+?   	h2mp.local/h2mp/cmd/h2mp-server	[no test files]
+ok  	h2mp.local/h2mp/cmd/h2mp-wizard	0.023s [no tests to run]
+ok  	h2mp.local/h2mp/internal/acme	0.016s [no tests to run]
+ok  	h2mp.local/h2mp/internal/agent	0.020s [no tests to run]
+ok  	h2mp.local/h2mp/internal/agentgw	0.065s [no tests to run]
+ok  	h2mp.local/h2mp/internal/agentproto	0.032s [no tests to run]
+ok  	h2mp.local/h2mp/internal/agentremote	0.028s [no tests to run]
+ok  	h2mp.local/h2mp/internal/api	0.020s [no tests to run]
+ok  	h2mp.local/h2mp/internal/app	0.013s [no tests to run]
+ok  	h2mp.local/h2mp/internal/authd	0.023s [no tests to run]
+ok  	h2mp.local/h2mp/internal/backup	0.017s [no tests to run]
+ok  	h2mp.local/h2mp/internal/cli	0.018s [no tests to run]
+ok  	h2mp.local/h2mp/internal/clientconfig	0.008s [no tests to run]
+ok  	h2mp.local/h2mp/internal/config	0.009s [no tests to run]
+ok  	h2mp.local/h2mp/internal/core	0.014s [no tests to run]
+ok  	h2mp.local/h2mp/internal/crypto	0.006s [no tests to run]
+ok  	h2mp.local/h2mp/internal/domain	0.009s [no tests to run]
+ok  	h2mp.local/h2mp/internal/helper	0.039s [no tests to run]
+ok  	h2mp.local/h2mp/internal/install	0.032s [no tests to run]
+ok  	h2mp.local/h2mp/internal/logging	0.016s [no tests to run]
+ok  	h2mp.local/h2mp/internal/monitor	0.011s [no tests to run]
+ok  	h2mp.local/h2mp/internal/network	0.009s [no tests to run]
+?   	h2mp.local/h2mp/internal/nodebackup	[no test files]
+ok  	h2mp.local/h2mp/internal/notify	0.009s [no tests to run]
+ok  	h2mp.local/h2mp/internal/ops	0.015s [no tests to run]
+ok  	h2mp.local/h2mp/internal/pgbackup	0.005s [no tests to run]
+ok  	h2mp.local/h2mp/internal/release	0.009s [no tests to run]
+ok  	h2mp.local/h2mp/internal/schedule	0.006s [no tests to run]
+ok  	h2mp.local/h2mp/internal/server	0.008s [no tests to run]
+?   	h2mp.local/h2mp/internal/store	[no test files]
+ok  	h2mp.local/h2mp/internal/store/migrations	0.004s [no tests to run]
+ok  	h2mp.local/h2mp/internal/store/postgres	0.008s [no tests to run]
+ok  	h2mp.local/h2mp/internal/store/sqlite	0.006s [no tests to run]
+?   	h2mp.local/h2mp/internal/store/storetest	[no test files]
+ok  	h2mp.local/h2mp/internal/testutil	0.036s
+ok  	h2mp.local/h2mp/internal/version	0.005s [no tests to run]
+ok  	h2mp.local/h2mp/internal/web	0.012s [no tests to run]
+?   	h2mp.local/h2mp/scripts/e2e-server	[no test files]
+?   	h2mp.local/h2mp/scripts/release-tool	[no test files]
+M0-EXIT=0
+ALL-DONE

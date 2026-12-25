@@ -65,12 +65,18 @@ and the M13 release-readiness report.
     `dns_provider_id`; certificate stores `challenge` and `dns_provider_id`.
   - DNS-01 provider credential errors never include tokens; canary/redaction
     tests cover API responses and audit.
-  - Public ACME staging/production and real Cloudflare zones are NOT VERIFIED.
+  - Public Let's Encrypt **staging** issuance and real Cloudflare DNS-01 /
+    A/AAAA upsert were verified by the 2026-12-25 guided-installer acceptance;
+    Let's Encrypt production issuance remains NOT VERIFIED.
 - Panel TLS/HTTP redirect: `--http-redirect <addr>` (or
   `Config.HTTPRedirectAddr`) starts a distinct plain-HTTP server when TLS is
   configured; every request receives 308 to `https://host+request-uri`; requires
-  TLS and a different listen address. Uploaded/startup certificate is the
-  supported certificate path; panel ACME runtime automation is not implemented.
+  TLS and a different listen address. The guided installer now automates panel
+  TLS via Cloudflare DNS-01, writes `/etc/h2mp/panel-tls/` and
+  `/etc/h2mp/server-flags.env`, and wires the remote Agent gateway; manual
+  uploaded/startup certificates remain supported. Real firewall apply via the
+  wizard's optional firewall stage was NOT VERIFIED in acceptance (runs used
+  `--no-firewall`).
 
 ## 4. Real retention and quota-safe pruning (G-B19 / G-C09 / G-C19 / G-D08 / G-13)
 
@@ -125,6 +131,8 @@ and the M13 release-readiness report.
   decisions; CLI `cert`, `firewall`, `job`, `notify` remain explicit deferred
   placeholders.
 - Independent third-party penetration test, arm64/bare-metal independent VM
-  matrix, public ACME staging/real DNS provider, PostgreSQL retention/rotation
-  drills and production signing ceremony require owner/external execution; they
-  are tracked as NOT VERIFIED / BLOCKED, not claimed PASS.
+  matrix, Let's Encrypt **production** issuance, real firewall apply via the
+  wizard stage, automatic AAAA on a host with real public IPv6 connectivity,
+  end-to-end VPN client tunnel handshake, PostgreSQL retention/rotation drills
+  and production signing ceremony require owner/external execution; they are
+  tracked as NOT VERIFIED / BLOCKED, not claimed PASS.

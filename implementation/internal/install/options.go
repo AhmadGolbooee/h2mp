@@ -46,27 +46,32 @@ const (
 // Options configures installer/upgrade/uninstall/doctor operations. Defaults
 // are fixed production paths; tests may override paths in disposable roots.
 type Options struct {
-	BundleDir                string
-	PublicKeyPath            string
-	ConfigRoot               string
-	AgentConfigPath          string
-	AuthdRoot                string
-	AuthdConfigPath          string
-	StateRoot                string
-	AgentStateRoot           string
-	DBPath                   string
-	MasterKeyPath            string
-	AuthdStateRoot           string
-	RuntimeRoot              string
-	AuthdRuntimeRoot         string
-	AgentRuntimeRoot         string
-	SystemdRoot              string
-	BinaryRoot               string
-	CLIBinDir                string
-	MetadataPath             string
-	PanelListen              string
-	Start                    bool
-	Bootstrap                bool
+	BundleDir        string
+	PublicKeyPath    string
+	ConfigRoot       string
+	AgentConfigPath  string
+	AuthdRoot        string
+	AuthdConfigPath  string
+	StateRoot        string
+	AgentStateRoot   string
+	DBPath           string
+	MasterKeyPath    string
+	AuthdStateRoot   string
+	RuntimeRoot      string
+	AuthdRuntimeRoot string
+	AgentRuntimeRoot string
+	SystemdRoot      string
+	BinaryRoot       string
+	CLIBinDir        string
+	MetadataPath     string
+	PanelListen      string
+	Start            bool
+	Bootstrap        bool
+	// PanelOnly installs a genuine Control-Plane-only host (wizard profile
+	// `control-plane`, owner decision D4): no local Agent service/unit/config,
+	// no h2mp-agent binary and no pinned Hysteria core binary. P1/P4 keep the
+	// full stack.
+	PanelOnly                bool
 	AdminUsername            string
 	AdminDisplayName         string
 	AdminEmail               string
@@ -189,6 +194,9 @@ type Metadata struct {
 	CoreSize       int64  `json:"core_size"`
 	InstalledAt    string `json:"installed_at"`
 	UpdatedAt      string `json:"updated_at"`
+	// PanelOnly records a Control-Plane-only installation (no local Agent,
+	// no Hysteria core). Omitted/false means the full standalone stack.
+	PanelOnly bool `json:"panel_only,omitempty"`
 }
 
 // Result summarizes an install/upgrade operation.
@@ -206,6 +214,7 @@ type Result struct {
 	ServicesStarted     bool   `json:"services_started"`
 	CoreInstalledSHA256 string `json:"core_installed_sha256"`
 	ManifestSHA256      string `json:"manifest_sha256"`
+	PanelOnly           bool   `json:"panel_only,omitempty"`
 }
 
 type serviceIDs struct {
@@ -370,7 +379,7 @@ func validatePlatform(opts Options) error {
 			return errors.New("systemd is required (system state is not running)")
 		}
 		if _, err := os.Stat("/usr/sbin/nft"); err != nil {
-			return errors.New("nftables (/usr/sbin/nft) is required")
+			return errors.New("nftables (/usr/sbin/nft) is required; install it first (apt-get install -y nftables or dnf install -y nftables)")
 		}
 		version, err := helper.SystemctlVersion()
 		if err != nil {

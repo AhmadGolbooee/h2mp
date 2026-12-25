@@ -1,5 +1,5 @@
 param(
-    [string]$Version = $(if ($env:H2MP_RELEASE_VERSION) { $env:H2MP_RELEASE_VERSION } else { '1.0.0-m11' }),
+    [string]$Version = $(if ($env:H2MP_RELEASE_VERSION) { $env:H2MP_RELEASE_VERSION } else { '1.0.0-m13.2' }),
     [string]$Channel = $(if ($env:H2MP_RELEASE_CHANNEL) { $env:H2MP_RELEASE_CHANNEL } else { 'standalone' }),
     [string]$OutputRoot = "",
     [string]$SigningKeyFile = "",
@@ -49,7 +49,7 @@ if ($coreHash -ne 'a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53
 
 if (-not $OutputRoot) { $OutputRoot = Join-Path $root 'dist\release' }
 New-Item -ItemType Directory -Force -Path $OutputRoot | Out-Null
-if ($Channel -eq 'agent') { $name = "h2mp-agent-$Version-linux-amd64"; $bins = @('h2mp', 'h2mp-agent', 'h2mp-helper', 'h2mp-authd'); $units = @('h2mp-helper.service', 'h2mp-agent.service', 'h2mp-authd.service', 'h2mp-instance@.service') } else { $name = "h2mp-$Version-linux-amd64"; $bins = @('h2mp', 'h2mp-server', 'h2mp-agent', 'h2mp-helper', 'h2mp-authd'); $units = @('h2mp-helper.service', 'h2mp-server.service', 'h2mp-agent.service', 'h2mp-authd.service', 'h2mp-instance@.service') }
+if ($Channel -eq 'agent') { $name = "h2mp-agent-$Version-linux-amd64"; $bins = @('h2mp', 'h2mp-agent', 'h2mp-helper', 'h2mp-authd', 'h2mp-wizard'); $units = @('h2mp-helper.service', 'h2mp-agent.service', 'h2mp-authd.service', 'h2mp-instance@.service') } else { $name = "h2mp-$Version-linux-amd64"; $bins = @('h2mp', 'h2mp-server', 'h2mp-agent', 'h2mp-helper', 'h2mp-authd', 'h2mp-wizard'); $units = @('h2mp-helper.service', 'h2mp-server.service', 'h2mp-agent.service', 'h2mp-authd.service', 'h2mp-instance@.service') }
 $bundle = Join-Path $OutputRoot $name
 if (Test-Path $bundle) { Remove-Item -Recurse -Force $bundle }
 foreach ($d in @('bin', 'core', 'units', 'docs')) { New-Item -ItemType Directory -Force -Path (Join-Path $bundle $d) | Out-Null }
@@ -67,7 +67,9 @@ try {
     $env:GOOS = 'linux'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'; $env:GOTOOLCHAIN = 'local'
     foreach ($bin in $bins) {
         $out = Join-Path $bundle "bin\$bin"
-        & go build -trimpath -buildvcs=false -ldflags $ldflags -o $out "./cmd/$bin"
+        $binLdflags = $ldflags
+        if ($bin -eq 'h2mp-wizard') { $binLdflags = "$ldflags -X main.version=$Version" }
+        & go build -trimpath -buildvcs=false -ldflags $binLdflags -o $out "./cmd/$bin"
         if ($LASTEXITCODE -ne 0) { throw "release build failed for $bin" }
     }
 } finally {

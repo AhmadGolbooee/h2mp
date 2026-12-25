@@ -1,4 +1,17 @@
-# H2MP Standalone Server Deployment Guide
+# H2MP Standalone Server Deployment Guide (historical M11.1 wrapper)
+
+> **Historical documentation for published release `1.0.0-m11.1` only.**
+> The current local release candidate is **`1.0.0-m13.2`** (Linux amd64,
+> schema 12). Do **not** use the legacy `scripts/install-server.sh` /
+> `upgrade-server.sh` wrappers (pinned to `1.0.0-m11.1`) for the current
+> candidate. Use the bundle's `h2mp-wizard` / `h2mp-helper` commands documented
+> in the root [`README.md`](../../README.md) and
+> [`implementation/docs/standalone-installation.md`](../../implementation/docs/standalone-installation.md).
+> In particular, the current candidate supports Ubuntu 22.04/24.04, Debian 12+
+> and RHEL-family 9 on amd64, requires `nftables` installed before install,
+> includes `h2mp-wizard` in the signed bundles, supports four installation
+> profiles, and can automatically issue the panel certificate via Cloudflare
+> DNS-01 (Let's Encrypt staging verified; production NOT VERIFIED).
 
 Release: **1.0.0-m11.1 (Mode A standalone)** — GitHub repository
 `AhmadGolbooee/h2mp` (Public; owner made the repository public on 2026-12-22), release tag `v1.0.0-m11.1`.
@@ -6,12 +19,8 @@ This patch release fixes the Agent helper connection handling after the
 helper's 15-second idle socket timeout (the next RPC now opens a fresh
 connection instead of writing to a closed socket).
 
-This guide is the operational runbook for deploying the signed H2MP standalone
-release on a single Linux server. It matches the root [`README.md`](../../README.md)
-and deep documentation under `implementation/docs/`. It does not authorize
-M12/M13 functionality or direct changes to a production server during this
-task; the scripts are prepared and tested in disposable Ubuntu 24.04 amd64
-environments.
+This historical guide records the M11.1 signed standalone release deployment
+using the legacy wrapper scripts.
 
 ## 1. Platform and behavior matrix
 

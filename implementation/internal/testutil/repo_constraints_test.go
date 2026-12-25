@@ -89,7 +89,7 @@ func TestM0RequiredLayout(t *testing.T) {
 			name := entry.Name()
 			switch dir {
 			case "cmd":
-				if name != "h2mp" && name != "h2mp-server" && name != "h2mp-helper" && name != "h2mp-agent" && name != "h2mp-authd" {
+				if name != "h2mp" && name != "h2mp-server" && name != "h2mp-helper" && name != "h2mp-agent" && name != "h2mp-authd" && name != "h2mp-wizard" {
 					t.Fatalf("unexpected cmd entry: %s", name)
 				}
 			case "migrations":
@@ -227,12 +227,12 @@ var allowedThirdPartyImports = map[string][]string{
 // m2RestrictedImports limits network/signal/syscall packages to the M2 HTTP
 // and server packages. An empty allowlist means forbidden everywhere.
 var m2RestrictedImports = map[string][]string{
-	"os/exec":   {"internal/helper/"},
+	"os/exec":   {"internal/helper/", "cmd/h2mp-wizard/"},
 	"C":         nil,
-	"net":       {"internal/api/", "internal/server/", "internal/helper/", "internal/agentgw/", "internal/agentremote/", "internal/agent/", "internal/core/", "internal/authd/", "internal/cli/", "internal/app/", "internal/clientconfig/", "internal/acme/", "internal/notify/"},
-	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agentremote/", "internal/agent/", "internal/core/", "internal/authd/", "internal/helper/", "internal/cli/", "internal/web/", "internal/acme/", "internal/install/", "internal/notify/"},
+	"net":       {"internal/api/", "internal/server/", "internal/helper/", "internal/agentgw/", "internal/agentremote/", "internal/agent/", "internal/core/", "internal/authd/", "internal/cli/", "internal/app/", "internal/clientconfig/", "internal/acme/", "internal/notify/", "cmd/h2mp-wizard/"},
+	"net/http":  {"internal/api/", "internal/server/", "internal/agentgw/", "internal/agentremote/", "internal/agent/", "internal/core/", "internal/authd/", "internal/helper/", "internal/cli/", "internal/web/", "internal/acme/", "internal/install/", "internal/notify/", "cmd/h2mp-wizard/"},
 	"net/netip": {"internal/api/", "internal/server/", "internal/helper/", "internal/domain/", "internal/network/"},
-	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/", "internal/core/", "internal/authd/", "internal/agentremote/", "internal/agent/", "internal/cli/", "internal/clientconfig/", "internal/acme/", "internal/notify/"},
+	"net/url":   {"internal/crypto/", "internal/api/", "internal/server/", "internal/store/postgres/", "internal/store/sqlite/", "internal/core/", "internal/authd/", "internal/agentremote/", "internal/agent/", "internal/cli/", "internal/clientconfig/", "internal/acme/", "internal/notify/", "cmd/h2mp-wizard/"},
 	"net/rpc":   nil,
 	"net/smtp":  nil,
 	"os/signal": {"internal/server/", "cmd/h2mp-server/", "cmd/h2mp-helper/", "cmd/h2mp-agent/", "cmd/h2mp-authd/"},

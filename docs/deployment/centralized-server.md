@@ -1,9 +1,24 @@
-# H2MP Centralized Deployment Guide (Mode B, M12)
+# H2MP Centralized Deployment Guide (Mode B)
 
-Status: **M12 development implementation**. This guide describes the
-centralized Control Plane (`h2mp-server`), PostgreSQL profile, outbound
-mutually-authenticated Agent transport and multi-server management. It does
-not authorize M13 hardening or a new production release.
+**Current release candidate:** `1.0.0-m13.2` (local, not published; signed with
+a disposable campaign key). This guide describes the centralized Control Plane
+(`h2mp-server`), PostgreSQL profile, outbound mutually-authenticated Agent
+transport and multi-server management. For the simplest installation, use the
+guided installer from the root [`README.md`](../../README.md):
+
+- Control Plane host: `h2mp-wizard install --profile control-plane ...` installs
+  a genuine **panel-only** host (no local `h2mp-agent` binary/config/unit, no
+  Hysteria core or `h2mp-instance@.service`) and wires the remote Agent gateway
+  on port 8443 plus panel TLS via Cloudflare DNS-01.
+- Remote node: extract the signed **agent** bundle and run
+  `h2mp-wizard enroll --node-side ...` after creating a one-time enrollment
+  token with `h2mp-wizard enroll` on the Control Plane.
+
+The manual instructions below remain valid for advanced customization. Real
+Cloudflare DNS-01 and Let's Encrypt **staging** issuance were verified on
+disposable Ubuntu 24.04 WSL VMs; Let's Encrypt production issuance, real
+firewall apply via the wizard stage and a full VPN client data-plane handshake
+are NOT VERIFIED (see `implementation/docs/known-limitations.md`).
 
 ## 1. Topology and trust boundaries
 
@@ -113,6 +128,10 @@ sudo /usr/local/lib/h2mp/h2mp-server serve \
   --agent-rotation-overlap 24h
 ```
 
+- The guided installer writes `--agent-listen 0.0.0.0:8443` and
+  `--agent-ca-dir /var/lib/h2mp/agent-ca` into `/etc/h2mp/server-flags.env`
+  and verifies the gateway listener. The manual `serve` invocation below is
+  for custom PostgreSQL/reverse-proxy deployments.
 - `/agent/v1/enroll` is the only one-way-TLS (token-authenticated) endpoint.
   Every other `/agent/v1/*` request requires a valid client certificate signed
   by the Agent CA and checked against the database credential record on **each
@@ -145,13 +164,34 @@ sudo /usr/local/lib/h2mp/h2mp-server serve \
 
 ## 4. Remote Agent configuration and enrollment
 
-On each Ubuntu 24.04 amd64 node, use the separate signed **Agent-only** release
-artifact `h2mp-agent-<version>-linux-amd64` (`channel=agent`) built with
-`scripts/release-build.ps1 -Channel agent` / `H2MP_RELEASE_CHANNEL=agent`. It
-contains only `h2mp`, `h2mp-agent`, `h2mp-helper`, `h2mp-authd`, the pinned
-Core v2.14.1 and the Agent/helper/authd/instance units; it never contains
-`h2mp-server` or its unit. Verify and install as root without placing the
-enrollment token in argv or logs:
+On each supported Linux amd64 node (Ubuntu 22.04/24.04, Debian 12+,
+RHEL-family 9; systemd + `nftables` installed), use the separate signed
+**Agent-only** release artifact `h2mp-agent-<version>-linux-amd64`
+(`channel=agent`) built with `scripts/release-build.ps1 -Channel agent` /
+`H2MP_RELEASE_CHANNEL=agent`. It contains `h2mp`, `h2mp-agent`, `h2mp-helper`,
+`h2mp-authd`, `h2mp-wizard`, the pinned Core v2.14.1 and the
+Agent/helper/authd/instance units; it never contains `h2mp-server` or its unit.
+
+Recommended guided enrollment (self-bootstraps the verified helper from the
+agent bundle):
+
+```bash
+sudo apt-get update && sudo apt-get install -y nftables
+tar -xzf h2mp-agent-<version>-linux-amd64.tar.gz
+cd h2mp-agent-<version>-linux-amd64
+# Put the one-time token in a 0600 file and the CP certificate chain in /root/h2mp-cp-ca.pem.
+sudo ./bin/h2mp-wizard enroll --node-side \
+  --bundle "$PWD" \
+  --public-key /path/to/trusted-release.pub \
+  --control-plane https://cp.example.com:8443 \
+  --cp-ca-file /root/h2mp-cp-ca.pem \
+  --enrollment-token-file /root/enrollment-token
+rm -f /root/enrollment-token
+sudo /usr/local/lib/h2mp/h2mp-helper doctor --mode agent
+```
+
+Manual helper install as root (without placing the enrollment token in argv or
+logs):
 
 ```bash
 sudo /path/to/h2mp-agent-<version>-linux-amd64/bin/h2mp-helper install \
@@ -159,7 +199,7 @@ sudo /path/to/h2mp-agent-<version>-linux-amd64/bin/h2mp-helper install \
   --public-key /path/to/trusted-release.pub \
   --control-plane-url https://cp.example.com:8443 \
   --cp-ca-file /path/to/cp-ca.pem \
-  --enrollment-token-file /root/h2mp-enroll.token --start=false --json
+  --enrollment-token-file /root/h2mp-enroll.token --json
 # optional --enrollment-token-fd 3 3</root/h2mp-enroll.token
 ```
 

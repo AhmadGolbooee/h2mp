@@ -1,9 +1,10 @@
-# H2MP M13 Known Limitations and Accepted Scope
+# H2MP Known Limitations and Accepted Scope (1.0.0-m13.2)
 
 This document records the known limitations, residual risks and owner-controlled
-items for the `1.0.0-m13` release candidate. It is the canonical limitation
-register referenced by the M13 release-readiness report and documentation
-sign-off checklist.
+items for the `1.0.0-m13.2` release candidate (M13 hardening baseline plus the
+guided installer/remediation work). It is the canonical limitation register
+referenced by the release-readiness reports and documentation sign-off
+checklist.
 
 ## 1. Scope and distribution
 
@@ -27,9 +28,15 @@ sign-off checklist.
 
 - **Verified matrix:** Linux amd64 on Ubuntu 24.04, Ubuntu 22.04, Debian 12 and
   Rocky Linux 9 under WSL2 systemd environments (see `platform-support.md`).
+  The `1.0.0-m13.2` guided-installer acceptance additionally ran P1/P2/P3/P4,
+  resume, nftables preflight and real Cloudflare A/AAAA checks on disposable
+  clean Ubuntu 24.04 amd64 WSL2 VMs with real Cloudflare and Let's Encrypt
+  staging (`research/installer-remediation-evidence/`).
 - **Not verified / not claimed:** arm64/aarch64 (no artifact/environment
   tested), physical/bare-metal hosts, independent external hypervisor VMs,
-  non-WSL kernels, other distributions/versions.
+  non-WSL kernels, other distributions/versions. No live-server acceptance was
+  performed in the release-preparation session; only existing implementation
+  and acceptance evidence was used.
 - **WSL2 caveat:** all four distro environments share the Microsoft WSL2
   kernel; distro-specific systemd/nftables/userspace behavior was tested, but
   independent-kernel/hypervisor behavior is not claimed.
@@ -73,19 +80,17 @@ sign-off checklist.
 
 ## 4. Release signing and provenance
 
-- **Production signing key ceremony NOT EXECUTED.** M13 artifacts are built
-  with a disposable campaign Ed25519 key outside the repository; its public key
-  and artifact hashes are recorded in evidence. Production key generation,
-  offline/HSM-like custody, ceremony execution and public-key out-of-band
-  distribution remain owner-controlled steps described in `release-ceremony.md`.
-- **Artifact source commit:** the tested M13 campaign artifacts were built from
-  clean source commit `a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d`
-  (`dirty=false`). Test/docs commits after that point do not change production
-  Go behavior; final owner-signed artifacts must be rebuilt from the final
-  committed tree using the documented ceremony.
-- No production VPS (`109.248.162.160`), production credentials/databases,
-  remote push, tag/release publication or history rewrite was performed. Tags
-  `v1.0.0-m11` and `v1.0.0-m11.1` remain unchanged.
+- **Production signing key ceremony NOT EXECUTED.** The `1.0.0-m13.2` release
+  candidate is built with a disposable campaign Ed25519 key outside the
+  repository; its public key and artifact hashes are recorded in the release
+  preparation evidence/report. Production key generation, offline/HSM-like
+  custody, ceremony execution and public-key out-of-band distribution remain
+  owner-controlled steps described in `release-ceremony.md`. Historical M13
+  rehearsal candidates (`1.0.0-m13` / `1.0.0-m13.1`) used earlier clean source
+  commits and are superseded by this candidate.
+- **Not published:** no tag, GitHub release, upload, push or deployment was
+  performed for `1.0.0-m13.2`. Tags `v1.0.0-m11` and `v1.0.0-m11.1` remain
+  unchanged. No production VPS or production credentials/databases were used.
 
 ## 5. Upgrade, backup and disaster recovery
 
@@ -149,14 +154,29 @@ sign-off checklist.
   retry/backoff/dead-letter and test-send (G-B21/PANEL-14 P1 minimal). Email,
   full notification catalogue, templates and routing remain P2/post-MCPR
   backlog; see `m13-hardening-implementation.md`.
-- **ACME/DNS:** HTTP-01 remains verified against a mock CA; DNS-01 is
-  implemented with an encrypted Cloudflare provider credential adapter and
-  mock-provider tests (G-B16 provider surface). Public ACME staging/production
-  issuance and a real Cloudflare zone were not tested and remain
-  NOT VERIFIED (no public domain/credentials); provider errors never log
-  tokens. Panel TLS uses operator-provided startup certificate/key plus optional
-  HTTP→HTTPS redirect (`--http-redirect`); panel ACME runtime automation is not
-  implemented (uploaded/startup trusted cert is the supported path).
+- **ACME/DNS:** HTTP-01 remains verified against a mock CA. DNS-01 is
+  implemented with the encrypted Cloudflare provider adapter and the guided
+  installer; the 2026-12-25 remediation acceptance verified real Cloudflare
+  zone preflight, DNS-01 TXT publication, real Cloudflare A/AAAA upsert
+  (create/idempotent/conflict) and Let's Encrypt **staging** certificate
+  issuance end-to-end. Let's Encrypt **production** issuance remains
+  **NOT VERIFIED** (acceptance used `--staging`); validate on a disposable
+  hostname before relying on it. Provider errors never log tokens. Panel TLS
+  from the wizard uses `/etc/h2mp/panel-tls/` + `/etc/h2mp/server-flags.env`
+  and the optional HTTP→HTTPS redirect (`--http-redirect`); manual/imported
+  startup certificates remain supported separately.
+- **Installer acceptance boundaries:** real nftables firewall apply through
+  wizard stage 3b is **NOT VERIFIED** (acceptance runs used `--no-firewall`;
+  open TCP 80/443/8443 in your provider firewall or configure the firewall
+  separately). Automatic AAAA creation on a host with real public IPv6
+  connectivity is **NOT VERIFIED** (strict gating is unit-tested and Cloudflare
+  AAAA API upsert was verified via the panel API). An end-to-end VPN client
+  tunnel handshake through a wizard-installed panel is **NOT VERIFIED**
+  (acceptance verified config apply, unit active, real `hysteria` process and
+  UDP/stats listeners). `nftables` must be installed before installing
+  (`apt-get install -y nftables` or `dnf install -y nftables`); the wizard and
+  helper fail fast with an install hint when missing.
 - **Operator prerequisites:** host clock sync/NTP, secure offline custody of
   master key and recovery keys, disk capacity monitoring, firewall/VPN for
-  panel access, and matching PostgreSQL client tools for Mode B backups.
+  panel access, nftables at `/usr/sbin/nft`, and matching PostgreSQL client
+  tools for Mode B backups.

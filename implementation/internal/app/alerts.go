@@ -708,6 +708,32 @@ func (s *Service) evaluateRule(ctx context.Context, scope domain.TenantScope, ru
 				Details: map[string]any{"failed_operations": count, "threshold": rule.Threshold, "window_seconds": rule.WindowSeconds},
 			})
 		}
+	case domain.AlertCategoryCertificateExpiry:
+		thresholdDays := rule.Threshold
+		if thresholdDays <= 0 {
+			thresholdDays = 7
+		}
+		horizon := now.Add(time.Duration(thresholdDays * float64(24*time.Hour)))
+		certs, err := s.store.Certificates().ListRenewalDue(ctx, scope, horizon, 500)
+		if err != nil {
+			return nil, err
+		}
+		for _, cert := range certs {
+			daysLeft := int(cert.NotAfter.Sub(now).Hours() / 24)
+			if daysLeft < 0 {
+				daysLeft = 0
+			}
+			findings = append(findings, alertFinding{
+				Key:    "certificate:" + string(cert.ID),
+				Summary: fmt.Sprintf("%s: certificate %s expires in ~%d days", rule.Name, cert.Name, daysLeft),
+				Details: map[string]any{
+					"certificate_id": string(cert.ID), "name": cert.Name,
+					"not_after": cert.NotAfter.UTC().Format(time.RFC3339), "days_left": daysLeft,
+					"threshold_days": thresholdDays, "fingerprint_sha256": cert.FingerprintSHA256,
+				},
+				InstanceID: cert.InstanceID,
+			})
+		}
 	case domain.AlertCategorySecurity:
 		failure := domain.AuditFailure
 		events, err := s.store.Audit().Query(ctx, scope, store.AuditFilter{Outcome: &failure, From: &windowStart, To: &now, Limit: 500})
@@ -865,6 +891,7 @@ func (s *Service) SeedDefaultAlertRules(ctx context.Context, tenantID domain.ID)
 		{Name: "Accounting gaps", Category: domain.AlertCategoryAccounting, Metric: "open_gaps", Comparator: "gt", Threshold: 0, WindowSeconds: 300, EvaluationIntervalSecs: 60, CooldownSeconds: 300, Severity: "warning", Enabled: true},
 		{Name: "Failed operations", Category: domain.AlertCategoryOperations, Metric: "failed_operations", Comparator: "gt", Threshold: 0, WindowSeconds: 900, EvaluationIntervalSecs: 60, CooldownSeconds: 300, Severity: "warning", Enabled: true},
 		{Name: "Subscription expiring", Category: domain.AlertCategoryExpiry, Metric: "subscription_expiry", Comparator: "gt", Threshold: 0, WindowSeconds: 300, EvaluationIntervalSecs: 300, CooldownSeconds: 3600, Severity: "info", Enabled: true},
+		{Name: "Certificate expiring", Category: domain.AlertCategoryCertificateExpiry, Metric: "certificate_expiry", Comparator: "gt", Threshold: 14, WindowSeconds: 300, EvaluationIntervalSecs: 3600, CooldownSeconds: 21600, Severity: "warning", Enabled: true},
 	}
 	now := s.now()
 	for _, rule := range defaults {

@@ -491,6 +491,22 @@ func (h *Handler) registerRoutes() {
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/dns-providers/{id}", Handler: h.handleGetDNSProvider, Auth: authAny, Permission: "certificate:read",
 		Documented: true, OperationID: "getDNSProvider", Summary: "Get DNS-01 provider metadata", Tags: []string{"certificates"}})
 
+	// Installer wizard (certificate/DNS automation support endpoints).
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/wizard/dns-providers/{id}/preflight", Handler: h.handleWizardProviderPreflight, Auth: authAny, Permission: "dnsprovider:write",
+		JSONBody: true, Documented: true, OperationID: "wizardProviderPreflight", Summary: "Verify Cloudflare token scope and zone ownership for the wizard", Tags: []string{"wizard"}, RequestBody: "WizardPreflightRequest", SuccessStatus: http.StatusOK})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/wizard/address-records", Handler: h.handleWizardAddressRecord, Auth: authAny, Permission: "dnsprovider:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "wizardAddressRecord", Summary: "Create or verify exactly one A/AAAA record (idempotent, conflict-safe)", Tags: []string{"wizard"}, RequestBody: "WizardAddressRecordRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/wizard/dns-verify", Handler: h.handleWizardDNSVerify, Auth: authAny, Permission: "dnsprovider:write",
+		JSONBody: true, Documented: true, OperationID: "wizardDNSVerify", Summary: "Wait for public DNS resolution of an installer hostname", Tags: []string{"wizard"}, RequestBody: "WizardDNSVerifyRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/wizard/panel-certificate", Handler: h.handleWizardPanelIssue, Auth: authAny, Permission: "certificate:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "wizardPanelCertificate", Summary: "Issue the panel serving certificate via DNS-01 through the regular ACME pipeline", Tags: []string{"wizard"}, RequestBody: "WizardPanelCertRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/wizard/panel-certificate/{id}/tls-material", Handler: h.handleWizardPanelMaterial, Auth: authAny, Permission: "certificate:write",
+		JSONBody: true, Documented: true, OperationID: "wizardPanelTLSMaterial", Summary: "Decrypt panel certificate material for writing the fixed panel TLS files (audited)", Tags: []string{"wizard"}, RequestBody: "WizardTLSMaterialRequest"})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/wizard/panel-certificate", Handler: h.handleWizardPanelCertForHostname, Auth: authAny, Permission: "certificate:read",
+		Documented: true, OperationID: "wizardPanelCertificateForHostname", Summary: "Find the current wizard panel certificate covering a hostname", Tags: []string{"wizard"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/wizard/expiring-certificates", Handler: h.handleWizardExpiryWatch, Auth: authAny, Permission: "certificate:read",
+		Documented: true, OperationID: "wizardExpiringCertificates", Summary: "List certificates expiring within the window", Tags: []string{"wizard"}})
+
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/firewall", Handler: h.handleFirewallPlan, Auth: authAny, Permission: "firewall:read",
 		Documented: true, OperationID: "getFirewallPlan", Summary: "Desired/observed firewall plan and drift", Tags: []string{"firewall"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/firewall-rules", Handler: h.handleListFirewallRules, Auth: authAny, Permission: "firewall:read",
@@ -744,6 +760,52 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 						"confirm":       map[string]any{"type": "boolean", "description": "Required when apply=true"},
 					},
 				},
+				"WizardPreflightRequest": map[string]any{
+					"type": "object", "required": []string{"dns_provider_id", "hostname"},
+					"properties": map[string]any{
+						"dns_provider_id": map[string]any{"type": "string"},
+						"hostname":        map[string]any{"type": "string", "description": "Panel or node hostname that defines the target zone"},
+						"probe":           map[string]any{"type": "boolean", "description": "Create/delete a throwaway TXT record under _acme-challenge-wizard.<hostname> to prove DNS:Edit"},
+					},
+				},
+				"WizardAddressRecordRequest": map[string]any{
+					"type": "object", "required": []string{"dns_provider_id", "hostname", "type", "content"},
+					"properties": map[string]any{
+						"dns_provider_id": map[string]any{"type": "string"},
+						"hostname":        map[string]any{"type": "string", "description": "Exact hostname; wildcards rejected; unrelated records are never touched"},
+						"type":            map[string]any{"type": "string", "enum": []string{"A", "AAAA"}},
+						"content":         map[string]any{"type": "string", "description": "Literal IP address matching the record type"},
+						"proxied":         map[string]any{"type": "boolean", "description": "true for the panel hostname (edge-proxied), false for Hysteria node hostnames (DNS only)"},
+						"ttl":             map[string]any{"type": "integer", "minimum": 60, "maximum": 86400, "description": "Ignored/forced auto when proxied"},
+					},
+				},
+				"WizardDNSVerifyRequest": map[string]any{
+					"type": "object", "required": []string{"hostname", "type", "content"},
+					"properties": map[string]any{
+						"hostname": map[string]any{"type": "string"},
+						"type":     map[string]any{"type": "string", "enum": []string{"A", "AAAA"}},
+						"content":  map[string]any{"type": "string"},
+						"proxied":  map[string]any{"type": "boolean", "description": "When true any non-empty answer set passes (edge IPs expected)"},
+						"timeout":  map[string]any{"type": "string", "description": "Go duration bound, e.g. 90s (default 2m, max 10m)"},
+					},
+				},
+				"WizardPanelCertRequest": map[string]any{
+					"type": "object", "required": []string{"dns_provider_id", "hostname"},
+					"properties": map[string]any{
+						"dns_provider_id": map[string]any{"type": "string"},
+						"hostname":        map[string]any{"type": "string", "description": "Panel hostname; becomes the issued SAN"},
+						"acme_account_id": map[string]any{"type": "string", "description": "Existing ACME account; omit to create/reuse the reserved wizard account"},
+						"directory_url":   map[string]any{"type": "string", "format": "uri", "description": "Required with acme_account_id omitted on first wizard use (choose production or staging explicitly)"},
+						"contact_email":   map[string]any{"type": "string", "format": "email"},
+						"auto_renew":      map[string]any{"type": "boolean"},
+					},
+				},
+				"WizardTLSMaterialRequest": map[string]any{
+					"type": "object", "required": []string{"hostname"},
+					"properties": map[string]any{
+						"hostname": map[string]any{"type": "string", "description": "Panel hostname the certificate must cover"},
+					},
+				},
 				"FirewallRuleRequest": map[string]any{
 					"type": "object", "required": []string{"rule_group", "description", "family", "protocol", "port_start", "port_end", "action"},
 					"properties": map[string]any{
@@ -976,6 +1038,10 @@ func openAPIQueryParams(path string) []string {
 		return []string{"limit"}
 	case "/api/v1/certificates":
 		return []string{"status", "origin", "instance_id", "limit"}
+	case "/api/v1/wizard/panel-certificate":
+		return []string{"hostname"}
+	case "/api/v1/wizard/expiring-certificates":
+		return []string{"within"}
 	case "/api/v1/acme-accounts":
 		return []string{"limit"}
 	case "/api/v1/firewall-rules":
