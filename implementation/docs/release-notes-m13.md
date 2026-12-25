@@ -1,20 +1,40 @@
-# H2MP 1.0.0-m13.4 Release Candidate Notes — Salamander Obfs, Installer Fixes and Web-First Management
+# H2MP 1.0.0-m13.5 Release Candidate Notes — Upgrade Health Probe Fix, Salamander Obfs and Web-First Management
 
 ## Release identifier and status
 
-- **Version:** `1.0.0-m13.4`
-- **Channel:** `standalone` (`h2mp-1.0.0-m13.4-linux-amd64`) and `agent`
-  (`h2mp-agent-1.0.0-m13.4-linux-amd64`), Linux `amd64`.
+- **Version:** `1.0.0-m13.5`
+- **Channel:** `standalone` (`h2mp-1.0.0-m13.5-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m13.5-linux-amd64`), Linux `amd64`.
 - **Schema:** 12.
 - **Status:** campaign-signed release candidate published on GitHub as a
-  **pre-release** (`v1.0.0-m13.4`). It is not a production-signed GA release.
+  **pre-release** (`v1.0.0-m13.5`). It is not a production-signed GA release.
 - **Signing:** signed with a disposable campaign Ed25519 key outside the
   repository. The production signing-key ceremony and out-of-band trust-root
   distribution remain owner-controlled steps (`release-ceremony.md`).
-- **Baseline:** builds on `1.0.0-m13.3` (published pre-release) and adds
-  Hysteria 2 Salamander obfuscation support, the wizard firewall-stage fix and
-  related UI/subscription improvements below. Published tags `v1.0.0-m11`,
-  `v1.0.0-m11.1` and `v1.0.0-m13.3` remain unchanged.
+- **Baseline:** builds on `1.0.0-m13.4` (published pre-release) and adds the
+  post-upgrade health-probe fix for wizard-TLS installations below. Published
+  tags `v1.0.0-m11`, `v1.0.0-m11.1`, `v1.0.0-m13.3` and `v1.0.0-m13.4` remain
+  unchanged.
+
+## What changed in 1.0.0-m13.5 (upgrade health probe for TLS panels)
+
+- **Upgrade health check fixed for wizard-TLS installs:** `h2mp-helper upgrade`
+  previously probed only `http://127.0.0.1:8080/healthz` after restarting
+  services. On a panel configured by the guided installer (`/etc/h2mp/server-flags.env`
+  moves the listener to HTTPS `:443`), the upgrade failed the post-upgrade
+  health check and rolled back even though the new panel was healthy.
+  `waitHealthy` now reads `H2MP_SERVE_LISTEN` and `H2MP_SERVE_TLS_CERT` from
+  `/etc/h2mp/server-flags.env` and also probes the loopback HTTPS listener
+  (loopback-only, certificate verification skipped for the local health probe).
+  Regression test added (`TestHealthProbesIncludeTLSListenerFromServerFlags`).
+- **Preserves 1.0.0-m13.4 changes:** Salamander obfs support (config, Core YAML,
+  subscription renderers, Web Panel config editor), wizard firewall-stage
+  HTTPS rebase fix, and the 1.0.0-m13.3 web-first management baseline.
+- **Verification:** full `go vet ./...`, `go test ./...`, frontend build and
+  Vitest; clean reproducible double build of both channels; signature/checksum
+  verification; and a signed-bundle upgrade from a wizard-TLS server verified
+  post-upgrade panel health, helper doctor, obfs config preservation and a
+  direct sing-box tunnel.
 
 ## What changed in 1.0.0-m13.4 (obfs support and installer fixes)
 

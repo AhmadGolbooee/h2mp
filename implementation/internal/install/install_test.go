@@ -576,3 +576,34 @@ func TestCheckNoForeignFiles(t *testing.T) {
 		t.Fatal("foreign file accepted")
 	}
 }
+
+func TestHealthProbesIncludeTLSListenerFromServerFlags(t *testing.T) {
+	base := t.TempDir()
+	opts := DefaultOptions()
+	opts.ConfigRoot = filepath.Join(base, "etc")
+	if err := os.MkdirAll(opts.ConfigRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	flags := "H2MP_SERVE_LISTEN=0.0.0.0:443\nH2MP_SERVE_TLS_CERT=/etc/h2mp/panel-tls/panel.crt\nH2MP_SERVE_TLS_KEY=/etc/h2mp/panel-tls/panel.key\nH2MP_SERVE_HTTP_REDIRECT=0.0.0.0:80\n"
+	if err := os.WriteFile(filepath.Join(opts.ConfigRoot, "server-flags.env"), []byte(flags), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	probes := healthProbes(opts)
+	foundHTTPS := false
+	for _, p := range probes {
+		if p.url == "https://127.0.0.1:443/healthz" {
+			foundHTTPS = true
+			if p.client.Transport == nil {
+				t.Fatal("TLS health probe has no TLS transport")
+			}
+		}
+	}
+	if !foundHTTPS {
+		t.Fatalf("TLS health probe missing from %+v", probes)
+	}
+	opts.ConfigRoot = filepath.Join(base, "empty")
+	plain := healthProbes(opts)
+	if len(plain) != 1 || plain[0].url != "http://"+opts.PanelListen+"/healthz" {
+		t.Fatalf("plain probes mismatch: %+v", plain)
+	}
+}

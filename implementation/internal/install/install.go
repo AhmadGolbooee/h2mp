@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -509,10 +510,88 @@ func containsString(list []string, want string) bool {
 	return false
 }
 
+type healthProbe struct {
+	url    string
+	client *http.Client
+}
+
+// healthProbes returns the loopback health endpoints to try. A fresh install
+// serves plain HTTP on PanelListen, while the guided wizard persists TLS
+// wiring in /etc/h2mp/server-flags.env and restarts the panel on its public
+// HTTPS listener; upgrades must probe that listener too or they would roll
+// back a healthy TLS-configured panel.
+func healthProbes(opts Options) []healthProbe {
+	probes := []healthProbe{{
+		url:    "http://" + opts.PanelListen + "/healthz",
+		client: &http.Client{Timeout: 2 * time.Second},
+	}}
+	data, err := os.ReadFile(filepath.Join(opts.ConfigRoot, "server-flags.env"))
+	if err != nil {
+		return probes
+	}
+	var listen, tlsCert string
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		value = strings.Trim(strings.TrimSpace(value), `"'`)
+		switch strings.TrimSpace(key) {
+		case "H2MP_SERVE_LISTEN":
+			listen = value
+		case "H2MP_SERVE_TLS_CERT":
+			tlsCert = value
+		}
+	}
+	if listen == "" {
+		return probes
+	}
+	port := listenPort(listen)
+	if port == "" {
+		return probes
+	}
+	if tlsCert != "" {
+		transport := &http.Transport{TLSClientConfig: &tls.Config{
+			MinVersion:         tls.VersionTLS12,
+			InsecureSkipVerify: true, //nolint:gosec // loopback-only health probe
+		}}
+		probes = append(probes, healthProbe{
+			url:    "https://127.0.0.1:" + port + "/healthz",
+			client: &http.Client{Timeout: 2 * time.Second, Transport: transport},
+		})
+	} else {
+		probes = append(probes, healthProbe{
+			url:    "http://127.0.0.1:" + port + "/healthz",
+			client: &http.Client{Timeout: 2 * time.Second},
+		})
+	}
+	return probes
+}
+
+func listenPort(listen string) string {
+	idx := strings.LastIndex(listen, ":")
+	if idx < 0 || idx == len(listen)-1 {
+		return ""
+	}
+	port := listen[idx+1:]
+	if len(port) > 5 || port == "0" {
+		return ""
+	}
+	for _, ch := range port {
+		if ch < '0' || ch > '9' {
+			return ""
+		}
+	}
+	return port
+}
+
 func waitHealthy(opts Options, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
-	client := &http.Client{Timeout: 2 * time.Second}
-	healthURL := "http://" + opts.PanelListen + "/healthz"
+	probes := healthProbes(opts)
 	var lastErr error
 	for time.Now().Before(deadline) {
 		allActive := true
@@ -524,16 +603,20 @@ func waitHealthy(opts Options, timeout time.Duration) error {
 			}
 		}
 		if allActive {
-			resp, err := client.Get(healthURL)
-			if err == nil {
-				_ = resp.Body.Close()
-				if resp.StatusCode == http.StatusOK {
-					return nil
+			var errs []string
+			for _, probe := range probes {
+				resp, err := probe.client.Get(probe.url)
+				if err == nil {
+					_ = resp.Body.Close()
+					if resp.StatusCode == http.StatusOK {
+						return nil
+					}
+					errs = append(errs, fmt.Sprintf("%s returned HTTP %d", probe.url, resp.StatusCode))
+				} else {
+					errs = append(errs, err.Error())
 				}
-				lastErr = fmt.Errorf("healthz returned HTTP %d", resp.StatusCode)
-			} else {
-				lastErr = err
 			}
+			lastErr = fmt.Errorf("health probes failed: %s", strings.Join(errs, "; "))
 		} else {
 			lastErr = errors.New("one or more H2MP services are not active")
 		}

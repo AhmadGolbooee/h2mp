@@ -108,11 +108,13 @@ On the target offline host:
 - Final owner-signed artifacts must be rebuilt from the final committed tree
   using the same procedure; exact final hashes go in the owner ceremony record.
 
-## 6. 1.0.0-m13.4 campaign release note
+## 6. 1.0.0-m13.5 campaign release note
 
-The `1.0.0-m13.4` release candidate (Salamander obfs support + wizard firewall
-fix on the m13.3 web-first baseline, schema 12) was built from the clean
-release-preparation commit using the disposable campaign key and includes
+The `1.0.0-m13.5` release candidate (wizard-TLS upgrade health-probe fix on the
+m13.4 Salamander obfs + firewall-fix baseline, schema 12) was built from the
+clean release-preparation commit using the disposable campaign key and includes
 standalone + agent channels. It was published as a **campaign-signed GitHub
 pre-release**; production key ceremony/trust-root distribution remains
-owner-controlled and this pre-release does not replace it.
+owner-controlled and this pre-release does not replace it. The earlier
+`1.0.0-m13.4` pre-release remains available; `1.0.0-m13.5` supersedes it for
+upgrades on wizard-TLS installations.

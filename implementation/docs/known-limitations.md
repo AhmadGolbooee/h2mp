@@ -1,7 +1,7 @@
-# H2MP Known Limitations and Accepted Scope (1.0.0-m13.4)
+# H2MP Known Limitations and Accepted Scope (1.0.0-m13.5)
 
 This document records the known limitations, residual risks and owner-controlled
-items for the `1.0.0-m13.4` release candidate (M13 hardening baseline plus the
+items for the `1.0.0-m13.5` release candidate (M13 hardening baseline plus the
 guided installer/remediation work). It is the canonical limitation register
 referenced by the release-readiness reports and documentation sign-off
 checklist.
@@ -28,7 +28,7 @@ checklist.
 
 - **Verified matrix:** Linux amd64 on Ubuntu 24.04, Ubuntu 22.04, Debian 12 and
   Rocky Linux 9 under WSL2 systemd environments (see `platform-support.md`).
-  The `1.0.0-m13.4` guided-installer acceptance additionally ran P1/P2/P3/P4,
+  The `1.0.0-m13.5` guided-installer acceptance additionally ran P1/P2/P3/P4,
   resume, nftables preflight and real Cloudflare A/AAAA checks on disposable
   clean Ubuntu 24.04 amd64 WSL2 VMs with real Cloudflare and Let's Encrypt
   staging (`research/installer-remediation-evidence/`).
@@ -80,7 +80,7 @@ checklist.
 
 ## 4. Release signing and provenance
 
-- **Production signing key ceremony NOT EXECUTED.** The `1.0.0-m13.4` release
+- **Production signing key ceremony NOT EXECUTED.** The `1.0.0-m13.5` release
   candidate is built with a disposable campaign Ed25519 key outside the
   repository; its public key and artifact hashes are recorded in the release
   preparation evidence/report. Production key generation, offline/HSM-like
@@ -88,7 +88,7 @@ checklist.
   owner-controlled steps described in `release-ceremony.md`. Historical M13
   rehearsal candidates (`1.0.0-m13` / `1.0.0-m13.1`) used earlier clean source
   commits and are superseded by this candidate.
-- **Pre-release publication:** `v1.0.0-m13.4` is published on GitHub as a
+- **Pre-release publication:** `v1.0.0-m13.5` is published on GitHub as a
   campaign-signed pre-release (no production-signed GA release). Tags
   `v1.0.0-m11` and `v1.0.0-m11.1` remain unchanged. No production VPS or
   production credentials/databases were used; live validation used a
@@ -101,6 +101,13 @@ checklist.
   new migrations (e.g. M11.1 schema 9 -> M13 schema 12). An older installed
   helper embeds only its own migrations and can leave `install.json` schema
   metadata stale even though the new server auto-migrates on startup.
+- **Upgrade health probe (fixed in 1.0.0-m13.5):** earlier candidates probed
+  only `http://127.0.0.1:8080/healthz` after restarting services, so upgrades
+  on wizard-TLS panels (listener moved to HTTPS `:443` via
+  `/etc/h2mp/server-flags.env`) failed the post-upgrade health check and
+  rolled back. `1.0.0-m13.5` reads `H2MP_SERVE_LISTEN`/`H2MP_SERVE_TLS_CERT`
+  from that file and probes the loopback HTTPS listener as well; a signed
+  bundle upgrade on a wizard-TLS test server verified the fix.
 - **Rollback:** migrations are forward-only; explicit `upgrade --rollback`
   restores the encrypted pre-upgrade archive and snapshot (losing writes after
   the backup by design). Downgrade bundles are refused. If the pre-upgrade
@@ -156,7 +163,7 @@ checklist.
   retry/backoff/dead-letter and test-send (G-B21/PANEL-14 P1 minimal). Email,
   full notification catalogue, templates and routing remain P2/post-MCPR
   backlog; see `m13-hardening-implementation.md`.
-- **Web-panel management scope (`1.0.0-m13.4`):** Access profiles, auth
+- **Web-panel management scope (`1.0.0-m13.5`):** Access profiles, auth
   policies, onboarding/setup wizard and per-instance connectivity diagnostics
   are available in the Web Panel. Auth mode metadata is reconciled from the
   active config; trusted certificates are auto-selected for new/re-saved config
@@ -188,7 +195,7 @@ checklist.
   and the optional HTTP→HTTPS redirect (`--http-redirect`); manual/imported
   startup certificates remain supported separately.
 - **Installer acceptance boundaries:** the wizard firewall-stage base-URL bug
-  (calling `127.0.0.1:8080` after the TLS restart) is fixed in `1.0.0-m13.4`;
+  (calling `127.0.0.1:8080` after the TLS restart) is fixed in `1.0.0-m13.5`;
   H2MP-managed `inet h2mp` apply/observe was verified on a live test server,
   while a clean-VM acceptance run of the full wizard stage 3b remains
   recommended. Automatic AAAA creation on a host with real public IPv6
