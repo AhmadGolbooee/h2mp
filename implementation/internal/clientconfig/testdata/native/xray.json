@@ -1,0 +1,322 @@
+{
+  "burstObservatory": {
+    "pingConfig": {
+      "destination": "https://www.gstatic.com/generate_204",
+      "httpMethod": "HEAD",
+      "interval": "1m",
+      "sampling": 10,
+      "timeout": "5s"
+    },
+    "subjectSelector": [
+      "Default-edge-1 - "
+    ]
+  },
+  "dns": {
+    "queryStrategy": "UseIP",
+    "servers": [
+      "https+local://1.1.1.1/dns-query",
+      "https+local://8.8.8.8/dns-query",
+      "localhost"
+    ]
+  },
+  "inbounds": [
+    {
+      "listen": "127.0.0.1",
+      "port": 10808,
+      "protocol": "socks",
+      "settings": {
+        "auth": "noauth",
+        "udp": true
+      },
+      "tag": "mixed-in"
+    }
+  ],
+  "log": {
+    "loglevel": "warning"
+  },
+  "outbounds": [
+    {
+      "protocol": "hysteria",
+      "settings": {
+        "address": "203.0.113.10",
+        "port": 443,
+        "version": 2
+      },
+      "streamSettings": {
+        "finalmask": {
+          "quicParams": {
+            "bbrProfile": "standard",
+            "congestion": "bbr"
+          },
+          "udp": [
+            {
+              "settings": {
+                "packetSize": "512-1200",
+                "password": "obfs-secret-2026"
+              },
+              "type": "salamander"
+            }
+          ]
+        },
+        "hysteriaSettings": {
+          "auth": "alice:s3cret-pass",
+          "version": 2
+        },
+        "method": "hysteria",
+        "security": "tls",
+        "tlsSettings": {
+          "alpn": [
+            "h3"
+          ],
+          "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "serverName": "vpn.example.com"
+        }
+      },
+      "tag": "Default-edge-1 - BBR standard"
+    },
+    {
+      "protocol": "hysteria",
+      "settings": {
+        "address": "203.0.113.10",
+        "port": 443,
+        "version": 2
+      },
+      "streamSettings": {
+        "finalmask": {
+          "quicParams": {
+            "bbrProfile": "conservative",
+            "congestion": "bbr"
+          },
+          "udp": [
+            {
+              "settings": {
+                "packetSize": "512-1200",
+                "password": "obfs-secret-2026"
+              },
+              "type": "salamander"
+            }
+          ]
+        },
+        "hysteriaSettings": {
+          "auth": "alice:s3cret-pass",
+          "version": 2
+        },
+        "method": "hysteria",
+        "security": "tls",
+        "tlsSettings": {
+          "alpn": [
+            "h3"
+          ],
+          "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "serverName": "vpn.example.com"
+        }
+      },
+      "tag": "Default-edge-1 - BBR conservative"
+    },
+    {
+      "protocol": "hysteria",
+      "settings": {
+        "address": "203.0.113.10",
+        "port": 443,
+        "version": 2
+      },
+      "streamSettings": {
+        "finalmask": {
+          "quicParams": {
+            "bbrProfile": "aggressive",
+            "congestion": "bbr"
+          },
+          "udp": [
+            {
+              "settings": {
+                "packetSize": "512-1200",
+                "password": "obfs-secret-2026"
+              },
+              "type": "salamander"
+            }
+          ]
+        },
+        "hysteriaSettings": {
+          "auth": "alice:s3cret-pass",
+          "version": 2
+        },
+        "method": "hysteria",
+        "security": "tls",
+        "tlsSettings": {
+          "alpn": [
+            "h3"
+          ],
+          "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "serverName": "vpn.example.com"
+        }
+      },
+      "tag": "Default-edge-1 - BBR aggressive"
+    },
+    {
+      "protocol": "hysteria",
+      "settings": {
+        "address": "203.0.113.10",
+        "port": 443,
+        "version": 2
+      },
+      "streamSettings": {
+        "finalmask": {
+          "quicParams": {
+            "congestion": "reno"
+          },
+          "udp": [
+            {
+              "settings": {
+                "packetSize": "512-1200",
+                "password": "obfs-secret-2026"
+              },
+              "type": "salamander"
+            }
+          ]
+        },
+        "hysteriaSettings": {
+          "auth": "alice:s3cret-pass",
+          "version": 2
+        },
+        "method": "hysteria",
+        "security": "tls",
+        "tlsSettings": {
+          "alpn": [
+            "h3"
+          ],
+          "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "serverName": "vpn.example.com"
+        }
+      },
+      "tag": "Default-edge-1 - Reno fallback"
+    },
+    {
+      "protocol": "hysteria",
+      "settings": {
+        "address": "203.0.113.10",
+        "port": 443,
+        "version": 2
+      },
+      "streamSettings": {
+        "finalmask": {
+          "quicParams": {
+            "brutalDown": "200 mbps",
+            "brutalUp": "50 mbps",
+            "congestion": "brutal"
+          },
+          "udp": [
+            {
+              "settings": {
+                "packetSize": "512-1200",
+                "password": "obfs-secret-2026"
+              },
+              "type": "salamander"
+            }
+          ]
+        },
+        "hysteriaSettings": {
+          "auth": "alice:s3cret-pass",
+          "version": 2
+        },
+        "method": "hysteria",
+        "security": "tls",
+        "tlsSettings": {
+          "alpn": [
+            "h3"
+          ],
+          "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "serverName": "vpn.example.com"
+        }
+      },
+      "tag": "Default-edge-1 - Brutal explicit bandwidth"
+    },
+    {
+      "protocol": "hysteria",
+      "settings": {
+        "address": "203.0.113.10",
+        "port": 443,
+        "version": 2
+      },
+      "streamSettings": {
+        "finalmask": {
+          "quicParams": {
+            "bbrProfile": "standard",
+            "congestion": "bbr"
+          },
+          "udp": [
+            {
+              "settings": {
+                "interval": "30",
+                "mode": "intervalremote",
+                "remotePorts": "20000-20010"
+              },
+              "type": "udphop"
+            },
+            {
+              "settings": {
+                "packetSize": "512-1200",
+                "password": "obfs-secret-2026"
+              },
+              "type": "salamander"
+            }
+          ]
+        },
+        "hysteriaSettings": {
+          "auth": "alice:s3cret-pass",
+          "version": 2
+        },
+        "method": "hysteria",
+        "security": "tls",
+        "tlsSettings": {
+          "alpn": [
+            "h3"
+          ],
+          "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "serverName": "vpn.example.com"
+        }
+      },
+      "tag": "Default-edge-1 - Port hopping BBR standard"
+    },
+    {
+      "protocol": "freedom",
+      "settings": {},
+      "tag": "direct"
+    }
+  ],
+  "routing": {
+    "balancers": [
+      {
+        "fallbackTag": "Default-edge-1 - BBR standard",
+        "selector": [
+          "Default-edge-1 - "
+        ],
+        "strategy": {
+          "type": "leastPing"
+        },
+        "tag": "h2mp-auto"
+      }
+    ],
+    "domainStrategy": "IPIfNonMatch",
+    "rules": [
+      {
+        "ip": [
+          "127.0.0.0/8",
+          "10.0.0.0/8",
+          "172.16.0.0/12",
+          "192.168.0.0/16",
+          "169.254.0.0/16",
+          "::1/128",
+          "fc00::/7",
+          "fe80::/10"
+        ],
+        "outboundTag": "direct",
+        "type": "field"
+      },
+      {
+        "balancerTag": "h2mp-auto",
+        "network": "tcp,udp",
+        "type": "field"
+      }
+    ]
+  }
+}

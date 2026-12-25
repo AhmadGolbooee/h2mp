@@ -1,0 +1,219 @@
+{
+  "dns": {
+    "final": "dns-remote",
+    "servers": [
+      {
+        "detour": "select",
+        "server": "1.1.1.1",
+        "tag": "dns-remote",
+        "type": "https"
+      },
+      {
+        "tag": "dns-local",
+        "type": "local"
+      }
+    ],
+    "strategy": "prefer_ipv4"
+  },
+  "experimental": {
+    "clash_api": {
+      "default_mode": "Rule",
+      "external_controller": "127.0.0.1:9090"
+    }
+  },
+  "inbounds": [
+    {
+      "listen": "127.0.0.1",
+      "listen_port": 2080,
+      "set_system_proxy": false,
+      "tag": "mixed-in",
+      "type": "mixed"
+    }
+  ],
+  "log": {
+    "level": "warn",
+    "timestamp": false
+  },
+  "outbounds": [
+    {
+      "bbr_profile": "standard",
+      "obfs": {
+        "max_packet_size": 1200,
+        "min_packet_size": 512,
+        "password": "obfs-secret-2026",
+        "type": "gecko"
+      },
+      "password": "alice:s3cret-pass",
+      "server": "203.0.113.10",
+      "server_port": 443,
+      "tag": "Default-edge-1 - BBR standard",
+      "tls": {
+        "alpn": [
+          "h3"
+        ],
+        "certificate_public_key_sha256": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        ],
+        "enabled": true,
+        "insecure": false,
+        "server_name": "vpn.example.com"
+      },
+      "type": "hysteria2"
+    },
+    {
+      "bbr_profile": "conservative",
+      "obfs": {
+        "max_packet_size": 1200,
+        "min_packet_size": 512,
+        "password": "obfs-secret-2026",
+        "type": "gecko"
+      },
+      "password": "alice:s3cret-pass",
+      "server": "203.0.113.10",
+      "server_port": 443,
+      "tag": "Default-edge-1 - BBR conservative",
+      "tls": {
+        "alpn": [
+          "h3"
+        ],
+        "certificate_public_key_sha256": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        ],
+        "enabled": true,
+        "insecure": false,
+        "server_name": "vpn.example.com"
+      },
+      "type": "hysteria2"
+    },
+    {
+      "bbr_profile": "aggressive",
+      "obfs": {
+        "max_packet_size": 1200,
+        "min_packet_size": 512,
+        "password": "obfs-secret-2026",
+        "type": "gecko"
+      },
+      "password": "alice:s3cret-pass",
+      "server": "203.0.113.10",
+      "server_port": 443,
+      "tag": "Default-edge-1 - BBR aggressive",
+      "tls": {
+        "alpn": [
+          "h3"
+        ],
+        "certificate_public_key_sha256": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        ],
+        "enabled": true,
+        "insecure": false,
+        "server_name": "vpn.example.com"
+      },
+      "type": "hysteria2"
+    },
+    {
+      "down_mbps": 200,
+      "obfs": {
+        "max_packet_size": 1200,
+        "min_packet_size": 512,
+        "password": "obfs-secret-2026",
+        "type": "gecko"
+      },
+      "password": "alice:s3cret-pass",
+      "server": "203.0.113.10",
+      "server_port": 443,
+      "tag": "Default-edge-1 - Brutal explicit bandwidth",
+      "tls": {
+        "alpn": [
+          "h3"
+        ],
+        "certificate_public_key_sha256": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        ],
+        "enabled": true,
+        "insecure": false,
+        "server_name": "vpn.example.com"
+      },
+      "type": "hysteria2",
+      "up_mbps": 50
+    },
+    {
+      "bbr_profile": "standard",
+      "hop_interval": "30s",
+      "obfs": {
+        "max_packet_size": 1200,
+        "min_packet_size": 512,
+        "password": "obfs-secret-2026",
+        "type": "gecko"
+      },
+      "password": "alice:s3cret-pass",
+      "server": "203.0.113.10",
+      "server_ports": [
+        "20000:20010"
+      ],
+      "tag": "Default-edge-1 - Port hopping BBR standard",
+      "tls": {
+        "alpn": [
+          "h3"
+        ],
+        "certificate_public_key_sha256": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        ],
+        "enabled": true,
+        "insecure": false,
+        "server_name": "vpn.example.com"
+      },
+      "type": "hysteria2"
+    },
+    {
+      "idle_timeout": "30m",
+      "interval": "3m",
+      "outbounds": [
+        "Default-edge-1 - BBR standard",
+        "Default-edge-1 - BBR conservative",
+        "Default-edge-1 - BBR aggressive",
+        "Default-edge-1 - Brutal explicit bandwidth",
+        "Default-edge-1 - Port hopping BBR standard"
+      ],
+      "tag": "auto",
+      "tolerance": 50,
+      "type": "urltest",
+      "url": "https://www.gstatic.com/generate_204"
+    },
+    {
+      "default": "auto",
+      "outbounds": [
+        "auto",
+        "Default-edge-1 - BBR standard",
+        "Default-edge-1 - BBR conservative",
+        "Default-edge-1 - BBR aggressive",
+        "Default-edge-1 - Brutal explicit bandwidth",
+        "Default-edge-1 - Port hopping BBR standard",
+        "direct"
+      ],
+      "tag": "select",
+      "type": "selector"
+    },
+    {
+      "tag": "direct",
+      "type": "direct"
+    }
+  ],
+  "route": {
+    "auto_detect_interface": true,
+    "default_domain_resolver": "dns-local",
+    "final": "select",
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "ip_is_private": true,
+        "outbound": "direct"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
+      }
+    ]
+  }
+}

@@ -8,6 +8,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -899,6 +900,25 @@ func TestM6OfficialCoreAuthdEndToEnd(t *testing.T) {
 	if err := svc.VerifyAuditChain(ctx, &scope); err != nil {
 		t.Fatalf("audit chain invalid: %v", err)
 	}
+
+	// The Agent's first traffic poll can race this test's own echo traffic: a
+	// first nonzero observation without a prior baseline is recorded as an
+	// informational initial_nonzero_counter gap, and open gaps fail closed by
+	// design. Reconcile any such gap through the sanctioned audited API so the
+	// stages below exercise agent-independent authentication, not this race.
+	gapEvidence := fmt.Sprintf("%x", sha256.Sum256([]byte("m6 e2e initial_nonzero_counter baseline race evidence")))
+	waitUntil(t, 15*time.Second, func() bool {
+		gaps, err := svc.ListAccountingGaps(ctx, principal, string(domain.GapOpen), 50)
+		if err != nil {
+			return false
+		}
+		for _, gap := range gaps {
+			if _, err := svc.ResolveAccountingGap(ctx, principal, gap.ID, "m6 e2e: reconciled informational initial-counter baseline race", gapEvidence); err != nil {
+				return false
+			}
+		}
+		return len(gaps) == 0
+	}, "accounting gap reconciliation")
 
 	// Agent independence: stop Agent; new official client auth still succeeds.
 	stopAgent()

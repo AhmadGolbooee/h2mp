@@ -18,7 +18,8 @@ const loading = ref(true)
 const error = ref('')
 const editOpen = ref(false)
 const editing = ref<SubscriptionPlan | null>(null)
-const form = ref<any>({ name: '', description: '', access_profile_id: '', formats: ['uri', 'clash', 'singbox'], expires_in_days: null, quotas: [] })
+const allFormats = ['uri', 'clash', 'singbox', 'json', 'xray', 'singbox-full', 'mihomo']
+const form = ref<any>({ name: '', description: '', access_profile_id: '', formats: [...allFormats], expires_in_days: null, quotas: [] })
 const formError = ref('')
 const saving = ref(false)
 const applyPlan = ref<SubscriptionPlan | null>(null)
@@ -29,7 +30,7 @@ const applyResult = ref<any>(null)
 function profileName(id: string) { return profiles.value.find((p) => p.id === id)?.name || id.slice(0, 8) }
 function openCreate() {
   editing.value = null; formError.value = ''
-  form.value = { name: '', description: '', access_profile_id: profiles.value.find((p) => p.is_default)?.id || profiles.value[0]?.id || '', formats: ['uri', 'clash', 'singbox'], expires_in_days: null, quotas: [] }
+  form.value = { name: '', description: '', access_profile_id: profiles.value.find((p) => p.is_default)?.id || profiles.value[0]?.id || '', formats: [...allFormats], expires_in_days: null, quotas: [] }
   editOpen.value = true
 }
 function openEdit(plan: SubscriptionPlan) {
@@ -133,7 +134,7 @@ onMounted(load)
         <div class="form-field"><label for="p-name">Name</label><input id="p-name" v-model="form.name" class="input" maxlength="100" /></div>
         <div class="form-field"><label for="p-profile">Access profile</label><select id="p-profile" v-model="form.access_profile_id" class="select"><option v-for="p in profiles" :key="p.id" :value="p.id">{{ p.name }}</option></select></div>
         <div class="form-field"><label for="p-exp">Default subscription expiry (days, optional)</label><input id="p-exp" v-model.number="form.expires_in_days" type="number" min="1" max="36500" class="input" /></div>
-        <div class="form-field"><label>Formats</label><div class="row"><label v-for="f in ['uri','clash','singbox','json']" :key="f" class="checkbox-row"><input v-model="form.formats" type="checkbox" :value="f" />{{ f }}</label></div></div>
+        <div class="form-field"><label>Formats</label><div class="row"><label v-for="f in allFormats" :key="f" class="checkbox-row"><input v-model="form.formats" type="checkbox" :value="f" />{{ f }}</label></div></div>
         <div class="form-field full"><label for="p-desc">Description</label><textarea id="p-desc" v-model="form.description" class="textarea" maxlength="500" /></div>
       </div>
       <div class="mt-3">

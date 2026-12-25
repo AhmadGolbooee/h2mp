@@ -19,7 +19,7 @@ const error = ref('')
 const editOpen = ref(false)
 const editing = ref<AccessProfile | null>(null)
 const formError = ref('')
-const formatsAll = ['uri', 'clash', 'singbox', 'json']
+const formatsAll = ['uri', 'clash', 'singbox', 'json', 'xray', 'singbox-full', 'mihomo']
 const form = ref({
   name: '',
   description: '',
@@ -27,6 +27,8 @@ const form = ref({
   formats: [...formatsAll] as string[],
   instance_ids: [] as string[],
   is_default: false,
+  bandwidthUpMbps: 0,
+  bandwidthDownMbps: 0,
 })
 
 const liveInstances = computed(() => instances.value.filter((i) => i.instance.status !== 'decommissioned'))
@@ -53,18 +55,21 @@ async function load() {
 function openCreate() {
   editing.value = null; formError.value = ''
   const only = liveInstances.value.length === 1 ? [liveInstances.value[0].instance.id] : []
-  form.value = { name: '', description: '', templateText: defaultTemplate(), formats: [...formatsAll], instance_ids: only, is_default: false }
+  form.value = { name: '', description: '', templateText: defaultTemplate(), formats: [...formatsAll], instance_ids: only, is_default: false, bandwidthUpMbps: 0, bandwidthDownMbps: 0 }
   editOpen.value = true
 }
 function openEdit(profile: AccessProfile) {
   editing.value = profile; formError.value = ''
+  const template: any = profile.client_template || {}
   form.value = {
     name: profile.name,
     description: profile.description || '',
-    templateText: JSON.stringify(profile.client_template || {}, null, 2),
+    templateText: JSON.stringify(template, null, 2),
     formats: [...(profile.subscription_formats || [])],
     instance_ids: [...(profile.instance_ids || [])],
     is_default: !!profile.is_default,
+    bandwidthUpMbps: Number(template.bandwidth_up_mbps) || 0,
+    bandwidthDownMbps: Number(template.bandwidth_down_mbps) || 0,
   }
   editOpen.value = true
 }
@@ -81,6 +86,17 @@ async function saveProfile() {
   let template: any
   try { template = JSON.parse(form.value.templateText) } catch { formError.value = 'Client template must be valid JSON'; return }
   if (!template || typeof template !== 'object' || Array.isArray(template)) { formError.value = 'Client template must be a JSON object'; return }
+  const up = Number(form.value.bandwidthUpMbps) || 0
+  const down = Number(form.value.bandwidthDownMbps) || 0
+  if (up < 0 || down < 0 || up > 100000 || down > 100000) { formError.value = 'Bandwidth hints must be between 0 and 100000 Mbps'; return }
+  if ((up > 0) !== (down > 0)) { formError.value = 'Set both upload and download bandwidth hints, or leave both at 0'; return }
+  if (up > 0) {
+    template.bandwidth_up_mbps = up
+    template.bandwidth_down_mbps = down
+  } else {
+    delete template.bandwidth_up_mbps
+    delete template.bandwidth_down_mbps
+  }
   saving.value = true
   try {
     const body = {
@@ -180,7 +196,17 @@ onMounted(load)
         <div class="form-field full">
           <label for="ap-template">Client template (JSON object)</label>
           <textarea id="ap-template" v-model="form.templateText" class="textarea mono" rows="7" />
-          <span class="form-help">Allowed keys: name, server, sni, alpn, pin_sha256. For self-signed instance certificates, add pin_sha256 with the instance certificate SHA-256 fingerprint.</span>
+          <span class="form-help">Allowed keys: name, server, sni, alpn, pin_sha256, bandwidth_up_mbps, bandwidth_down_mbps. For self-signed instance certificates, add pin_sha256 with the instance certificate SHA-256 fingerprint. Bandwidth hints are optional explicit client upload/download Mbps values; Brutal variants are only emitted when both are set and the server does not ignore client bandwidth.</span>
+        </div>
+        <div class="form-field">
+          <label for="ap-bw-up">Client upload hint (Mbps, optional)</label>
+          <input id="ap-bw-up" v-model.number="form.bandwidthUpMbps" type="number" min="0" max="100000" class="input" />
+          <span class="form-help">Used only for the optional Brutal variant. Never guessed; leave 0 to omit Brutal.</span>
+        </div>
+        <div class="form-field">
+          <label for="ap-bw-down">Client download hint (Mbps, optional)</label>
+          <input id="ap-bw-down" v-model.number="form.bandwidthDownMbps" type="number" min="0" max="100000" class="input" />
+          <span class="form-help">Must be set together with upload. Direction is relative to the client.</span>
         </div>
       </div>
       <template #footer><button type="button" class="btn" @click="editOpen = false">Cancel</button><button type="button" class="btn btn-primary" :disabled="saving || !hasInstances" @click="saveProfile">{{ saving ? 'Saving…' : 'Save access profile' }}</button></template>

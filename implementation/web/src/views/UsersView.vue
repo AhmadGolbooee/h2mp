@@ -140,7 +140,14 @@ function openCreate() {
 }
 async function createUser() {
   formError.value = ''
-  if (!newUser.value.username.trim() || !newUser.value.access_profile_id) { formError.value = 'Username and access profile are required'; return }
+  if (!newUser.value.username.trim()) { formError.value = 'Username and access profile are required'; return }
+  // Reference data may still be loading when the dialog opens; fall back to
+  // the default profile at submit time instead of failing the guard.
+  if (!newUser.value.access_profile_id) {
+    const fallback = profiles.value.find((p) => p.is_default)?.id || profiles.value[0]?.id || ''
+    if (!fallback) { formError.value = 'Username and access profile are required'; return }
+    newUser.value.access_profile_id = fallback
+  }
   const body: Record<string, any> = {
     username: newUser.value.username.trim(), display_name: newUser.value.display_name,
     access_profile_id: newUser.value.access_profile_id, credential_kind: newUser.value.credential_kind,

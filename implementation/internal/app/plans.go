@@ -521,13 +521,14 @@ type BulkSubscriptionInput struct {
 }
 
 type BulkSubscriptionItemResult struct {
-	ID      string `json:"id"`
-	OK      bool   `json:"ok"`
-	Error   string `json:"error,omitempty"`
-	Code    string `json:"code,omitempty"`
-	Status  string `json:"status,omitempty"`
-	Token   string `json:"token,omitempty"`
-	URLPath string `json:"url_path,omitempty"`
+	ID       string            `json:"id"`
+	OK       bool              `json:"ok"`
+	Error    string            `json:"error,omitempty"`
+	Code     string            `json:"code,omitempty"`
+	Status   string            `json:"status,omitempty"`
+	Token    string            `json:"token,omitempty"`
+	URLPath  string            `json:"url_path,omitempty"`
+	URLPaths map[string]string `json:"url_paths,omitempty"`
 }
 
 type BulkSubscriptionResult struct {
@@ -632,6 +633,7 @@ func (s *Service) ExecuteBulkSubscriptions(ctx context.Context, principal *Princ
 			if err == nil {
 				result.Items[i].Token = secret.Token
 				result.Items[i].URLPath = secret.URLPath
+				result.Items[i].URLPaths = secret.URLPaths
 				result.SecretsShown = true
 			}
 		case "set_expiry", "clear_expiry":

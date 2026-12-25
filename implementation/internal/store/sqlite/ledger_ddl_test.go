@@ -35,11 +35,11 @@ func TestRunnerDoesNotIssueLedgerDDLWhenLedgerExists(t *testing.T) {
 	runner := &migrations.Runner{DB: guard, Dialect: migrations.DialectSQLite}
 	version, err := runner.Apply(ctx, 0)
 	testutil.RequireNoError(t, err, "initial migrate")
-	testutil.RequireEqual(t, version, 12, "initial schema version")
+	testutil.RequireEqual(t, version, 13, "initial schema version")
 	// A least-privilege runtime role cannot CREATE; a second startup/migrate
 	// check against an existing ledger must not issue ledger DDL.
 	guard.rejectLedgerCreate = true
 	version, err = runner.Apply(ctx, 0)
 	testutil.RequireNoError(t, err, "repeat migrate with existing ledger")
-	testutil.RequireEqual(t, version, 12, "repeat schema version")
+	testutil.RequireEqual(t, version, 13, "repeat schema version")
 }

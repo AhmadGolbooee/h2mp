@@ -116,7 +116,7 @@ func main() {
 	if _, err := svc.CreateAccessProfile(ctx, principal, app.AccessProfileInput{
 		Name: "E2E Default", Description: "E2E access profile",
 		ClientTemplate:      `{"name":"e2e","server":"vpn.example.com","alpn":["h3"]}`,
-		SubscriptionFormats: []string{"uri", "clash", "singbox", "json"},
+		SubscriptionFormats: []string{"uri", "clash", "singbox", "json", "xray", "singbox-full", "mihomo"},
 		InstanceIDs:         []string{string(instance.Instance.ID)}, IsDefault: true,
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "e2e-server: seed access profile: %v\n", err)

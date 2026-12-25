@@ -19,22 +19,55 @@ func (s SubscriptionStatus) Valid() bool {
 }
 
 // Subscription format identifiers accepted by the renderer/public endpoint.
+// The first four are legacy compatibility fragments; the last three are
+// complete native client configurations.
 const (
-	SubscriptionFormatURI     = "uri"
-	SubscriptionFormatClash   = "clash"
-	SubscriptionFormatSingBox = "singbox"
-	SubscriptionFormatJSON    = "json"
+	SubscriptionFormatURI         = "uri"
+	SubscriptionFormatClash       = "clash"
+	SubscriptionFormatSingBox     = "singbox"
+	SubscriptionFormatJSON        = "json"
+	SubscriptionFormatXray        = "xray"
+	SubscriptionFormatSingBoxFull = "singbox-full"
+	SubscriptionFormatMihomo      = "mihomo"
 )
 
-// SupportedSubscriptionFormats is the closed M8 format allowlist.
+// SupportedSubscriptionFormats is the closed format allowlist.
 func SupportedSubscriptionFormats() []string {
-	return []string{SubscriptionFormatURI, SubscriptionFormatClash, SubscriptionFormatSingBox, SubscriptionFormatJSON}
+	return []string{
+		SubscriptionFormatURI, SubscriptionFormatClash, SubscriptionFormatSingBox, SubscriptionFormatJSON,
+		SubscriptionFormatXray, SubscriptionFormatSingBoxFull, SubscriptionFormatMihomo,
+	}
 }
 
-// ValidSubscriptionFormat reports whether f is in the closed M8 allowlist.
+// NativeSubscriptionFormats returns the three complete native client formats.
+func NativeSubscriptionFormats() []string {
+	return []string{SubscriptionFormatXray, SubscriptionFormatSingBoxFull, SubscriptionFormatMihomo}
+}
+
+// DefaultSubscriptionFormats returns the formats enabled for new profiles and
+// subscriptions when none are explicitly configured.
+func DefaultSubscriptionFormats() []string {
+	return []string{
+		SubscriptionFormatURI, SubscriptionFormatClash, SubscriptionFormatSingBox, SubscriptionFormatJSON,
+		SubscriptionFormatXray, SubscriptionFormatSingBoxFull, SubscriptionFormatMihomo,
+	}
+}
+
+// IsNativeSubscriptionFormat reports whether f is a complete native format.
+func IsNativeSubscriptionFormat(f string) bool {
+	switch f {
+	case SubscriptionFormatXray, SubscriptionFormatSingBoxFull, SubscriptionFormatMihomo:
+		return true
+	default:
+		return false
+	}
+}
+
+// ValidSubscriptionFormat reports whether f is in the closed format allowlist.
 func ValidSubscriptionFormat(f string) bool {
 	switch f {
-	case SubscriptionFormatURI, SubscriptionFormatClash, SubscriptionFormatSingBox, SubscriptionFormatJSON:
+	case SubscriptionFormatURI, SubscriptionFormatClash, SubscriptionFormatSingBox, SubscriptionFormatJSON,
+		SubscriptionFormatXray, SubscriptionFormatSingBoxFull, SubscriptionFormatMihomo:
 		return true
 	default:
 		return false

@@ -126,7 +126,7 @@ were never installed by the M11 installer.
   platforms fail closed (see `platform-support.md`). Physical/bare-metal hosts,
   independent hypervisor VMs and arm64 remain NOT VERIFIED.
 - Production signing key ceremony/custody remains G-D10/M13; the
-  `1.0.0-m13.5` candidate uses a disposable Ed25519 key that is never committed.
+  `1.0.0-m13.6` candidate uses a disposable Ed25519 key that is never committed.
 - Public ACME/panel TLS limits in `platform-support.md` and
   `known-limitations.md` apply: real Cloudflare + Let's Encrypt staging were
   verified; Let's Encrypt production is NOT VERIFIED.
@@ -135,7 +135,7 @@ were never installed by the M11 installer.
 ## M13 upgrade verification and schema-changing procedure (2026-12-23)
 
 - M13 exercised a real signed upgrade from the supported standalone release
-  `1.0.0-m11.1` (schema 9) to the M13 candidate (schema 12) with the pinned
+  `1.0.0-m11.1` (schema 9) to the M13 candidate (schema 13) with the pinned
   Core, existing instance/certificate, client user/subscription and real
   Core/client echo preserved; pre-upgrade encrypted backup and snapshot were
   created; data and secrets were preserved; downgrade bundles were refused.
@@ -145,8 +145,8 @@ were never installed by the M11 installer.
   --public-key <trusted-release.pub> --json`. An older installed helper only
   embeds its own migrations; the new server auto-migrates on startup but the
   old helper can leave `install.json` schema metadata at the old value.
-  Running the new bundle helper records the new schema (12 for the
-  `1.0.0-m13.5` line) and installs the new helper for future upgrades. This is
+  Running the new bundle helper records the new schema (13 for the
+  `1.0.0-m13.6` line) and installs the new helper for future upgrades. This is
   documented as a known limitation in `known-limitations.md`.
 - Explicit rollback remains restore-based (`upgrade --rollback --backup ...
   --snapshot-dir ... --confirm`); migrations are forward-only. Failure-path

@@ -196,3 +196,16 @@ binaries, tar.gz and private keys are not committed. Full logs live under
 - Local candidate only: signed with the disposable campaign Ed25519 key;
   production ceremony/trust-root distribution remains owner-controlled and no
   upload/tag/release was performed.
+## 1.0.0-m13.6 release candidate (2026-12-26)
+
+- **Version:** `1.0.0-m13.6` (schema 13, migration `0013_native_subscription_formats`)
+- **Channels:** standalone `h2mp-1.0.0-m13.6-linux-amd64` and agent
+  `h2mp-agent-1.0.0-m13.6-linux-amd64`, each with matching `.tar.gz`.
+- **Contents:** complete native subscription formats (`xray`, `singbox-full`,
+  `mihomo`) with curated variants and self-signed pin handling; Salamander/Gecko
+  obfs, congestion/BBR profile and Brutal bandwidth parity; Web Panel Updates,
+  Notification channels and remote Node backups pages; master-key rotation
+  completeness fix.
+- **Signing:** campaign Ed25519 key outside the repository; public key and
+  manifest signature included in the release assets as in prior candidates.
+- **Published as:** campaign-signed GitHub pre-release `v1.0.0-m13.6`.

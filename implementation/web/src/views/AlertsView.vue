@@ -74,9 +74,10 @@ onMounted(load)
 <template>
   <div>
     <div class="page-header">
-      <div><h1>Alerts & notifications</h1><div class="page-subtitle">In-app notification center and durable alert lifecycle. External channels (email/Telegram/webhook) are deferred.</div></div>
+      <div><h1>Alerts & notifications</h1><div class="page-subtitle">In-app notification center, durable alert lifecycle, and external webhook delivery channels.</div></div>
       <div class="row">
         <router-link to="/alert-rules" class="btn">Alert rules</router-link>
+        <router-link to="/notification-channels" class="btn">Notification channels</router-link>
         <button v-if="auth.can('alert:write')" type="button" class="btn btn-primary" :disabled="evaluating" @click="evaluate">{{ evaluating ? 'Evaluating…' : 'Evaluate now' }}</button>
       </div>
     </div>

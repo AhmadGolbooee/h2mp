@@ -9,12 +9,12 @@ Permissions: `subscription:read` (GET/list/render) and `subscription:write` (cre
 | Method | Path | Behaviour |
 |---|---|---|
 | `GET` | `/api/v1/subscriptions` | Signed cursor list. Allowlisted query params: `user_id`, `status=active|revoked`, `limit` (default 50, max 200), `cursor`, `sort=created_at_desc|-created_at|created_at|created_at_asc`. Response `{items, next_cursor?}`. Token/hash never returned. Unknown params -> 422 `invalid_query`; tampered/expired cursor -> 422 `invalid_cursor`. |
-| `POST` | `/api/v1/subscriptions` | Body `{user_id, formats?, expires_at?}`. Creates the single active subscription for a client user (409 if an active subscription exists). Formats default to the profile `subscription_formats` when non-empty and valid, otherwise `["uri","clash","singbox"]`. Optional `expires_at` must be in the future. Returns 201 `{subscription, token, url_path, secret_shown:true}`; the token is shown once and never stored/returned again. Audited as `subscription.created` with prefix/formats/expiry only. Idempotency-enabled (one-time response is not cached/replayed). |
+| `POST` | `/api/v1/subscriptions` | Body `{user_id, formats?, expires_at?}`. Creates the single active subscription for a client user (409 if an active subscription exists). Formats default to the profile `subscription_formats` when non-empty and valid, otherwise all seven default formats `["uri","clash","singbox","json","xray","singbox-full","mihomo"]`. Optional `expires_at` must be in the future. Returns 201 `{subscription, token, url_path, url_paths, secret_shown:true}` where `url_paths` is keyed by enabled format (including native `xray`, `singbox-full`, `mihomo`); the token is shown once and never stored/returned again. Audited as `subscription.created` with prefix/formats/expiry only. Idempotency-enabled (one-time response is not cached/replayed). |
 | `GET` | `/api/v1/subscriptions/{id}` | Metadata only (no token/hash). |
 | `PATCH` | `/api/v1/subscriptions/{id}` | Requires `If-Match: "<version>"` (412 if missing/stale). Body `{formats?, expires_at?, clear_expires_at?}`. Extends/clears independent expiry and/or replaces enabled formats. Version increments. |
 | `DELETE` | `/api/v1/subscriptions/{id}` | Revokes the subscription idempotently (204). Revoked records are retained; a new subscription may then be created for the user. |
-| `POST` | `/api/v1/subscriptions/{id}/rotate` | Optional `If-Match: "<version>"`; optional body `{expires_at?, clear_expires_at?}`. Atomically replaces token prefix/hash, invalidates the old link immediately, resets fetch metadata, preserves expiry unless supplied. Returns 201 with the new token once. Refuses revoked subscriptions (409). |
-| `GET` | `/api/v1/subscriptions/{id}/render?format=uri|clash|singbox|json` | Authenticated preview/download using the same eligibility/renderer as public delivery. Response headers: `ETag`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, fixed format content type, fixed `Content-Disposition` filename. `If-None-Match` -> 304. Unknown format/not-enabled/ineligible -> 404. |
+| `POST` | `/api/v1/subscriptions/{id}/rotate` | Optional `If-Match: "<version>"`; optional body `{expires_at?, clear_expires_at?}`. Atomically replaces token prefix/hash, invalidates the old link immediately, resets fetch metadata, preserves expiry unless supplied. Returns 201 with the new token and `url_paths` once. Refuses revoked subscriptions (409). |
+| `GET` | `/api/v1/subscriptions/{id}/render?format=uri|clash|singbox|json|xray|singbox-full|mihomo` | Authenticated preview/download using the same eligibility/renderer as public delivery. Response headers: `ETag`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, fixed format content type, fixed `Content-Disposition` filename (`.txt`/`.yaml`/`.json`). `If-None-Match` -> 304. Unknown format/not-enabled/ineligible -> 404. Native formats return complete Xray JSON, sing-box JSON, or Mihomo YAML configs. |
 
 Token format: `h2mp_sub_<8-hex-prefix>_<43-char base64url secret>` (32 bytes CSPRNG). Only `token_prefix` and a keyed HMAC (`token_hash`) are persisted. Tokens are distinct from admin API keys (`h2mp_...`) and proxy credentials.
 
@@ -25,7 +25,7 @@ No admin credentials/cookies are used. Rate limiting is keyed by SHA-256(token)+
 | Method | Path | Behaviour |
 |---|---|---|
 | `GET` | `/sub/v1/{token}` | Default format: first enabled format preferring `uri`. |
-| `GET` | `/sub/v1/{token}/{format}` | `format` must be enabled and in the closed allowlist `uri|clash|singbox|json`. |
+| `GET` | `/sub/v1/{token}/{format}` | `format` must be enabled and in the closed allowlist `uri|clash|singbox|json|xray|singbox-full|mihomo`. Native paths `/sub/v1/{token}/xray`, `/sub/v1/{token}/singbox-full`, `/sub/v1/{token}/mihomo` deliver complete client configs. |
 | `GET` | `/sub/v1/{token}/qr?format=png|svg&size=64..2048` | Local pure-Go QR of the URI body (`image/png` default or `image/svg+xml`). No external service. |
 
 Eligibility (all evaluated read-only inside one transaction; no reservations created, no status mutation except subscription fetch metadata):
@@ -44,7 +44,7 @@ Every public failure returns the same generic 404 problem (`subscription not ava
 
 `AccessProfile` responses now include `instance_ids` (ordered by priority). `POST/PATCH /api/v1/access-profiles` accept optional ordered `instance_ids`; duplicates/invalid IDs are rejected, unknown/cross-tenant instance IDs return validation errors, and the replacement is transactional. Profiles without linked instances cannot render subscriptions (no implicit all-instance fallback).
 
-`client_template` is validated against the M8 allowlist (`name`, `server`, `sni`, `alpn`, `pin_sha256`); `insecure`, `skip-cert-verify`, secret-like keys, unknown keys, invalid hosts/pins are rejected with 422. The M6 template `{"alpn":["h3"]}` remains valid.
+`client_template` is validated against the allowlist (`name`, `server`, `sni`, `alpn`, `pin_sha256`, `bandwidth_up_mbps`, `bandwidth_down_mbps`); `insecure`, `skip-cert-verify`, secret-like keys, unknown keys, invalid hosts/pins, one-sided or out-of-range bandwidth hints are rejected with 422. Bandwidth hints are explicit admin-provided Mbps values used only for the optional Brutal native variant. The M6 template `{"alpn":["h3"]}` remains valid.
 
 ## 4. Config lifecycle and instance decommission
 

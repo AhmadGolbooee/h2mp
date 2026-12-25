@@ -450,7 +450,7 @@ func runSubscription(ctx *commandContext, args []string) error {
 	fs := newFlagSet(ctx, "subscription "+action)
 	id := fs.String("id", "", "subscription id")
 	userID := fs.String("user-id", "", "client user id")
-	formats := fs.String("formats", "", "comma-separated formats: uri,clash,singbox,json")
+	formats := fs.String("formats", "", "comma-separated formats: uri,clash,singbox,json,xray,singbox-full,mihomo")
 	expiresAt := fs.String("expires-at", "", "RFC3339 expiry timestamp")
 	clearExpires := fs.Bool("clear-expires-at", false, "clear independent subscription expiry")
 	version := fs.Uint64("version", 0, "expected subscription version (If-Match)")
@@ -458,7 +458,7 @@ func runSubscription(ctx *commandContext, args []string) error {
 	cursor := fs.String("cursor", "", "pagination cursor")
 	sortFlag := fs.String("sort", "", "sort")
 	status := fs.String("status", "", "status filter")
-	format := fs.String("format", "", "render format: uri|clash|singbox|json")
+	format := fs.String("format", "", "render format: uri|clash|singbox|json|xray|singbox-full|mihomo")
 	qr := fs.String("qr", "", "output a QR code instead of text: png|svg")
 	qrSize := fs.Int("qr-size", 256, "QR code size in pixels")
 	secretFD := fs.Int("secret-fd", 0, "write one-time token to this file descriptor")
@@ -619,7 +619,7 @@ func runSubscription(ctx *commandContext, args []string) error {
 		}
 		return nil
 	case "help", "-h", "--help":
-		_, _ = fmt.Fprintln(ctx.stdout, "Usage: h2mp subscription list|show --id <id>|create --user-id <id> [--formats uri,clash,singbox,json]|update --id <id> --version <n>|delete --id <id> [--yes]|rotate --id <id>|render --id <id> [--format uri] [--qr png|svg]")
+		_, _ = fmt.Fprintln(ctx.stdout, "Usage: h2mp subscription list|show --id <id>|create --user-id <id> [--formats uri,clash,singbox,json,xray,singbox-full,mihomo]|update --id <id> --version <n>|delete --id <id> [--yes]|rotate --id <id>|render --id <id> [--format uri|clash|singbox|json|xray|singbox-full|mihomo] [--qr png|svg]")
 		return nil
 	default:
 		return usageErr("unknown subscription subcommand %q", action)

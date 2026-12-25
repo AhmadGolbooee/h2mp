@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+
+	"h2mp.local/h2mp/internal/domain"
 )
 
 func (h *Handler) registerRoutes() {
@@ -656,6 +658,7 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 						"subscription": map[string]any{"$ref": "#/components/schemas/Subscription"},
 						"token":        map[string]any{"type": "string", "description": "One-time subscription token; only returned on create/rotate"},
 						"url_path":     map[string]any{"type": "string", "description": "Relative public subscription path /sub/v1/<token>"},
+						"url_paths":    map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Relative public subscription paths keyed by enabled format, including native xray, singbox-full, and mihomo"},
 						"secret_shown": map[string]any{"type": "boolean"},
 					},
 				},
@@ -666,7 +669,7 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 						"id": map[string]any{"type": "string"}, "tenant_id": map[string]any{"type": "string"},
 						"user_id": map[string]any{"type": "string"}, "access_profile_id": map[string]any{"type": "string"},
 						"token_prefix": map[string]any{"type": "string"}, "status": map[string]any{"type": "string", "enum": []string{"active", "revoked"}},
-						"formats":         map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"uri", "clash", "singbox", "json"}}},
+						"formats":         map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": domain.SupportedSubscriptionFormats()}},
 						"expires_at":      map[string]any{"type": "string", "format": "date-time"},
 						"last_fetched_at": map[string]any{"type": "string", "format": "date-time"},
 						"fetch_count":     map[string]any{"type": "integer"}, "rotated_at": map[string]any{"type": "string", "format": "date-time"},
@@ -678,14 +681,14 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 					"type": "object", "required": []string{"user_id"},
 					"properties": map[string]any{
 						"user_id":    map[string]any{"type": "string"},
-						"formats":    map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"uri", "clash", "singbox", "json"}}},
+						"formats":    map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": domain.SupportedSubscriptionFormats()}},
 						"expires_at": map[string]any{"type": "string", "format": "date-time"},
 					},
 				},
 				"UpdateSubscriptionRequest": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
-						"formats":          map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"uri", "clash", "singbox", "json"}}},
+						"formats":          map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": domain.SupportedSubscriptionFormats()}},
 						"expires_at":       map[string]any{"type": "string", "format": "date-time"},
 						"clear_expires_at": map[string]any{"type": "boolean"},
 					},
@@ -705,8 +708,8 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 					"type": "object",
 					"properties": map[string]any{
 						"name": map[string]any{"type": "string"}, "description": map[string]any{"type": "string"},
-						"client_template":      map[string]any{"type": "object", "description": "Allowlisted non-secret template: name, server, sni, alpn, pin_sha256"},
-						"subscription_formats": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"uri", "clash", "singbox", "json"}}},
+						"client_template":      map[string]any{"type": "object", "description": "Allowlisted non-secret template: name, server, sni, alpn, pin_sha256, bandwidth_up_mbps, bandwidth_down_mbps"},
+						"subscription_formats": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": domain.SupportedSubscriptionFormats()}},
 						"instance_ids":         map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Ordered linked instance IDs (priority by index)"},
 						"is_default":           map[string]any{"type": "boolean"},
 					},

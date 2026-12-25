@@ -2,13 +2,13 @@
 
 `h2mp-wizard` is the unprivileged guided installer orchestrator delivered by
 the installer-automation campaign (`research/installer-automation-spec.md`,
-G-2) and included in the `1.0.0-m13.5` release candidate bundles. It drives
+G-2) and included in the `1.0.0-m13.6` release candidate bundles. It drives
 **only existing interfaces** — `h2mp-helper` install/upgrade/doctor verbs, the
 loopback panel API, and the `h2mp` CLI — and holds no install logic of its own.
 It never performs privileged mutation outside the helper verbs, and it never
 runs a parallel install engine. The release build stamps the binary's version
 with `-X main.version=<release version>`; `h2mp-wizard version` reports the
-bundle release version (`1.0.0-m13.5` for the current candidate).
+bundle release version (`1.0.0-m13.6` for the current candidate).
 
 ## 1. Commands
 
@@ -237,7 +237,7 @@ from inside the server.
   upsert and preflight are covered by `internal/api/wizard_endpoints_test.go`
   and `cmd/h2mp-wizard/{wizard,acceptance}_test.go` against in-process mock
   Cloudflare + ACME CA fixtures.
-- `1.0.0-m13.5` adds the stage-3b fix (the wizard rebases its authenticated
+- `1.0.0-m13.6` adds the stage-3b fix (the wizard rebases its authenticated
   API client to `https://127.0.0.1:<port>` after the TLS restart instead of
   calling the pre-TLS `:8080` address) with a regression test. On a live
   disposable test server, the wizard-installed panel issued a Let's Encrypt

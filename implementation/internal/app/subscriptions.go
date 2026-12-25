@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/pem"
 	"net"
 	"strconv"
 	"strings"
@@ -76,6 +78,7 @@ type SubscriptionSecretResult struct {
 	Subscription domain.Subscription `json:"subscription"`
 	Token        string              `json:"token,omitempty"`
 	URLPath      string              `json:"url_path,omitempty"`
+	URLPaths     map[string]string   `json:"url_paths,omitempty"`
 	SecretShown  bool                `json:"secret_shown"`
 }
 
@@ -122,7 +125,19 @@ func subscriptionFormatsOrProfile(profileFormats string, requested []string) (st
 	if formats, err := domain.ParseSubscriptionFormats(profileFormats, false); err == nil && len(formats) > 0 {
 		return domain.SubscriptionFormatsJSON(formats, true)
 	}
-	return domain.SubscriptionFormatsJSON([]string{domain.SubscriptionFormatURI, domain.SubscriptionFormatClash, domain.SubscriptionFormatSingBox}, true)
+	return domain.SubscriptionFormatsJSON(domain.DefaultSubscriptionFormats(), true)
+}
+
+func subscriptionURLPaths(token, formatsJSON string) map[string]string {
+	formats, err := domain.ParseSubscriptionFormats(formatsJSON, false)
+	if err != nil {
+		return nil
+	}
+	paths := make(map[string]string, len(formats))
+	for _, format := range formats {
+		paths[format] = subscriptionURLPrefix + token + "/" + format
+	}
+	return paths
 }
 
 func normalizeSubscriptionExpiry(expiresAt *time.Time, now time.Time) (*time.Time, error) {
@@ -208,6 +223,7 @@ func (s *Service) CreateSubscription(ctx context.Context, principal *Principal, 
 		result.Subscription = sub
 		result.Token = token
 		result.URLPath = subscriptionURLPrefix + token
+		result.URLPaths = subscriptionURLPaths(token, formats)
 		result.SecretShown = true
 		return nil
 	})
@@ -458,6 +474,7 @@ func (s *Service) RotateSubscription(ctx context.Context, principal *Principal, 
 		result.Subscription = updated
 		result.Token = token
 		result.URLPath = subscriptionURLPrefix + token
+		result.URLPaths = subscriptionURLPaths(token, updated.Formats)
 		result.SecretShown = true
 		return nil
 	})
@@ -568,10 +585,16 @@ func (s *Service) subscriptionInstancesTx(ctx context.Context, tx store.Store, s
 		ci := clientconfig.Instance{
 			ID: string(inst.ID), Name: inst.Name, ServerHost: host, Port: port, SNI: sni, ALPN: alpn,
 			Enabled: true, CertificateFingerprint: doc.Certificate.FingerprintSHA256,
+			CertificatePublicKeySHA256: certificatePublicKeySHA256(doc.Certificate.CertPEM),
+			IgnoreClientBandwidth:      doc.Input.IgnoreClientBandwidth,
 		}
 		if doc.Input.Obfs != nil && doc.Input.Obfs.Type != "" {
 			ci.ObfsType = doc.Input.Obfs.Type
 			ci.ObfsPassword = doc.Input.Obfs.Password
+			if doc.Input.Obfs.Type == "gecko" {
+				ci.ObfsMinPacketSize = doc.Input.Obfs.MinPacketSize
+				ci.ObfsMaxPacketSize = doc.Input.Obfs.MaxPacketSize
+			}
 		}
 		if cert, certErr := tx.Certificates().GetByFingerprint(ctx, scope, doc.Certificate.FingerprintSHA256); certErr == nil && cert.Origin != domain.CertificateOriginSelfSigned {
 			ci.CertificateTrusted = true
@@ -592,6 +615,23 @@ func (s *Service) subscriptionInstancesTx(ctx context.Context, tx store.Store, s
 		return nil, domain.NotFoundError("subscription has no renderable instances")
 	}
 	return out, nil
+}
+
+func certificatePublicKeySHA256(certPEM string) string {
+	block, _ := pem.Decode([]byte(certPEM))
+	if block == nil {
+		return ""
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return ""
+	}
+	spki, err := x509.MarshalPKIXPublicKey(cert.PublicKey)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(spki)
+	return base64.StdEncoding.EncodeToString(sum[:])
 }
 
 func validateRenderHost(host string) error {

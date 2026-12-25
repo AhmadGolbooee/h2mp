@@ -40,13 +40,17 @@ const columns: TableColumn[] = [
   { key: 'actions', label: 'Actions', align: 'right' },
 ]
 
+const allFormats = ['uri', 'clash', 'singbox', 'json', 'xray', 'singbox-full', 'mihomo']
+const nativeFormats = ['xray', 'singbox-full', 'mihomo']
+const nativeLabels: Record<string, string> = { xray: 'Xray JSON (complete)', 'singbox-full': 'sing-box JSON (complete)', mihomo: 'Mihomo YAML (complete)' }
 const createOpen = ref(false)
-const createForm = ref({ user_id: '', formats: ['uri', 'clash', 'singbox'], expires_at: '' })
+const createForm = ref({ user_id: '', formats: [...allFormats], expires_at: '' })
 const createError = ref('')
 const saving = ref(false)
 const secretOpen = ref(false)
 const secretValue = ref('')
 const secretUrl = ref('')
+const secretPaths = ref<Record<string, string>>({})
 const secretTitle = ref('')
 
 const bulkOpen = ref(false)
@@ -70,7 +74,14 @@ const analyticsSeries = computed(() => {
 const formatItems = computed(() => Object.entries(analytics.value?.by_format || {}).map(([label, value]) => ({ label, value })))
 
 function username(id: string) { return users.value.find((u) => u.id === id)?.username || id.slice(0, 8) }
+function absoluteUrl(path: string) { return typeof window !== 'undefined' && window.location ? window.location.origin + path : path }
 function copySecret() { navigator.clipboard?.writeText(secretValue.value).then(() => ui.success('Token copied')).catch(() => ui.info('Copy unavailable')) }
+function copyText(value: string, label: string) { navigator.clipboard?.writeText(value).then(() => ui.success(`${label} copied`)).catch(() => ui.info('Copy unavailable')) }
+function copyNativeUrls() {
+  const lines = nativeFormats.filter((f) => secretPaths.value[f]).map((f) => `${nativeLabels[f]}: ${absoluteUrl(secretPaths.value[f])}`)
+  if (lines.length === 0) return
+  copyText(lines.join('\n'), 'Native subscription URLs')
+}
 
 async function load(cursor = '') {
   loading.value = true; error.value = ''
@@ -106,7 +117,7 @@ function applySavedView(view: { filters: Record<string, any>; sort: string; page
 }
 function openCreate() {
   createError.value = ''
-  createForm.value = { user_id: '', formats: ['uri', 'clash', 'singbox'], expires_at: '' }
+  createForm.value = { user_id: '', formats: [...allFormats], expires_at: '' }
   createOpen.value = true
 }
 async function createSubscription() {
@@ -120,6 +131,7 @@ async function createSubscription() {
     createOpen.value = false
     secretValue.value = result.token || ''
     secretUrl.value = result.url_path || ''
+    secretPaths.value = result.url_paths || {}
     secretTitle.value = 'Subscription token (shown once)'
     secretOpen.value = true
     await load()
@@ -130,7 +142,7 @@ async function rotate(sub: Subscription) {
   if (!ok) return
   try {
     const result = await api.post<any>(`/subscriptions/${sub.id}/rotate`, {}, { headers: { 'If-Match': `"${sub.version}"` } })
-    secretValue.value = result.token || ''; secretUrl.value = result.url_path || ''; secretTitle.value = 'Rotated subscription token (shown once)'; secretOpen.value = true
+    secretValue.value = result.token || ''; secretUrl.value = result.url_path || ''; secretPaths.value = result.url_paths || {}; secretTitle.value = 'Rotated subscription token (shown once)'; secretOpen.value = true
     await load()
   } catch (err) { ui.error('Rotate failed', errorMessage(err)) }
 }
@@ -235,16 +247,31 @@ onMounted(async () => { await loadUsers(); await load(); if (route.query.new ===
       <div v-if="createError" class="alert-banner danger mb-3">{{ createError }}</div>
       <div class="stack-sm">
         <div class="form-field"><label for="s-user">User</label><select id="s-user" v-model="createForm.user_id" class="select"><option value="">Select user…</option><option v-for="u in users" :key="u.id" :value="u.id">{{ u.username }} ({{ u.status }})</option></select></div>
-        <div class="form-field"><label>Formats</label><div class="row"><label v-for="f in ['uri','clash','singbox','json']" :key="f" class="checkbox-row"><input v-model="createForm.formats" type="checkbox" :value="f" />{{ f }}</label></div></div>
+        <div class="form-field"><label>Formats</label><div class="row"><label v-for="f in allFormats" :key="f" class="checkbox-row"><input v-model="createForm.formats" type="checkbox" :value="f" />{{ f }}</label></div><span class="form-help">xray, singbox-full and mihomo are complete native configurations with curated variants; uri/clash/singbox/json remain legacy compatibility formats.</span></div>
         <div class="form-field"><label for="s-exp">Independent expiry (optional)</label><input id="s-exp" v-model="createForm.expires_at" type="datetime-local" class="input" /><span class="form-help">Omitted means no independent expiry; user expiry still applies.</span></div>
       </div>
       <template #footer><button type="button" class="btn" @click="createOpen = false">Cancel</button><button type="button" class="btn btn-primary" :disabled="saving || createForm.formats.length === 0" @click="createSubscription">{{ saving ? 'Creating…' : 'Create subscription' }}</button></template>
     </AppModal>
 
-    <AppModal :open="secretOpen" :title="secretTitle" size="sm" @close="secretOpen = false">
-      <div class="alert-banner warning mb-3">Shown only once. Store it securely; the token is never retrievable again.</div>
-      <dl class="kv-list"><dt>Token</dt><dd class="mono">{{ secretValue }}</dd><dt>Relative path</dt><dd class="mono">{{ secretUrl }}</dd></dl>
-      <template #footer><button type="button" class="btn" @click="copySecret">Copy token</button><button type="button" class="btn btn-primary" @click="secretOpen = false; secretValue = ''; secretUrl = ''">Done</button></template>
+    <AppModal :open="secretOpen" :title="secretTitle" size="lg" @close="secretOpen = false">
+      <div class="alert-banner warning mb-3">Shown only once. Store these URLs securely; the token is never retrievable again.</div>
+      <dl class="kv-list">
+        <dt>Token</dt><dd class="mono">{{ secretValue }}</dd>
+        <dt>Default path</dt><dd class="mono">{{ secretUrl }}</dd>
+      </dl>
+      <div v-if="nativeFormats.some((f) => secretPaths[f])" class="stack-sm mt-3">
+        <div class="row-between"><strong>Native subscription URLs</strong><button type="button" class="btn btn-sm" @click="copyNativeUrls">Copy all native URLs</button></div>
+        <div v-for="f in nativeFormats" :key="f" v-show="secretPaths[f]" class="form-field">
+          <label>{{ nativeLabels[f] }} <span class="tag">{{ f }}</span></label>
+          <div class="row">
+            <input class="input mono" readonly :value="absoluteUrl(secretPaths[f] || '')" />
+            <button type="button" class="btn btn-sm" @click="copyText(absoluteUrl(secretPaths[f] || ''), nativeLabels[f])">Copy</button>
+          </div>
+        </div>
+        <span class="form-help">Each URL returns a complete native config containing curated Hysteria 2 variants, selector/auto-selection/fallback, DNS/routing and safe defaults.</span>
+      </div>
+      <div v-else class="small muted mt-3">No native formats are enabled on this subscription; enable xray, singbox-full and mihomo in the subscription formats to receive native URLs.</div>
+      <template #footer><button type="button" class="btn" @click="copySecret">Copy token</button><button type="button" class="btn btn-primary" @click="secretOpen = false; secretValue = ''; secretUrl = ''; secretPaths = {}">Done</button></template>
     </AppModal>
 
     <AppModal :open="bulkOpen" title="Bulk subscription actions" size="lg" @close="bulkOpen = false">

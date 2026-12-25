@@ -1,3 +1,72 @@
+# H2MP 1.0.0-m13.6 Release Candidate Notes - Native Subscriptions, Complete Web Panel Management and Reliability Audit
+
+## Release identifier and status
+
+- **Version:** `1.0.0-m13.6`
+- **Channel:** `standalone` (`h2mp-1.0.0-m13.6-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m13.6-linux-amd64`), Linux `amd64`.
+- **Schema:** 13.
+- **Status:** campaign-signed release candidate published on GitHub as a
+  **pre-release** (`v1.0.0-m13.6`). It is not a production-signed GA release.
+- **Signing:** signed with a disposable campaign Ed25519 key outside the
+  repository. The production signing-key ceremony and out-of-band trust-root
+  distribution remain owner-controlled steps (`release-ceremony.md`).
+- **Baseline:** builds on `1.0.0-m13.5` and adds complete native client
+  subscription formats, complete server/client Hysteria obfuscation,
+  congestion/BBR-profile and bandwidth support, Web Panel management for
+  signed Agent updates, notification channels and remote node backups, and
+  reliability/security fixes from the independent acceptance campaign.
+  Published tags before this release remain unchanged.
+
+## What changed in 1.0.0-m13.6
+
+- **Complete native client subscriptions (schema 13, migration `0013_native_subscription_formats`):**
+  subscriptions now expose three complete native formats alongside the four
+  legacy formats: `/sub/v1/{token}/xray`, `/sub/v1/{token}/singbox-full` and
+  `/sub/v1/{token}/mihomo`. Every native config includes curated variants
+  (BBR standard/conservative/aggressive, Xray Reno fallback, explicit Brutal
+  bandwidth only when the access-profile template provides both rates, and
+  port hopping only when an active hopping profile exists), automatic
+  selector/url-test/fallback behavior, TLS verification always enabled, and
+  self-signed certificate pinning only when required. see
+  `docs/subscriptions-and-client-config.md` and
+  `../../research/client-subscription-capabilities.md`.
+- **Hysteria server/client feature parity:** instance configuration accepts
+  Salamander and Gecko obfuscation (Gecko packet bounds), congestion type with
+  BBR profile (standard/conservative/aggressive), Brutal bandwidth limits with
+  loss compensation control, and `ignoreClientBandwidth`; these are persisted in
+  encrypted revisions, rendered into Core YAML, managed from the Web Panel
+  config editor, included in diagnostics and all subscription formats, and
+  validated by real Xray, sing-box and Mihomo binaries.
+- **Web Panel management completeness:** new `Infrastructure -> Updates` page
+  for signed Agent update bundle upload (step-up protected) and
+  canary/percentage/rest wave plans with target status and abort;
+  `Reliability -> Notification channels` page for encrypted webhook channel
+  CRUD, test delivery and delivery history; and per-server `Node backups` in
+  `Infrastructure -> Servers & agents` for encrypted backup creation, listing
+  and typed-confirmation restore through the owning Agent. The capability
+  matrix is updated accordingly.
+- **Reliability and security audit fixes:** master-key rotation now enumerates
+  every remote node backup wrapped key (previously the bounded list request
+  could silently return only 50 records) and fails closed when another
+  per-tenant secret batch reaches the repository bound instead of rotating
+  partially. Subscription delivery remains generic-404 fail-closed on revoked,
+  expired, disabled, quota-blocked, gap-blocked or non-recoverable-credential
+  states, with no token/secret exposure. No critical defects were found in
+  auth/session/TOTP/step-up, tenant scoping, authd callback/control socket,
+  Agent mTLS enrollment/rotation/revocation or certificate renewal paths during
+  this campaign beyond the rotation completeness fix above.
+- **Pinned Hysteria Core unchanged:** v2.14.1, commit
+  `9e099131c474a699d2c310bab676d0d717c497f0`, SHA-256
+  `a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2`.
+- **Verification:** full `go vet ./...`, `go test ./... -count=1`,
+  `go test -race ./...`, frontend build and Vitest, SQLite/PostgreSQL migration
+  and integration tests, real Xray/sing-box/Mihomo config validators, signed
+  reproducible builds of both channels, signature/checksum verification, and a
+  live test-server backup/upgrade/rollback-readiness and subscription
+  acceptance run are recorded in
+  `research/h2mp-reliability-client-acceptance-final-report.md`.
+
 # H2MP 1.0.0-m13.5 Release Candidate Notes — Upgrade Health Probe Fix, Salamander Obfs and Web-First Management
 
 ## Release identifier and status

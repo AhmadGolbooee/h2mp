@@ -37,6 +37,7 @@ const navSections: NavSection[] = [
     label: 'Infrastructure',
     items: [
       { label: 'Servers & agents', to: '/servers', icon: 'monitor', permission: 'server:read' },
+      { label: 'Updates', to: '/updates', icon: 'operations', permission: 'update:read' },
       { label: 'Instances', to: '/instances', icon: 'instances', permission: 'instance:read' },
       { label: 'Certificates', to: '/certificates', icon: 'shield', permission: 'certificate:read' },
       { label: 'Firewall', to: '/firewall', icon: 'shield', permission: 'firewall:read' },
@@ -54,6 +55,7 @@ const navSections: NavSection[] = [
     items: [
       { label: 'Alerts', to: '/alerts', icon: 'alerts', permission: 'monitoring:read' },
       { label: 'Alert rules', to: '/alert-rules', icon: 'alerts', permission: 'monitoring:read' },
+      { label: 'Notification channels', to: '/notification-channels', icon: 'alerts', permission: 'monitoring:read' },
       { label: 'Backups & restore', to: '/backups', icon: 'backup', permission: 'backup:read' },
     ],
   },
@@ -126,6 +128,8 @@ const commands = computed<Command[]>(() => {
     { label: 'Create subscription', icon: 'subscription', run: () => router.push({ path: '/subscriptions', query: { new: '1' } }), permission: 'subscription:write', keywords: 'token' },
     { label: 'Open subscription plans', icon: 'plans', run: () => router.push('/plans'), permission: 'subscription:read' },
     { label: 'Open servers & agents', icon: 'monitor', run: () => router.push('/servers'), permission: 'server:read', keywords: 'nodes enrollment agents' },
+    { label: 'Open updates', icon: 'operations', run: () => router.push('/updates'), permission: 'update:read', keywords: 'upgrade bundles plans agent update' },
+    { label: 'Open notification channels', icon: 'alerts', run: () => router.push('/notification-channels'), permission: 'monitoring:read', keywords: 'webhook alerts delivery' },
     { label: 'Open instances', icon: 'instances', run: () => router.push('/instances'), permission: 'instance:read' },
     { label: 'View traffic analytics', icon: 'analytics', run: () => router.push('/analytics'), permission: 'usage:read', keywords: 'traffic usage' },
     { label: 'Open accounting reconciliation', icon: 'accounting', run: () => router.push('/reconciliation'), permission: 'usage:read', keywords: 'gaps conflicts' },

@@ -1,6 +1,6 @@
 # First-Run Setup
 
-This page assumes the signed release `1.0.0-m13.5` was installed with
+This page assumes the signed release `1.0.0-m13.6` was installed with
 `h2mp-wizard install` (recommended) or `h2mp-helper install` (manual flow). The
 root README contains the complete copy-paste walkthrough; this page summarizes
 first login, initial configuration and verification.
@@ -119,7 +119,7 @@ cat > /root/profile.json <<'JSON'
 JSON
 
 h2mp profile create --name "Default" --template-file /root/profile.json \
-  --formats uri,clash,singbox,json --instance-ids <instance-id> --default
+  --formats uri,clash,singbox,json,xray,singbox-full,mihomo --instance-ids <instance-id> --default
 
 h2mp user create --username alice --display-name Alice \
   --profile-id <profile-id> --secret-fd 3 3>/root/alice.secret
@@ -133,8 +133,14 @@ h2mp subscription render --id <subscription-id> --format uri
 ```
 
 The public subscription endpoint is `/sub/v1/<token>` (formats
-`uri|clash|singbox|json`). Keep the user credential and subscription token
-secret; the renderer enforces trusted-CA `insecure:false` policy.
+`uri|clash|singbox|json|xray|singbox-full|mihomo`). The three complete native
+subscription URLs are `/sub/v1/<token>/xray`,
+`/sub/v1/<token>/singbox-full`, and `/sub/v1/<token>/mihomo`. Keep the user
+credential and subscription token secret; the renderer enforces trusted-CA
+`insecure:false` policy (with certificate pinning where supported). Optional
+client bandwidth hints for the Brutal variant are set in the access-profile
+client template as `bandwidth_up_mbps` and `bandwidth_down_mbps` (or in the Web
+Panel Access profiles form).
 
 ## 5. Backups, key custody and systemd enablement
 

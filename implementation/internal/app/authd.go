@@ -180,9 +180,13 @@ func (s *Service) ensureDefaultProfileTx(ctx context.Context, tx store.Store, sc
 	if err != nil {
 		return domain.AccessProfile{}, err
 	}
+	defaultFormats, err := domain.SubscriptionFormatsJSON(domain.DefaultSubscriptionFormats(), true)
+	if err != nil {
+		return domain.AccessProfile{}, err
+	}
 	profile := domain.AccessProfile{
 		ID: id, TenantID: scope.TenantID, Name: "Default", Description: "Default access profile",
-		ClientTemplate: "{}", SubscriptionFormats: "[]", IsDefault: true,
+		ClientTemplate: "{}", SubscriptionFormats: defaultFormats, IsDefault: true,
 		CreatedAt: now, UpdatedAt: now, Version: 1,
 	}
 	if err := tx.AccessProfiles().Create(ctx, scope, profile); err != nil {

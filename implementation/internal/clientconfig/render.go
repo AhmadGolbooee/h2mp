@@ -33,9 +33,17 @@ type Instance struct {
 	// current active fingerprint so pins never go stale after re-apply/renewal.
 	CertificateFingerprint string `json:"certificate_fingerprint,omitempty"`
 	CertificateTrusted     bool   `json:"certificate_trusted,omitempty"`
-	// Optional Hysteria 2 Salamander obfuscation shared with clients.
-	ObfsType     string `json:"obfs_type,omitempty"`
-	ObfsPassword string `json:"obfs_password,omitempty"`
+	// Optional Hysteria 2 Salamander/Gecko obfuscation shared with clients.
+	ObfsType          string `json:"obfs_type,omitempty"`
+	ObfsPassword      string `json:"obfs_password,omitempty"`
+	ObfsMinPacketSize int    `json:"obfs_min_packet_size,omitempty"`
+	ObfsMaxPacketSize int    `json:"obfs_max_packet_size,omitempty"`
+	// IgnoreClientBandwidth mirrors the server setting: when true, client
+	// bandwidth hints are ignored and Brutal variants are omitted.
+	IgnoreClientBandwidth bool `json:"ignore_client_bandwidth,omitempty"`
+	// Base64 SHA-256 of the server certificate's DER SubjectPublicKeyInfo,
+	// used by sing-box native configs for certificate pinning.
+	CertificatePublicKeySHA256 string `json:"certificate_public_key_sha256,omitempty"`
 	// Optional active Hysteria 2 UDP port-hopping profile. The server Core
 	// listens on Port; the helper redirects HopPortStart..HopPortEnd to Port.
 	HopPortStart       int `json:"hop_port_start,omitempty"`
@@ -46,12 +54,16 @@ type Instance struct {
 }
 
 // Template is the allowlisted non-secret client template from AccessProfile.
+// Bandwidth hints are explicit admin-provided Mbps values used only for the
+// optional Brutal variant; they are never guessed.
 type Template struct {
-	Name      string   `json:"name,omitempty"`
-	Server    string   `json:"server,omitempty"`
-	SNI       string   `json:"sni,omitempty"`
-	ALPN      []string `json:"alpn,omitempty"`
-	PinSHA256 string   `json:"pin_sha256,omitempty"`
+	Name              string   `json:"name,omitempty"`
+	Server            string   `json:"server,omitempty"`
+	SNI               string   `json:"sni,omitempty"`
+	ALPN              []string `json:"alpn,omitempty"`
+	PinSHA256         string   `json:"pin_sha256,omitempty"`
+	BandwidthUpMbps   int      `json:"bandwidth_up_mbps,omitempty"`
+	BandwidthDownMbps int      `json:"bandwidth_down_mbps,omitempty"`
 }
 
 // ParseTemplate validates the allowlisted profile client_template JSON.
@@ -65,7 +77,10 @@ func ParseTemplate(raw string) (Template, error) {
 	if err := json.Unmarshal([]byte(raw), &parsed); err != nil || parsed == nil {
 		return tmpl, errors.New("client_template must be a JSON object")
 	}
-	allowed := map[string]bool{"name": true, "server": true, "sni": true, "alpn": true, "pin_sha256": true}
+	allowed := map[string]bool{
+		"name": true, "server": true, "sni": true, "alpn": true, "pin_sha256": true,
+		"bandwidth_up_mbps": true, "bandwidth_down_mbps": true,
+	}
 	for key := range parsed {
 		lower := strings.ToLower(strings.TrimSpace(key))
 		if !allowed[key] {
@@ -99,6 +114,18 @@ func ParseTemplate(raw string) (Template, error) {
 	}
 	if err := decode("pin_sha256", &tmpl.PinSHA256); err != nil {
 		return tmpl, err
+	}
+	if err := decode("bandwidth_up_mbps", &tmpl.BandwidthUpMbps); err != nil {
+		return tmpl, err
+	}
+	if err := decode("bandwidth_down_mbps", &tmpl.BandwidthDownMbps); err != nil {
+		return tmpl, err
+	}
+	if tmpl.BandwidthUpMbps < 0 || tmpl.BandwidthDownMbps < 0 || tmpl.BandwidthUpMbps > 100000 || tmpl.BandwidthDownMbps > 100000 {
+		return tmpl, errors.New("client_template bandwidth hints must be between 1 and 100000 Mbps")
+	}
+	if (tmpl.BandwidthUpMbps == 0) != (tmpl.BandwidthDownMbps == 0) {
+		return tmpl, errors.New("client_template bandwidth_up_mbps and bandwidth_down_mbps must both be set")
 	}
 	if len(tmpl.Name) > 128 || len(tmpl.Server) > 253 || len(tmpl.SNI) > 253 {
 		return tmpl, errors.New("client_template values exceed bounds")
@@ -176,6 +203,7 @@ type Input struct {
 }
 
 type renderedServer struct {
+	ID       string
 	Name     string
 	Host     string
 	Port     int
@@ -187,8 +215,16 @@ type renderedServer struct {
 	Secret   string
 	AuthKind domain.UserCredentialKind
 
-	ObfsType     string
-	ObfsPassword string
+	ObfsType          string
+	ObfsPassword      string
+	ObfsMinPacketSize int
+	ObfsMaxPacketSize int
+
+	IgnoreClientBandwidth bool
+	BandwidthUpMbps       int
+	BandwidthDownMbps     int
+	CertFingerprint       string
+	CertPublicKeySHA256   string
 
 	HopPortStart int
 	HopPortEnd   int
@@ -306,16 +342,37 @@ func (in Input) servers() ([]renderedServer, error) {
 			pin = inst.CertificateFingerprint
 		}
 		obfsType := strings.ToLower(strings.TrimSpace(inst.ObfsType))
-		if obfsType != "" && obfsType != "salamander" {
+		obfsMin, obfsMax := 0, 0
+		switch obfsType {
+		case "":
+		case "salamander":
+			if inst.ObfsPassword == "" {
+				return nil, fmt.Errorf("instance %s has obfs without a password", inst.Name)
+			}
+		case "gecko":
+			if inst.ObfsPassword == "" {
+				return nil, fmt.Errorf("instance %s has obfs without a password", inst.Name)
+			}
+			obfsMin, obfsMax = inst.ObfsMinPacketSize, inst.ObfsMaxPacketSize
+			if obfsMin == 0 {
+				obfsMin = 512
+			}
+			if obfsMax == 0 {
+				obfsMax = 1200
+			}
+			if obfsMin < 1 || obfsMax < obfsMin || obfsMax > 2048 {
+				return nil, fmt.Errorf("instance %s has invalid gecko packet sizes", inst.Name)
+			}
+		default:
 			return nil, fmt.Errorf("instance %s has an unsupported obfs type", inst.Name)
 		}
-		if obfsType != "" && inst.ObfsPassword == "" {
-			return nil, fmt.Errorf("instance %s has obfs without a password", inst.Name)
-		}
 		out = append(out, renderedServer{
-			Name: name, Host: host, Port: inst.Port, SNI: sni, ALPN: append([]string(nil), alpn...),
+			ID: inst.ID, Name: name, Host: host, Port: inst.Port, SNI: sni, ALPN: append([]string(nil), alpn...),
 			Pin: pin, Auth: auth, User: user, Secret: secret, AuthKind: in.CredentialKind,
-			ObfsType: obfsType, ObfsPassword: inst.ObfsPassword,
+			ObfsType: obfsType, ObfsPassword: inst.ObfsPassword, ObfsMinPacketSize: obfsMin, ObfsMaxPacketSize: obfsMax,
+			IgnoreClientBandwidth: inst.IgnoreClientBandwidth,
+			BandwidthUpMbps:       in.Template.BandwidthUpMbps, BandwidthDownMbps: in.Template.BandwidthDownMbps,
+			CertFingerprint: inst.CertificateFingerprint, CertPublicKeySHA256: inst.CertificatePublicKeySHA256,
 			HopPortStart: hopStart, HopPortEnd: hopEnd, HopFixed: inst.HopIntervalSeconds,
 			HopMin: inst.HopMinInterval, HopMax: inst.HopMaxInterval,
 		})
@@ -372,6 +429,15 @@ func Render(in Input) ([]byte, string, error) {
 	case domain.SubscriptionFormatJSON:
 		data, err := renderJSON(in, servers)
 		return data, "application/json; charset=utf-8", err
+	case domain.SubscriptionFormatXray:
+		data, err := renderXray(servers)
+		return data, "application/json; charset=utf-8", err
+	case domain.SubscriptionFormatSingBoxFull:
+		data, err := renderSingBoxFull(servers)
+		return data, "application/json; charset=utf-8", err
+	case domain.SubscriptionFormatMihomo:
+		data, err := renderMihomo(servers)
+		return data, "text/yaml; charset=utf-8", err
 	default:
 		return nil, "", errors.New("unsupported subscription format")
 	}
@@ -403,6 +469,10 @@ func renderClash(servers []renderedServer) []byte {
 		if s.ObfsType != "" {
 			b.WriteString("    obfs: " + yamlString(s.ObfsType) + "\n")
 			b.WriteString("    obfs-password: " + yamlString(s.ObfsPassword) + "\n")
+			if s.ObfsType == "gecko" {
+				b.WriteString("    obfs-min-packet-size: " + strconv.Itoa(s.ObfsMinPacketSize) + "\n")
+				b.WriteString("    obfs-max-packet-size: " + strconv.Itoa(s.ObfsMaxPacketSize) + "\n")
+			}
 		}
 		b.WriteString("    skip-cert-verify: false\n")
 		b.WriteString("    alpn:\n")
@@ -429,7 +499,12 @@ func renderSingBox(servers []renderedServer) ([]byte, error) {
 			"password": s.Auth, "tls": tls,
 		}
 		if s.ObfsType != "" {
-			outbound["obfs"] = map[string]any{"type": s.ObfsType, "password": s.ObfsPassword}
+			obfs := map[string]any{"type": s.ObfsType, "password": s.ObfsPassword}
+			if s.ObfsType == "gecko" {
+				obfs["min_packet_size"] = s.ObfsMinPacketSize
+				obfs["max_packet_size"] = s.ObfsMaxPacketSize
+			}
+			outbound["obfs"] = obfs
 		}
 		if s.hasHop() {
 			outbound["server_ports"] = []string{strings.ReplaceAll(s.portString(), "-", ":")}
@@ -475,7 +550,12 @@ func renderJSON(in Input, servers []renderedServer) ([]byte, error) {
 			Name: s.Name, Type: "hysteria2", Server: s.Host, Port: s.Port, Auth: s.Auth, URI: uriForServer(s), TLS: tls,
 		}
 		if s.ObfsType != "" {
-			item.Obfs = map[string]any{"type": s.ObfsType, "password": s.ObfsPassword}
+			obfs := map[string]any{"type": s.ObfsType, "password": s.ObfsPassword}
+			if s.ObfsType == "gecko" {
+				obfs["min_packet_size"] = s.ObfsMinPacketSize
+				obfs["max_packet_size"] = s.ObfsMaxPacketSize
+			}
+			item.Obfs = obfs
 		}
 		if s.hasHop() {
 			item.PortRange = s.portString()

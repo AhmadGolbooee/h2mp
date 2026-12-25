@@ -14,9 +14,9 @@ func TestEmbeddedMigrationParityAndChecksums(t *testing.T) {
 	testutil.RequireNoError(t, err, "load sqlite")
 	postgres, err := migrations.Load(migrations.DialectPostgres)
 	testutil.RequireNoError(t, err, "load postgres")
-	testutil.RequireEqual(t, len(sqlite), 12, "sqlite migration count")
-	testutil.RequireEqual(t, len(postgres), 12, "postgres migration count")
-	expectedNames := []string{"identity_audit", "servers_instances_ops", "users_accounting", "certs_backups_monitoring", "m2_identity_audit", "accounting_quota", "subscription_version", "m9_platform", "m10_network", "m12_remote", "m12_lifecycle", "m13_hardening"}
+	testutil.RequireEqual(t, len(sqlite), 13, "sqlite migration count")
+	testutil.RequireEqual(t, len(postgres), 13, "postgres migration count")
+	expectedNames := []string{"identity_audit", "servers_instances_ops", "users_accounting", "certs_backups_monitoring", "m2_identity_audit", "accounting_quota", "subscription_version", "m9_platform", "m10_network", "m12_remote", "m12_lifecycle", "m13_hardening", "native_subscription_formats"}
 	for i := range sqlite {
 		testutil.RequireEqual(t, sqlite[i].Version, i+1, "sqlite version sequence")
 		testutil.RequireEqual(t, postgres[i].Version, i+1, "postgres version sequence")

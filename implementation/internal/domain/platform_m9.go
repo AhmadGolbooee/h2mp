@@ -258,7 +258,8 @@ type SubscriptionDeliveryStat struct {
 
 func ValidDeliveryFormat(format string) bool {
 	switch format {
-	case SubscriptionFormatURI, SubscriptionFormatClash, SubscriptionFormatSingBox, SubscriptionFormatJSON, "qr":
+	case SubscriptionFormatURI, SubscriptionFormatClash, SubscriptionFormatSingBox, SubscriptionFormatJSON,
+		SubscriptionFormatXray, SubscriptionFormatSingBoxFull, SubscriptionFormatMihomo, "qr":
 		return true
 	}
 	return false

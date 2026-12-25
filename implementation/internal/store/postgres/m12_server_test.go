@@ -38,8 +38,8 @@ func TestPostgresCentralizedServerProfileAndRemoteEnrollmentToken(t *testing.T) 
 	if srv.DataStore().Dialect() != migrations.DialectPostgres {
 		t.Fatalf("dialect=%s want postgres", srv.DataStore().Dialect())
 	}
-	if version, err := srv.DataStore().SchemaVersion(ctx); err != nil || version != 12 {
-		t.Fatalf("schema version=%d err=%v want 12", version, err)
+	if version, err := srv.DataStore().SchemaVersion(ctx); err != nil || version != 13 {
+		t.Fatalf("schema version=%d err=%v want 13", version, err)
 	}
 	boot, err := srv.Service().Bootstrap(ctx, app.BootstrapInput{})
 	if err != nil {

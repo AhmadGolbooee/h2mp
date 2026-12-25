@@ -21,7 +21,14 @@ const revisions = ref<ConfigMeta[]>([])
 const loading = ref(true)
 const error = ref('')
 const busy = ref(false)
-const configForm = ref({ listen: ':443', sni_guard: 'strict', sans: '', auth_type: 'http', password: '', obfs_type: '', obfs_password: '', traffic_stats_port: 29001 })
+const configForm = ref({
+  listen: ':443', sni_guard: 'strict', sans: '', auth_type: 'http', password: '',
+  obfs_type: '', obfs_password: '', obfs_min_packet_size: 512, obfs_max_packet_size: 1200,
+  congestion_type: 'bbr', congestion_bbr_profile: 'standard',
+  bandwidth_up_mbps: 0, bandwidth_down_mbps: 0, bandwidth_disable_loss_compensation: false,
+  ignore_client_bandwidth: false,
+  traffic_stats_port: 29001,
+})
 const validation = ref<any>(null)
 const validationError = ref('')
 const lastOperation = ref<string>('')
@@ -36,7 +43,22 @@ const configJson = computed(() => {
   const out: any = { listen: configForm.value.listen.trim(), tls: { sni_guard: configForm.value.sni_guard, sans }, auth, traffic_stats_port: Number(configForm.value.traffic_stats_port) }
   if (configForm.value.obfs_type === 'salamander') {
     out.obfs = { type: 'salamander', password: configForm.value.obfs_password || '[REDACTED]' }
+  } else if (configForm.value.obfs_type === 'gecko') {
+    out.obfs = {
+      type: 'gecko',
+      password: configForm.value.obfs_password || '[REDACTED]',
+      min_packet_size: Number(configForm.value.obfs_min_packet_size) || 512,
+      max_packet_size: Number(configForm.value.obfs_max_packet_size) || 1200,
+    }
   }
+  out.congestion = { type: configForm.value.congestion_type }
+  if (configForm.value.congestion_type === 'bbr') out.congestion.bbr_profile = configForm.value.congestion_bbr_profile
+  const up = Number(configForm.value.bandwidth_up_mbps) || 0
+  const down = Number(configForm.value.bandwidth_down_mbps) || 0
+  if (up > 0 || down > 0 || configForm.value.bandwidth_disable_loss_compensation) {
+    out.bandwidth = { up_mbps: up, down_mbps: down, disable_loss_compensation: !!configForm.value.bandwidth_disable_loss_compensation }
+  }
+  out.ignore_client_bandwidth = !!configForm.value.ignore_client_bandwidth
   return out
 })
 
@@ -55,7 +77,13 @@ async function load() {
       configForm.value = {
         listen: input.listen || ':443', sni_guard: input.tls?.sni_guard || 'strict', sans: (input.tls?.sans || []).join(', '),
         auth_type: input.auth?.type === 'http' ? 'http' : 'password', password: '',
-        obfs_type: input.obfs?.type || '', obfs_password: '', traffic_stats_port: input.traffic_stats_port || 29001,
+        obfs_type: input.obfs?.type || '', obfs_password: '',
+        obfs_min_packet_size: input.obfs?.min_packet_size || 512, obfs_max_packet_size: input.obfs?.max_packet_size || 1200,
+        congestion_type: input.congestion?.type || 'bbr', congestion_bbr_profile: input.congestion?.bbr_profile || 'standard',
+        bandwidth_up_mbps: input.bandwidth?.up_mbps || 0, bandwidth_down_mbps: input.bandwidth?.down_mbps || 0,
+        bandwidth_disable_loss_compensation: !!input.bandwidth?.disable_loss_compensation,
+        ignore_client_bandwidth: !!input.ignore_client_bandwidth,
+        traffic_stats_port: input.traffic_stats_port || 29001,
       }
     }
   } catch (err) { error.value = errorMessage(err) } finally { loading.value = false }
@@ -148,17 +176,27 @@ onMounted(async () => { await load(); await loadDiagnostics() })
 
       <div class="grid grid-2">
         <div class="card">
-          <div class="card-header"><h2>Config editor</h2><span class="small muted">Secrets are never shown; leave password fields empty to keep the stored secret. Use port 443 and Salamander obfs on ISP/DPI-filtered networks.</span></div>
+          <div class="card-header"><h2>Config editor</h2><span class="small muted">Secrets are never shown; leave password fields empty to keep the stored secret. Use port 443 and Salamander/Gecko obfs on ISP/DPI-filtered networks.</span></div>
           <div class="card-body">
             <div class="form-grid">
               <div class="form-field"><label for="ic-listen">Listen address</label><input id="ic-listen" v-model="configForm.listen" class="input" /></div>
               <div class="form-field"><label for="ic-stats">Traffic stats port</label><input id="ic-stats" v-model.number="configForm.traffic_stats_port" type="number" min="1024" max="65535" class="input" /></div>
-              <div class="form-field"><label for="ic-sni">SNI guard</label><select id="ic-sni" v-model="configForm.sni_guard" class="select"><option value="strict">strict</option><option value="permissive">permissive</option></select></div>
+              <div class="form-field"><label for="ic-sni">SNI guard</label><select id="ic-sni" v-model="configForm.sni_guard" class="select"><option value="strict">strict</option><option value="dns-san">dns-san</option></select></div>
               <div class="form-field"><label for="ic-sans">TLS SANs (comma separated)</label><input id="ic-sans" v-model="configForm.sans" class="input" /></div>
               <div class="form-field"><label for="ic-auth">Auth mode</label><select id="ic-auth" v-model="configForm.auth_type" class="select"><option value="http">HTTP auth callback (platform managed)</option><option value="password">Static password</option></select></div>
               <div v-if="configForm.auth_type === 'password'" class="form-field"><label for="ic-pass">Static password</label><input id="ic-pass" v-model="configForm.password" type="password" class="input" autocomplete="new-password" placeholder="Required when saving password auth" /></div>
-              <div class="form-field"><label for="ic-obfs">QUIC obfuscation (obfs)</label><select id="ic-obfs" v-model="configForm.obfs_type" class="select"><option value="">None</option><option value="salamander">Salamander</option></select><span class="form-help">Salamander hides Hysteria 2 from ISP DPI; use listen :443 when UDP 24443 is filtered.</span></div>
-              <div v-if="configForm.obfs_type === 'salamander'" class="form-field"><label for="ic-obfs-pass">Salamander password</label><input id="ic-obfs-pass" v-model="configForm.obfs_password" type="password" class="input" autocomplete="new-password" placeholder="Leave empty to keep the stored obfs password" /><span class="form-help">Minimum 8 characters; shared automatically with subscription clients.</span></div>
+              <div class="form-field"><label for="ic-obfs">QUIC obfuscation (obfs)</label><select id="ic-obfs" v-model="configForm.obfs_type" class="select"><option value="">None</option><option value="salamander">Salamander</option><option value="gecko">Gecko (experimental)</option></select><span class="form-help">Salamander hides Hysteria 2 from ISP DPI; Gecko additionally fragments/pads QUIC handshake packets. All subscription variants match the server obfuscation.</span></div>
+              <div v-if="configForm.obfs_type" class="form-field"><label for="ic-obfs-pass">{{ configForm.obfs_type === 'gecko' ? 'Gecko' : 'Salamander' }} password</label><input id="ic-obfs-pass" v-model="configForm.obfs_password" type="password" class="input" autocomplete="new-password" placeholder="Leave empty to keep the stored obfs password" /><span class="form-help">Minimum 8 characters; shared automatically with subscription clients.</span></div>
+              <template v-if="configForm.obfs_type === 'gecko'">
+                <div class="form-field"><label for="ic-gecko-min">Gecko min packet size (bytes)</label><input id="ic-gecko-min" v-model.number="configForm.obfs_min_packet_size" type="number" min="1" max="2048" class="input" /><span class="form-help">Default 512; must be ≤ max.</span></div>
+                <div class="form-field"><label for="ic-gecko-max">Gecko max packet size (bytes)</label><input id="ic-gecko-max" v-model.number="configForm.obfs_max_packet_size" type="number" min="1" max="2048" class="input" /><span class="form-help">Default 1200; maximum 2048.</span></div>
+              </template>
+              <div class="form-field"><label for="ic-congestion">Non-Brutal congestion control</label><select id="ic-congestion" v-model="configForm.congestion_type" class="select"><option value="bbr">BBR</option><option value="reno">Reno</option></select><span class="form-help">Server-side local controller; clients can still choose their own congestion profile.</span></div>
+              <div v-if="configForm.congestion_type === 'bbr'" class="form-field"><label for="ic-bbr-profile">BBR profile</label><select id="ic-bbr-profile" v-model="configForm.congestion_bbr_profile" class="select"><option value="conservative">conservative</option><option value="standard">standard</option><option value="aggressive">aggressive</option></select></div>
+              <div class="form-field"><label for="ic-bw-up">Server upload limit (Mbps)</label><input id="ic-bw-up" v-model.number="configForm.bandwidth_up_mbps" type="number" min="0" max="100000" class="input" /><span class="form-help">Server upload = client download. Applies only to Brutal; 0 = no server limit.</span></div>
+              <div class="form-field"><label for="ic-bw-down">Server download limit (Mbps)</label><input id="ic-bw-down" v-model.number="configForm.bandwidth_down_mbps" type="number" min="0" max="100000" class="input" /><span class="form-help">Server download = client upload. Applies only to Brutal; 0 = no server limit.</span></div>
+              <div class="form-field"><label for="ic-bw-loss">Loss compensation</label><label class="checkbox-row"><input id="ic-bw-loss" v-model="configForm.bandwidth_disable_loss_compensation" type="checkbox" />Disable Brutal loss compensation</label></div>
+              <div class="form-field"><label for="ic-ignore-bw">Ignore client bandwidth</label><label class="checkbox-row"><input id="ic-ignore-bw" v-model="configForm.ignore_client_bandwidth" type="checkbox" />Ignore client bandwidth hints</label><span class="form-help">When enabled, clients use non-Brutal congestion and Brutal variants are omitted from subscriptions.</span></div>
             </div>
             <div v-if="validationError" class="alert-banner danger mt-3">{{ validationError }}</div>
             <div class="row mt-3">

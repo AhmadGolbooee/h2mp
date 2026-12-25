@@ -98,6 +98,7 @@ func (h *Handler) handleCreateSubscription(w http.ResponseWriter, r *http.Reques
 		"subscription": subscriptionDTOFrom(result.Subscription),
 		"token":        result.Token,
 		"url_path":     result.URLPath,
+		"url_paths":    result.URLPaths,
 		"secret_shown": result.SecretShown,
 	})
 }
@@ -201,6 +202,7 @@ func (h *Handler) handleRotateSubscription(w http.ResponseWriter, r *http.Reques
 		"subscription": subscriptionDTOFrom(result.Subscription),
 		"token":        result.Token,
 		"url_path":     result.URLPath,
+		"url_paths":    result.URLPaths,
 		"secret_shown": result.SecretShown,
 	})
 }
@@ -241,9 +243,9 @@ func (h *Handler) writeSubscriptionResult(w http.ResponseWriter, r *http.Request
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	ext := "txt"
 	switch result.Format {
-	case domain.SubscriptionFormatClash:
+	case domain.SubscriptionFormatClash, domain.SubscriptionFormatMihomo:
 		ext = "yaml"
-	case domain.SubscriptionFormatSingBox, domain.SubscriptionFormatJSON:
+	case domain.SubscriptionFormatSingBox, domain.SubscriptionFormatJSON, domain.SubscriptionFormatXray, domain.SubscriptionFormatSingBoxFull:
 		ext = "json"
 	}
 	w.Header().Set("Content-Disposition", `inline; filename="subscription.`+ext+`"`)

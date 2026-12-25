@@ -265,6 +265,9 @@ type RemoteLifecycleRepository interface {
 	Get(ctx context.Context, scope domain.TenantScope, kind, id string) (domain.RemoteLifecycleRecord, error)
 	Update(ctx context.Context, scope domain.TenantScope, record domain.RemoteLifecycleRecord) error
 	List(ctx context.Context, scope domain.TenantScope, kind string, limit int) ([]domain.RemoteLifecycleRecord, error)
+	// ListAll returns every record of kind for key-rotation completeness; callers
+	// must not expose this unbounded list through request handlers.
+	ListAll(ctx context.Context, scope domain.TenantScope, kind string) ([]domain.RemoteLifecycleRecord, error)
 }
 
 // LocalAgentRepository manages the Mode A local Server/ServerAgent identity.

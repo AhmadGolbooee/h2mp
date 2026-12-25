@@ -369,7 +369,7 @@ func prepareUpgradeFixtureWithSchema(t *testing.T, start bool, bundleVersion str
 	if err != nil {
 		t.Fatal(err)
 	}
-	schemaVersion, err := st.Migrate(ctx, targetSchema)
+	SchemaVersion, err := st.Migrate(ctx, targetSchema)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +388,7 @@ func prepareUpgradeFixtureWithSchema(t *testing.T, start bool, bundleVersion str
 	pin := core.Pinned()
 	meta := Metadata{
 		Version: "1.0.0-m10", Commit: "oldcommit", BuildDate: "2026-12-21T00:00:00Z", Channel: "standalone",
-		OS: "linux", Arch: "amd64", MinVersion: "1.0.0-m9", SchemaVersion: schemaVersion, ManifestSHA256: strings.Repeat("a", 64),
+		OS: "linux", Arch: "amd64", MinVersion: "1.0.0-m9", SchemaVersion: SchemaVersion, ManifestSHA256: strings.Repeat("a", 64),
 		CoreVersion: pin.Version, CoreCommit: pin.Commit, CoreSHA256: pin.SHA256, CoreSize: pin.Size,
 		InstalledAt: "2026-12-21T00:00:00Z", UpdatedAt: "2026-12-21T00:00:00Z",
 	}
@@ -509,11 +509,11 @@ func TestUpgradeMigratesSchemaV8ToV9AndPreservesData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("upgrade v8->v9: %+v %v", result, err)
 	}
-	if result.SchemaVersion != 12 {
-		t.Fatalf("upgrade schema=%d want 12", result.SchemaVersion)
+	if result.SchemaVersion != 13 {
+		t.Fatalf("upgrade schema=%d want 13", result.SchemaVersion)
 	}
 	meta, err := loadMetadata(opts.MetadataPath)
-	if err != nil || meta.SchemaVersion != 12 || meta.Version != "1.0.0-m11" {
+	if err != nil || meta.SchemaVersion != 13 || meta.Version != "1.0.0-m11" {
 		t.Fatalf("metadata after v8->v9: %+v %v", meta, err)
 	}
 	if n := sentinel(context.Background()); n != 1 {
@@ -525,7 +525,7 @@ func TestUpgradeMigratesSchemaV8ToV9AndPreservesData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if schema, err := st.SchemaVersion(ctx); err != nil || schema != 12 {
+	if schema, err := st.SchemaVersion(ctx); err != nil || schema != 13 {
 		t.Fatalf("db schema=%d err=%v", schema, err)
 	}
 	var table string

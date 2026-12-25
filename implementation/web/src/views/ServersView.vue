@@ -1,13 +1,13 @@
 ﻿<script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '@/api/client'
-import type { ServerInfo } from '@/api/types'
+import type { Backup, ServerInfo } from '@/api/types'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
-import { formatDateTime, formatRelative } from '@/utils/format'
+import { formatBytes, formatDateTime, formatRelative } from '@/utils/format'
 
 interface ManagedServer extends ServerInfo {
   location?: string
@@ -33,6 +33,20 @@ const createError = ref('')
 const form = ref({ name: '', location: '', tags: '' })
 const enrollment = ref<EnrollmentToken | null>(null)
 const tokenOpen = ref(false)
+
+const nodeBackupsOpen = ref(false)
+const nodeBackupServer = ref<ManagedServer | null>(null)
+const nodeBackups = ref<Backup[]>([])
+const nodeBackupLoading = ref(false)
+const nodeBackupBusy = ref(false)
+const nodeBackupMessage = ref('')
+const nodeRestoreOpen = ref(false)
+const nodeRestoreTarget = ref<Backup | null>(null)
+const nodeRestoreConfirm = ref('')
+const nodeRestorePassword = ref('')
+const nodeRestoreCode = ref('')
+const nodeRestoreError = ref('')
+const nodeRestoreBusy = ref(false)
 
 const localCount = computed(() => servers.value.filter((s) => s.kind === 'local').length)
 const remoteCount = computed(() => servers.value.filter((s) => s.kind === 'remote').length)
@@ -136,6 +150,59 @@ async function copyToken() {
     ui.warning('Clipboard unavailable', 'Select the token text manually; it is shown only once.')
   }
 }
+
+async function openNodeBackups(server: ManagedServer) {
+  nodeBackupServer.value = server
+  nodeBackups.value = []
+  nodeBackupMessage.value = ''
+  nodeBackupsOpen.value = true
+  await loadNodeBackups()
+}
+async function loadNodeBackups() {
+  if (!nodeBackupServer.value) return
+  nodeBackupLoading.value = true
+  try {
+    const r = await api.get<{ items: Backup[] }>(`/servers/${nodeBackupServer.value.server_id}/backups`, { query: { limit: 100 } })
+    nodeBackups.value = r.items || []
+  } catch (err) { ui.error('Unable to load node backups', errorMessage(err)) } finally { nodeBackupLoading.value = false }
+}
+async function createNodeBackup() {
+  if (!nodeBackupServer.value) return
+  nodeBackupBusy.value = true; nodeBackupMessage.value = ''
+  try {
+    const view = await api.post<{ backup: Backup; operation_task_id: string }>(`/servers/${nodeBackupServer.value.server_id}/backups`)
+    nodeBackupMessage.value = `Backup task queued (operation ${view.operation_task_id}). The Agent writes an encrypted node backup and reports completion; refresh to see updates.`
+    ui.success('Node backup queued')
+    await loadNodeBackups()
+  } catch (err) { ui.error('Node backup failed', errorMessage(err)) } finally { nodeBackupBusy.value = false }
+}
+function openNodeRestore(backup: Backup) {
+  nodeRestoreTarget.value = backup
+  nodeRestoreConfirm.value = ''
+  nodeRestorePassword.value = ''
+  nodeRestoreCode.value = ''
+  nodeRestoreError.value = ''
+  nodeRestoreOpen.value = true
+}
+async function executeNodeRestore() {
+  if (!nodeRestoreTarget.value) return
+  nodeRestoreError.value = ''
+  if (nodeRestoreConfirm.value.trim() !== `RESTORE ${nodeRestoreTarget.value.id}`) {
+    nodeRestoreError.value = `Type RESTORE ${nodeRestoreTarget.value.id} to confirm`
+    return
+  }
+  if (!nodeRestorePassword.value) { nodeRestoreError.value = 'Enter your current password for step-up confirmation'; return }
+  nodeRestoreBusy.value = true
+  try {
+    await api.post('/auth/step-up', { current_password: nodeRestorePassword.value, code: nodeRestoreCode.value || '' })
+    const view = await api.post<{ restore: { id: string }; operation_task_id: string }>(`/backups/${nodeRestoreTarget.value.id}/restore-remote`, { confirmation: nodeRestoreConfirm.value.trim() })
+    nodeRestorePassword.value = ''; nodeRestoreCode.value = ''
+    nodeRestoreOpen.value = false
+    nodeBackupMessage.value = `Node restore task queued (operation ${view.operation_task_id}). The Agent validates and restores the node backup via its privileged helper.`
+    ui.success('Node restore queued', `Restore ${view.restore.id.slice(0, 8)} queued for the owning Agent.`)
+    await loadNodeBackups()
+  } catch (err) { nodeRestoreError.value = errorMessage(err) } finally { nodeRestoreBusy.value = false }
+}
 onMounted(load)
 </script>
 
@@ -171,6 +238,7 @@ onMounted(load)
             <td class="small muted">{{ server.last_seen_at ? formatRelative(server.last_seen_at) : 'never' }}<div>{{ server.last_seen_at ? formatDateTime(server.last_seen_at) : '' }}</div></td>
             <td><div class="row gap-1">
               <button v-if="server.kind === 'remote' && server.status === 'pending' && auth.can('enrollment:create')" type="button" class="btn btn-sm" :disabled="busy" @click="createToken(server)">Enrollment token</button>
+              <button v-if="server.kind === 'remote' && server.status !== 'revoked' && auth.can('backup:read')" type="button" class="btn btn-sm" :disabled="busy" @click="openNodeBackups(server)">Node backups</button>
               <button v-if="server.kind === 'remote' && server.status !== 'revoked' && auth.can('server:write')" type="button" class="btn btn-sm btn-danger" :disabled="busy" @click="revoke(server)">Revoke</button>
               <button v-if="server.kind === 'remote' && server.status !== 'revoked' && auth.can('server:delete')" type="button" class="btn btn-sm btn-danger" :disabled="busy" @click="decommission(server)">Decommission</button>
             </div></td>
@@ -198,6 +266,43 @@ onMounted(load)
         <div class="form-field"><label>Enrollment token</label><pre class="mono selectable token-box">{{ enrollment.token }}</pre></div>
       </div>
       <template #footer><button type="button" class="btn" @click="tokenOpen = false">Close</button><button type="button" class="btn btn-primary" @click="copyToken">Copy token</button></template>
+    </AppModal>
+
+    <AppModal :open="nodeBackupsOpen" :title="`Node backups - ${nodeBackupServer?.name || ''}`" size="lg" @close="nodeBackupsOpen = false">
+      <div v-if="nodeBackupMessage" class="alert-banner success mb-3">{{ nodeBackupMessage }}</div>
+      <div class="row mb-3">
+        <button v-if="auth.can('backup:create')" type="button" class="btn btn-primary" :disabled="nodeBackupBusy" @click="createNodeBackup">{{ nodeBackupBusy ? 'Queueing...' : 'Create node backup' }}</button>
+        <button type="button" class="btn" :disabled="nodeBackupLoading" @click="loadNodeBackups">Refresh</button>
+      </div>
+      <AppSkeleton v-if="nodeBackupLoading && nodeBackups.length === 0" :rows="3" />
+      <div v-else class="table-wrap"><table class="table">
+        <thead><tr><th>ID</th><th>Status</th><th>Size</th><th>Schema</th><th>Created</th><th>Verified</th><th>Actions</th></tr></thead>
+        <tbody>
+          <tr v-for="b in nodeBackups" :key="b.id">
+            <td class="mono small">{{ b.id.slice(0, 8) }}</td>
+            <td><AppBadge :status="b.status" /></td>
+            <td>{{ b.size_bytes ? formatBytes(b.size_bytes) : '-' }}</td>
+            <td>{{ b.schema_version || '-' }}</td>
+            <td class="small">{{ formatDateTime(b.created_at) }}</td>
+            <td class="small">{{ b.verified_at ? formatRelative(b.verified_at) : '-' }}</td>
+            <td><button v-if="auth.can('backup:restore') && (b.status === 'completed' || b.status === 'verified')" type="button" class="btn btn-sm btn-danger" @click="openNodeRestore(b)">Restore</button></td>
+          </tr>
+          <tr v-if="nodeBackups.length === 0"><td colspan="7" class="table-empty">No node-scoped backups yet.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="small muted mt-2">Node backups are created by the owning Agent with a Control Plane-wrapped key delivered only over mTLS. The archive stays on the node state directory; restore is queued through the same Agent and requires typed confirmation plus step-up re-authentication.</div>
+      <template #footer><button type="button" class="btn" @click="nodeBackupsOpen = false">Close</button></template>
+    </AppModal>
+
+    <AppModal :open="nodeRestoreOpen" title="Restore node backup" size="md" @close="nodeRestoreOpen = false">
+      <div v-if="nodeRestoreError" class="alert-banner danger mb-3">{{ nodeRestoreError }}</div>
+      <div class="stack-sm">
+        <div class="alert-banner warning">The owning Agent validates the backup and restores it on the node using the privileged helper. This can overwrite node configuration/state; proceed only with a verified backup.</div>
+        <div class="form-field"><label for="nr-confirm">Type <span class="mono">RESTORE {{ nodeRestoreTarget?.id }}</span></label><input id="nr-confirm" v-model="nodeRestoreConfirm" class="input mono" autocomplete="off" /></div>
+        <div class="form-field"><label for="nr-pw">Current password (step-up)</label><input id="nr-pw" v-model="nodeRestorePassword" type="password" class="input" autocomplete="current-password" /></div>
+        <div v-if="auth.me?.totp_enabled" class="form-field"><label for="nr-code">TOTP code</label><input id="nr-code" v-model="nodeRestoreCode" class="input mono" inputmode="numeric" autocomplete="one-time-code" /></div>
+      </div>
+      <template #footer><button type="button" class="btn" @click="nodeRestoreOpen = false">Cancel</button><button type="button" class="btn btn-danger" :disabled="nodeRestoreBusy" @click="executeNodeRestore">{{ nodeRestoreBusy ? 'Queueing...' : 'Queue restore' }}</button></template>
     </AppModal>
   </div>
 </template>

@@ -118,3 +118,14 @@ pre-release**; production key ceremony/trust-root distribution remains
 owner-controlled and this pre-release does not replace it. The earlier
 `1.0.0-m13.4` pre-release remains available; `1.0.0-m13.5` supersedes it for
 upgrades on wizard-TLS installations.
+
+## 7. 1.0.0-m13.6 campaign release note
+
+The `1.0.0-m13.6` release candidate adds complete native client subscription
+formats (`xray`, `singbox-full`, `mihomo`, schema 13), full server/client
+Salamander + Gecko / BBR-profile / Brutal bandwidth parity, Web Panel
+management for signed Agent updates, notification channels and remote node
+backups, and the master-key rotation completeness fix. It was built
+reproducibly from a clean commit with the existing campaign Ed25519 key and
+published as a GitHub pre-release. The production signing-key ceremony remains
+an owner-controlled step.

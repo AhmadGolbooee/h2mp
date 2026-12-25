@@ -31,19 +31,39 @@ var instanceNameRegexp = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 // ConfigInput is the strict typed M5 managed instance configuration input.
 // Secrets are write-only and are never returned by API redaction.
 type ConfigInput struct {
-	Listen           string     `json:"listen"`
-	TLS              TLSInput   `json:"tls"`
-	Auth             AuthInput  `json:"auth"`
-	Obfs             *ObfsInput `json:"obfs,omitempty"`
-	TrafficStatsPort int        `json:"traffic_stats_port"`
+	Listen                string           `json:"listen"`
+	TLS                   TLSInput         `json:"tls"`
+	Auth                  AuthInput        `json:"auth"`
+	Obfs                  *ObfsInput       `json:"obfs,omitempty"`
+	Congestion            *CongestionInput `json:"congestion,omitempty"`
+	Bandwidth             *BandwidthInput  `json:"bandwidth,omitempty"`
+	IgnoreClientBandwidth bool             `json:"ignore_client_bandwidth,omitempty"`
+	TrafficStatsPort      int              `json:"traffic_stats_port"`
 }
 
-// ObfsInput holds optional Hysteria 2 QUIC obfuscation settings. Only the
-// Salamander obfuscator is supported; the password is write-only and redacted
-// from API responses.
+// ObfsInput holds optional Hysteria 2 QUIC obfuscation settings. Salamander
+// and Gecko are supported; the password is write-only and redacted from API
+// responses. Gecko packet-size bounds apply only to Gecko.
 type ObfsInput struct {
-	Type     string `json:"type,omitempty"`
-	Password string `json:"password,omitempty"`
+	Type          string `json:"type,omitempty"`
+	Password      string `json:"password,omitempty"`
+	MinPacketSize int    `json:"min_packet_size,omitempty"`
+	MaxPacketSize int    `json:"max_packet_size,omitempty"`
+}
+
+// CongestionInput selects the Hysteria 2 non-Brutal congestion controller and
+// optional BBR profile. It is local to the server endpoint.
+type CongestionInput struct {
+	Type       string `json:"type,omitempty"`
+	BBRProfile string `json:"bbr_profile,omitempty"`
+}
+
+// BandwidthInput configures Hysteria 2 server-side Brutal bandwidth limits in
+// Mbps. Server upload is client download and server download is client upload.
+type BandwidthInput struct {
+	UpMbps                  int  `json:"up_mbps,omitempty"`
+	DownMbps                int  `json:"down_mbps,omitempty"`
+	DisableLossCompensation bool `json:"disable_loss_compensation,omitempty"`
 }
 
 // TLSInput holds managed TLS settings. Certificate/key paths are fixed by H2MP.
@@ -203,18 +223,75 @@ func ValidateConfigInput(input *ConfigInput) error {
 	if input.Obfs != nil {
 		obfsType := strings.ToLower(strings.TrimSpace(input.Obfs.Type))
 		if obfsType == "" {
-			if strings.TrimSpace(input.Obfs.Password) != "" {
-				return errors.New("core: obfs.type is required when obfs.password is set")
+			if strings.TrimSpace(input.Obfs.Password) != "" || input.Obfs.MinPacketSize != 0 || input.Obfs.MaxPacketSize != 0 {
+				return errors.New("core: obfs.type is required when obfs options are set")
 			}
 			input.Obfs = nil
 		} else {
-			if obfsType != "salamander" {
-				return errors.New("core: obfs.type must be salamander")
+			switch obfsType {
+			case "salamander":
+				if input.Obfs.MinPacketSize != 0 || input.Obfs.MaxPacketSize != 0 {
+					return errors.New("core: obfs packet sizes are only supported for gecko")
+				}
+			case "gecko":
+				if input.Obfs.MinPacketSize == 0 {
+					input.Obfs.MinPacketSize = 512
+				}
+				if input.Obfs.MaxPacketSize == 0 {
+					input.Obfs.MaxPacketSize = 1200
+				}
+				if input.Obfs.MinPacketSize < 1 || input.Obfs.MaxPacketSize < input.Obfs.MinPacketSize || input.Obfs.MaxPacketSize > 2048 {
+					return errors.New("core: obfs gecko packet sizes must satisfy 1 <= min <= max <= 2048")
+				}
+			default:
+				return errors.New("core: obfs.type must be salamander or gecko")
 			}
 			if len(input.Obfs.Password) < 8 || len(input.Obfs.Password) > 256 || !safeSecretString(input.Obfs.Password) {
-				return errors.New("core: obfs salamander requires an 8-256 character password")
+				return errors.New("core: obfs requires an 8-256 character password")
 			}
 			input.Obfs.Type = obfsType
+		}
+	}
+	if input.Congestion != nil {
+		congestionType := strings.ToLower(strings.TrimSpace(input.Congestion.Type))
+		profile := strings.ToLower(strings.TrimSpace(input.Congestion.BBRProfile))
+		if congestionType == "" && profile == "" {
+			input.Congestion = nil
+		} else {
+			if congestionType == "" {
+				congestionType = "bbr"
+			}
+			switch congestionType {
+			case "bbr":
+				if profile == "" {
+					profile = "standard"
+				}
+				switch profile {
+				case "conservative", "standard", "aggressive":
+				default:
+					return errors.New("core: congestion.bbr_profile must be conservative, standard or aggressive")
+				}
+			case "reno":
+				if profile != "" {
+					return errors.New("core: congestion.bbr_profile is only valid for bbr")
+				}
+			default:
+				return errors.New("core: congestion.type must be bbr or reno")
+			}
+			input.Congestion.Type = congestionType
+			input.Congestion.BBRProfile = profile
+		}
+	}
+	if input.Bandwidth != nil {
+		if input.Bandwidth.UpMbps == 0 && input.Bandwidth.DownMbps == 0 && !input.Bandwidth.DisableLossCompensation {
+			input.Bandwidth = nil
+		} else {
+			if input.Bandwidth.UpMbps < 0 || input.Bandwidth.DownMbps < 0 || input.Bandwidth.UpMbps > 100000 || input.Bandwidth.DownMbps > 100000 {
+				return errors.New("core: bandwidth up_mbps and down_mbps must be between 0 and 100000")
+			}
+			if input.Bandwidth.UpMbps == 0 && input.Bandwidth.DownMbps == 0 {
+				return errors.New("core: bandwidth requires up_mbps or down_mbps when loss compensation is configured")
+			}
 		}
 	}
 	return nil
@@ -374,11 +451,43 @@ func RenderYAML(input ConfigInput, statsSecret, instanceName string) (string, er
 		b.WriteString("    url: " + yamlString(input.Auth.HTTP.URL) + "\n")
 		b.WriteString("    insecure: false\n")
 	}
-	if input.Obfs != nil && input.Obfs.Type == "salamander" {
-		b.WriteString("obfs:\n")
-		b.WriteString("  type: " + yamlString(input.Obfs.Type) + "\n")
-		b.WriteString("  salamander:\n")
-		b.WriteString("    password: " + yamlString(input.Obfs.Password) + "\n")
+	if input.Obfs != nil {
+		switch input.Obfs.Type {
+		case "salamander":
+			b.WriteString("obfs:\n")
+			b.WriteString("  type: " + yamlString(input.Obfs.Type) + "\n")
+			b.WriteString("  salamander:\n")
+			b.WriteString("    password: " + yamlString(input.Obfs.Password) + "\n")
+		case "gecko":
+			b.WriteString("obfs:\n")
+			b.WriteString("  type: " + yamlString(input.Obfs.Type) + "\n")
+			b.WriteString("  gecko:\n")
+			b.WriteString("    password: " + yamlString(input.Obfs.Password) + "\n")
+			b.WriteString("    minPacketSize: " + strconv.Itoa(input.Obfs.MinPacketSize) + "\n")
+			b.WriteString("    maxPacketSize: " + strconv.Itoa(input.Obfs.MaxPacketSize) + "\n")
+		}
+	}
+	if input.Congestion != nil {
+		b.WriteString("congestion:\n")
+		b.WriteString("  type: " + yamlString(input.Congestion.Type) + "\n")
+		if input.Congestion.Type == "bbr" {
+			b.WriteString("  bbrProfile: " + yamlString(input.Congestion.BBRProfile) + "\n")
+		}
+	}
+	if input.Bandwidth != nil {
+		b.WriteString("bandwidth:\n")
+		if input.Bandwidth.UpMbps > 0 {
+			b.WriteString("  up: " + yamlString(strconv.Itoa(input.Bandwidth.UpMbps)+" mbps") + "\n")
+		}
+		if input.Bandwidth.DownMbps > 0 {
+			b.WriteString("  down: " + yamlString(strconv.Itoa(input.Bandwidth.DownMbps)+" mbps") + "\n")
+		}
+		if input.Bandwidth.DisableLossCompensation {
+			b.WriteString("  disableLossCompensation: true\n")
+		}
+	}
+	if input.IgnoreClientBandwidth {
+		b.WriteString("ignoreClientBandwidth: true\n")
 	}
 	b.WriteString("trafficStats:\n")
 	b.WriteString("  listen: " + yamlString(fmt.Sprintf("127.0.0.1:%d", input.TrafficStatsPort)) + "\n")
@@ -510,8 +619,28 @@ func RedactedConfig(input ConfigInput) map[string]any {
 		out["tls"].(map[string]any)["client_ca_pem"] = "[REDACTED]"
 	}
 	if input.Obfs != nil && input.Obfs.Type != "" {
-		out["obfs"] = map[string]any{"type": input.Obfs.Type, "password": "[REDACTED]"}
+		obfs := map[string]any{"type": input.Obfs.Type, "password": "[REDACTED]"}
+		if input.Obfs.Type == "gecko" {
+			obfs["min_packet_size"] = input.Obfs.MinPacketSize
+			obfs["max_packet_size"] = input.Obfs.MaxPacketSize
+		}
+		out["obfs"] = obfs
 	}
+	if input.Congestion != nil && input.Congestion.Type != "" {
+		congestion := map[string]any{"type": input.Congestion.Type}
+		if input.Congestion.Type == "bbr" {
+			congestion["bbr_profile"] = input.Congestion.BBRProfile
+		}
+		out["congestion"] = congestion
+	}
+	if input.Bandwidth != nil {
+		out["bandwidth"] = map[string]any{
+			"up_mbps":                   input.Bandwidth.UpMbps,
+			"down_mbps":                 input.Bandwidth.DownMbps,
+			"disable_loss_compensation": input.Bandwidth.DisableLossCompensation,
+		}
+	}
+	out["ignore_client_bandwidth"] = input.IgnoreClientBandwidth
 	return out
 }
 

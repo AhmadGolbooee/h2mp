@@ -51,7 +51,7 @@ async function loadRender() {
 }
 function downloadRender() {
   if (!renderText.value) return
-  const ext = renderFormat.value === 'clash' ? 'yaml' : renderFormat.value === 'uri' ? 'txt' : 'json'
+  const ext = ['clash', 'mihomo'].includes(renderFormat.value) ? 'yaml' : renderFormat.value === 'uri' ? 'txt' : 'json'
   const blob = new Blob([renderText.value], { type: 'text/plain' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a'); link.href = url; link.download = `subscription.${ext}`; document.body.appendChild(link); link.click(); link.remove()
@@ -135,7 +135,7 @@ onMounted(load)
       <div class="card mt-4">
         <div class="card-header"><h2>Render preview</h2><div class="row"><select v-model="renderFormat" class="select select-sm" @change="loadRender"><option v-for="f in sub.formats" :key="f" :value="f">{{ f }}</option></select><button type="button" class="btn btn-sm" :disabled="renderLoading || !renderText" @click="copyRender">Copy</button><button type="button" class="btn btn-sm" :disabled="!renderText" @click="downloadRender">Download</button></div></div>
         <div class="card-body"><pre class="code-block">{{ renderLoading ? 'Rendering…' : (renderText || 'Format not enabled or configuration not renderable.') }}</pre></div>
-        <div class="card-body small muted">Rendering uses the same server renderer as public delivery and enforces status, user expiry, quota, gaps, instance links and credential recoverability. It never emits insecure TLS flags.</div>
+        <div class="card-body small muted">Rendering uses the same server renderer as public delivery and enforces status, user expiry, quota, gaps, instance links and credential recoverability. It never emits insecure TLS flags. Full subscription URLs are only displayed once at create/rotate time; this preview requires an authenticated admin session.</div>
       </div>
 
       <div class="card mt-4">
@@ -151,7 +151,7 @@ onMounted(load)
     <AppModal :open="editOpen" title="Edit subscription" size="md" @close="editOpen = false">
       <div v-if="editError" class="alert-banner danger mb-3">{{ editError }}</div>
       <div class="stack-sm">
-        <div class="form-field"><label>Enabled formats</label><div class="row"><label v-for="f in ['uri','clash','singbox','json']" :key="f" class="checkbox-row"><input v-model="editForm.formats" type="checkbox" :value="f" />{{ f }}</label></div></div>
+        <div class="form-field"><label>Enabled formats</label><div class="row"><label v-for="f in ['uri','clash','singbox','json','xray','singbox-full','mihomo']" :key="f" class="checkbox-row"><input v-model="editForm.formats" type="checkbox" :value="f" />{{ f }}</label></div><span class="form-help">Native formats: xray (complete Xray JSON), singbox-full (complete sing-box JSON), mihomo (complete Mihomo YAML). Legacy formats remain available for compatibility.</span></div>
         <div class="form-field"><label for="edit-exp">Expiry</label><input id="edit-exp" v-model="editForm.expires_at" type="datetime-local" class="input" :disabled="editForm.clear_expires_at" /></div>
         <label class="checkbox-row"><input v-model="editForm.clear_expires_at" type="checkbox" /> Clear independent expiry</label>
       </div>

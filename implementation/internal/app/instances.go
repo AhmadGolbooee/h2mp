@@ -98,7 +98,7 @@ func (s *Service) CreateInstance(ctx context.Context, principal *Principal, inpu
 		return view, domain.ValidationError("config", "%s", safeCoreError(err))
 	}
 	if input.Config.Obfs != nil && input.Config.Obfs.Password == "[REDACTED]" {
-		return view, domain.ValidationError("obfs.password", "enter a real salamander obfs password")
+		return view, domain.ValidationError("obfs.password", "enter a real obfuscation password")
 	}
 	now := s.now()
 	instanceID, err := s.nextID()

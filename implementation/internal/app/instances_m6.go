@@ -110,7 +110,7 @@ func (s *Service) previousHTTPEndpoint(ctx context.Context, scope domain.TenantS
 	return nil, nil
 }
 
-// previousObfsPassword returns the most recent configured Salamander password
+// previousObfsPassword returns the most recent configured obfuscation password
 // for an instance so a redacted config round-trip (UI save) does not drop it.
 func (s *Service) previousObfsPassword(ctx context.Context, scope domain.TenantScope, instanceID domain.ID) (string, error) {
 	revs, err := s.store.Configurations().ListByInstance(ctx, scope, instanceID)
@@ -122,7 +122,7 @@ func (s *Service) previousObfsPassword(ctx context.Context, scope domain.TenantS
 		if dErr != nil {
 			return "", dErr
 		}
-		if doc.Input.Obfs != nil && doc.Input.Obfs.Type == "salamander" && doc.Input.Obfs.Password != "" {
+		if doc.Input.Obfs != nil && doc.Input.Obfs.Type != "" && doc.Input.Obfs.Password != "" {
 			return doc.Input.Obfs.Password, nil
 		}
 	}
@@ -140,7 +140,7 @@ func (s *Service) resolveObfsPassword(ctx context.Context, scope domain.TenantSc
 		return err
 	}
 	if prev == "" {
-		return domain.ValidationError("obfs.password", "previous obfs password is unavailable; enter a new salamander password")
+		return domain.ValidationError("obfs.password", "previous obfs password is unavailable; enter a new obfuscation password")
 	}
 	input.Obfs.Password = prev
 	return nil

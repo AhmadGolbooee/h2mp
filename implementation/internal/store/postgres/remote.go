@@ -460,6 +460,36 @@ func (r remoteLifecycleRepo) Update(ctx context.Context, scope domain.TenantScop
 	return nil
 }
 
+func (r remoteLifecycleRepo) ListAll(ctx context.Context, scope domain.TenantScope, kind string) ([]domain.RemoteLifecycleRecord, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	query := `SELECT tenant_id, kind, id, status, payload, created_at, updated_at, version
+		FROM remote_lifecycle_records WHERE tenant_id = $1`
+	args := []any{string(scope.TenantID)}
+	if strings.TrimSpace(kind) != "" {
+		query += ` AND kind = $2`
+		args = append(args, strings.TrimSpace(kind))
+	}
+	query += ` ORDER BY updated_at DESC, id DESC`
+	rows, err := r.s.q().QueryContext(ctx, pgRebind(query), args...)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.RemoteLifecycleRecord
+	for rows.Next() {
+		var item domain.RemoteLifecycleRecord
+		if err := rows.Scan(&item.TenantID, &item.Kind, &item.ID, &item.Status, &item.Payload, &item.CreatedAt, &item.UpdatedAt, &item.Version); err != nil {
+			return nil, store.MapError(err)
+		}
+		item.CreatedAt = item.CreatedAt.UTC()
+		item.UpdatedAt = item.UpdatedAt.UTC()
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
 func (r remoteLifecycleRepo) List(ctx context.Context, scope domain.TenantScope, kind string, limit int) ([]domain.RemoteLifecycleRecord, error) {
 	if err := scope.Validate(); err != nil {
 		return nil, err

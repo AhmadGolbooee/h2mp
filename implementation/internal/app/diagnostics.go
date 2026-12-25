@@ -13,39 +13,39 @@ import (
 
 // DiagnosticCheck is one actionable connectivity/configuration result.
 type DiagnosticCheck struct {
-	ID      string `json:"id"`
-	Status  string `json:"status"` // pass | warn | fail | unverified
-	Title   string `json:"title"`
-	Detail  string `json:"detail"`
-	Action  string `json:"action,omitempty"`
+	ID     string `json:"id"`
+	Status string `json:"status"` // pass | warn | fail | unverified
+	Title  string `json:"title"`
+	Detail string `json:"detail"`
+	Action string `json:"action,omitempty"`
 }
 
 // InstanceDiagnosticsView is the redacted, state-verified diagnostics view.
 type InstanceDiagnosticsView struct {
-	InstanceID     string `json:"instance_id"`
-	InstanceName   string `json:"instance_name"`
-	InstanceStatus string `json:"instance_status"`
-	AuthMode       string `json:"auth_mode"`
-	ConfigGeneration int64 `json:"config_generation"`
-	ListenAddress  string `json:"listen_address"`
-	ListenPort     int    `json:"listen_port"`
-	LocalUDPListenerBound bool `json:"local_udp_listener_bound"`
-	Hostname       string `json:"hostname"`
-	DNSAddresses   []string `json:"dns_addresses"`
-	DNSError       string `json:"dns_error,omitempty"`
-	CertificateFingerprint string `json:"certificate_fingerprint,omitempty"`
-	CertificateTrusted bool `json:"certificate_trusted"`
-	CertificateNotAfter *time.Time `json:"certificate_not_after,omitempty"`
-	CertificateSource  string `json:"certificate_source,omitempty"`
-	LinkedProfiles []string `json:"linked_profiles"`
-	DefaultProfileLinked bool `json:"default_profile_linked"`
-	LocalFirewallAvailable bool `json:"local_firewall_available"`
-	LocalFirewallRules int `json:"local_firewall_rules"`
-	LocalFirewallActualKnown bool `json:"local_firewall_actual_known"`
-	LocalFirewallTablePresent bool `json:"local_firewall_table_present"`
-	LocalFirewallError string `json:"local_firewall_error,omitempty"`
-	ProviderFirewallVerified bool `json:"provider_firewall_verified"`
-	Checks []DiagnosticCheck `json:"checks"`
+	InstanceID                string            `json:"instance_id"`
+	InstanceName              string            `json:"instance_name"`
+	InstanceStatus            string            `json:"instance_status"`
+	AuthMode                  string            `json:"auth_mode"`
+	ConfigGeneration          int64             `json:"config_generation"`
+	ListenAddress             string            `json:"listen_address"`
+	ListenPort                int               `json:"listen_port"`
+	LocalUDPListenerBound     bool              `json:"local_udp_listener_bound"`
+	Hostname                  string            `json:"hostname"`
+	DNSAddresses              []string          `json:"dns_addresses"`
+	DNSError                  string            `json:"dns_error,omitempty"`
+	CertificateFingerprint    string            `json:"certificate_fingerprint,omitempty"`
+	CertificateTrusted        bool              `json:"certificate_trusted"`
+	CertificateNotAfter       *time.Time        `json:"certificate_not_after,omitempty"`
+	CertificateSource         string            `json:"certificate_source,omitempty"`
+	LinkedProfiles            []string          `json:"linked_profiles"`
+	DefaultProfileLinked      bool              `json:"default_profile_linked"`
+	LocalFirewallAvailable    bool              `json:"local_firewall_available"`
+	LocalFirewallRules        int               `json:"local_firewall_rules"`
+	LocalFirewallActualKnown  bool              `json:"local_firewall_actual_known"`
+	LocalFirewallTablePresent bool              `json:"local_firewall_table_present"`
+	LocalFirewallError        string            `json:"local_firewall_error,omitempty"`
+	ProviderFirewallVerified  bool              `json:"provider_firewall_verified"`
+	Checks                    []DiagnosticCheck `json:"checks"`
 }
 
 // InstanceDiagnostics composes live state checks for one instance. It never
@@ -129,6 +129,34 @@ func (s *Service) InstanceDiagnostics(ctx context.Context, principal *Principal,
 		out.Checks = append(out.Checks, DiagnosticCheck{ID: "auth_metadata", Status: "warn", Title: "Auth metadata consistency", Detail: "Persisted auth mode differed from the active configuration and was reconciled."})
 	}
 
+	// Server-side transport capabilities shared with subscription variants.
+	if doc.Input.Obfs != nil && doc.Input.Obfs.Type != "" {
+		detail := fmt.Sprintf("%s obfuscation is enabled; every generated subscription variant matches the server obfuscation type and configured password.", doc.Input.Obfs.Type)
+		if doc.Input.Obfs.Type == "gecko" {
+			detail = fmt.Sprintf("Gecko obfuscation is enabled (packet size %d-%d bytes); every generated subscription variant uses Gecko with matching bounds.", doc.Input.Obfs.MinPacketSize, doc.Input.Obfs.MaxPacketSize)
+		}
+		out.Checks = append(out.Checks, DiagnosticCheck{ID: "obfs", Status: "pass", Title: "QUIC obfuscation", Detail: detail})
+	} else {
+		out.Checks = append(out.Checks, DiagnosticCheck{ID: "obfs", Status: "warn", Title: "QUIC obfuscation", Detail: "No QUIC obfuscation is configured; ISP/DPI networks that block or throttle QUIC/HTTP3 may prevent connections.", Action: "Optionally enable Salamander or Gecko in the instance Config editor, save a revision and Apply."})
+	}
+	if doc.Input.Congestion != nil || doc.Input.Bandwidth != nil || doc.Input.IgnoreClientBandwidth {
+		parts := []string{}
+		if doc.Input.Congestion != nil {
+			if doc.Input.Congestion.Type == "bbr" {
+				parts = append(parts, fmt.Sprintf("congestion=%s/%s", doc.Input.Congestion.Type, doc.Input.Congestion.BBRProfile))
+			} else {
+				parts = append(parts, fmt.Sprintf("congestion=%s", doc.Input.Congestion.Type))
+			}
+		}
+		if doc.Input.Bandwidth != nil {
+			parts = append(parts, fmt.Sprintf("server bandwidth up=%d Mbps down=%d Mbps disableLossCompensation=%t", doc.Input.Bandwidth.UpMbps, doc.Input.Bandwidth.DownMbps, doc.Input.Bandwidth.DisableLossCompensation))
+		}
+		if doc.Input.IgnoreClientBandwidth {
+			parts = append(parts, "ignoreClientBandwidth=true (Brutal client variants omitted)")
+		}
+		out.Checks = append(out.Checks, DiagnosticCheck{ID: "congestion", Status: "pass", Title: "Congestion and bandwidth policy", Detail: strings.Join(parts, "; ") + "."})
+	}
+
 	// DNS check for the first hostname SAN.
 	for _, san := range doc.Input.TLS.SANs {
 		if ip := net.ParseIP(san); ip == nil && strings.TrimSpace(san) != "" {
@@ -171,7 +199,7 @@ func (s *Service) InstanceDiagnostics(ctx context.Context, principal *Principal,
 	if out.CertificateTrusted {
 		out.Checks = append(out.Checks, DiagnosticCheck{ID: "tls", Status: "pass", Title: "TLS certificate", Detail: fmt.Sprintf("Trusted certificate in use (source: %s); subscription clients verify TLS without pinning.", out.CertificateSource)})
 	} else {
-		out.Checks = append(out.Checks, DiagnosticCheck{ID: "tls", Status: "warn", Title: "TLS certificate", Detail: "Instance uses a self-signed certificate. URI/JSON subscriptions are pinned automatically, but Clash/sing-box clients require a trusted certificate.", Action: "Issue/import a trusted certificate covering the instance hostname, or save a new config revision to auto-select an existing trusted certificate, then Apply."})
+		out.Checks = append(out.Checks, DiagnosticCheck{ID: "tls", Status: "warn", Title: "TLS certificate", Detail: "Instance uses a self-signed certificate. URI, Xray, Mihomo and native sing-box subscriptions are pinned automatically; legacy Clash/sing-box fragments require a trusted certificate.", Action: "Issue/import a trusted certificate covering the instance hostname, or save a new config revision to auto-select an existing trusted certificate, then Apply."})
 	}
 
 	// Access profile linkage.

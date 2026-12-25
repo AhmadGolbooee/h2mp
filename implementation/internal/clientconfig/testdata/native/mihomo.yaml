@@ -1,0 +1,147 @@
+mixed-port: 7890
+allow-lan: false
+bind-address: 127.0.0.1
+mode: rule
+log-level: info
+ipv6: true
+unified-delay: true
+tcp-concurrent: true
+dns:
+  enable: true
+  listen: 127.0.0.1:1053
+  ipv6: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  default-nameserver:
+    - 1.1.1.1
+    - 8.8.8.8
+  nameserver:
+    - https://1.1.1.1/dns-query
+    - https://8.8.8.8/dns-query
+  fallback:
+    - https://1.1.1.1/dns-query
+proxies:
+  - name: "Default-edge-1 - BBR standard"
+    type: hysteria2
+    server: "203.0.113.10"
+    port: 443
+    password: "alice:s3cret-pass"
+    bbr-profile: "standard"
+    obfs: "gecko"
+    obfs-password: "obfs-secret-2026"
+    obfs-min-packet-size: 512
+    obfs-max-packet-size: 1200
+    sni: "vpn.example.com"
+    skip-cert-verify: false
+    fingerprint: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    alpn:
+      - "h3"
+  - name: "Default-edge-1 - BBR conservative"
+    type: hysteria2
+    server: "203.0.113.10"
+    port: 443
+    password: "alice:s3cret-pass"
+    bbr-profile: "conservative"
+    obfs: "gecko"
+    obfs-password: "obfs-secret-2026"
+    obfs-min-packet-size: 512
+    obfs-max-packet-size: 1200
+    sni: "vpn.example.com"
+    skip-cert-verify: false
+    fingerprint: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    alpn:
+      - "h3"
+  - name: "Default-edge-1 - BBR aggressive"
+    type: hysteria2
+    server: "203.0.113.10"
+    port: 443
+    password: "alice:s3cret-pass"
+    bbr-profile: "aggressive"
+    obfs: "gecko"
+    obfs-password: "obfs-secret-2026"
+    obfs-min-packet-size: 512
+    obfs-max-packet-size: 1200
+    sni: "vpn.example.com"
+    skip-cert-verify: false
+    fingerprint: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    alpn:
+      - "h3"
+  - name: "Default-edge-1 - Brutal explicit bandwidth"
+    type: hysteria2
+    server: "203.0.113.10"
+    port: 443
+    password: "alice:s3cret-pass"
+    up: "50 Mbps"
+    down: "200 Mbps"
+    obfs: "gecko"
+    obfs-password: "obfs-secret-2026"
+    obfs-min-packet-size: 512
+    obfs-max-packet-size: 1200
+    sni: "vpn.example.com"
+    skip-cert-verify: false
+    fingerprint: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    alpn:
+      - "h3"
+  - name: "Default-edge-1 - Port hopping BBR standard"
+    type: hysteria2
+    server: "203.0.113.10"
+    port: 443
+    ports: "20000-20010"
+    hop-interval: 30
+    password: "alice:s3cret-pass"
+    bbr-profile: "standard"
+    obfs: "gecko"
+    obfs-password: "obfs-secret-2026"
+    obfs-min-packet-size: 512
+    obfs-max-packet-size: 1200
+    sni: "vpn.example.com"
+    skip-cert-verify: false
+    fingerprint: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    alpn:
+      - "h3"
+proxy-groups:
+  - name: "H2MP"
+    type: select
+    proxies:
+      - "Auto"
+      - "Fallback"
+      - "Default-edge-1 - BBR standard"
+      - "Default-edge-1 - BBR conservative"
+      - "Default-edge-1 - BBR aggressive"
+      - "Default-edge-1 - Brutal explicit bandwidth"
+      - "Default-edge-1 - Port hopping BBR standard"
+      - "DIRECT"
+  - name: "Auto"
+    type: url-test
+    proxies:
+      - "Default-edge-1 - BBR standard"
+      - "Default-edge-1 - BBR conservative"
+      - "Default-edge-1 - BBR aggressive"
+      - "Default-edge-1 - Brutal explicit bandwidth"
+      - "Default-edge-1 - Port hopping BBR standard"
+    url: "https://www.gstatic.com/generate_204"
+    interval: 180
+    tolerance: 50
+    lazy: true
+    expected-status: 204
+  - name: "Fallback"
+    type: fallback
+    proxies:
+      - "Default-edge-1 - BBR standard"
+      - "Default-edge-1 - BBR conservative"
+      - "Default-edge-1 - BBR aggressive"
+      - "Default-edge-1 - Brutal explicit bandwidth"
+      - "Default-edge-1 - Port hopping BBR standard"
+    url: "https://www.gstatic.com/generate_204"
+    interval: 180
+    lazy: true
+    expected-status: 204
+rules:
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR6,::1/128,DIRECT,no-resolve
+  - IP-CIDR6,fc00::/7,DIRECT,no-resolve
+  - IP-CIDR6,fe80::/10,DIRECT,no-resolve
+  - MATCH,H2MP

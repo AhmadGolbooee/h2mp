@@ -112,7 +112,11 @@ func (s *Service) ensureDefaultProfileForInstanceTx(ctx context.Context, tx stor
 	}
 	var formats []string
 	if err := json.Unmarshal([]byte(profile.SubscriptionFormats), &formats); err != nil || len(formats) == 0 {
-		profile.SubscriptionFormats = `["uri","clash","singbox","json"]`
+		defaultFormats, err := domain.SubscriptionFormatsJSON(domain.DefaultSubscriptionFormats(), true)
+		if err != nil {
+			return err
+		}
+		profile.SubscriptionFormats = defaultFormats
 		changed = true
 	}
 	if changed {

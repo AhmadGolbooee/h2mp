@@ -103,8 +103,11 @@ func (s *Service) rotateMasterDataTx(ctx context.Context, tx store.Store, newMas
 			report.TOTPSecrets++
 		}
 		// Certificate private keys.
-		certs, err := tx.Certificates().List(ctx, scope, store.CertificateFilter{Limit: 500})
+		certs, err := tx.Certificates().List(ctx, scope, store.CertificateFilter{Limit: rotationBatchLimit})
 		if err != nil {
+			return report, err
+		}
+		if err := ensureRotationBatchComplete("certificates", len(certs)); err != nil {
 			return report, err
 		}
 		for i := range certs {
@@ -127,8 +130,11 @@ func (s *Service) rotateMasterDataTx(ctx context.Context, tx store.Store, newMas
 			report.CertificateKeys++
 		}
 		// ACME account keys.
-		accounts, err := tx.ACMEAccounts().List(ctx, scope, 500)
+		accounts, err := tx.ACMEAccounts().List(ctx, scope, rotationBatchLimit)
 		if err != nil {
+			return report, err
+		}
+		if err := ensureRotationBatchComplete("ACME accounts", len(accounts)); err != nil {
 			return report, err
 		}
 		for i := range accounts {
@@ -151,8 +157,11 @@ func (s *Service) rotateMasterDataTx(ctx context.Context, tx store.Store, newMas
 			report.ACMEAccountKeys++
 		}
 		// DNS-01 provider credentials.
-		dnsProviders, err := tx.DNSProviders().List(ctx, scope, 500)
+		dnsProviders, err := tx.DNSProviders().List(ctx, scope, rotationBatchLimit)
 		if err != nil {
+			return report, err
+		}
+		if err := ensureRotationBatchComplete("DNS providers", len(dnsProviders)); err != nil {
 			return report, err
 		}
 		for i := range dnsProviders {
@@ -175,8 +184,11 @@ func (s *Service) rotateMasterDataTx(ctx context.Context, tx store.Store, newMas
 			report.DNSProviderSecrets++
 		}
 		// Client credentials (active and revoked ciphertext rows).
-		users, err := tx.Users().List(ctx, scope, 500)
+		users, err := tx.Users().List(ctx, scope, rotationBatchLimit)
 		if err != nil {
+			return report, err
+		}
+		if err := ensureRotationBatchComplete("client users", len(users)); err != nil {
 			return report, err
 		}
 		for _, user := range users {
@@ -202,8 +214,11 @@ func (s *Service) rotateMasterDataTx(ctx context.Context, tx store.Store, newMas
 			}
 		}
 		// Notification channel webhook secrets.
-		channels, err := tx.Notifications().ListChannels(ctx, scope, 500)
+		channels, err := tx.Notifications().ListChannels(ctx, scope, rotationBatchLimit)
 		if err != nil {
+			return report, err
+		}
+		if err := ensureRotationBatchComplete("notification channels", len(channels)); err != nil {
 			return report, err
 		}
 		for i := range channels {
@@ -225,8 +240,8 @@ func (s *Service) rotateMasterDataTx(ctx context.Context, tx store.Store, newMas
 			}
 			report.NotificationSecrets++
 		}
-		// Remote node backup wrapped keys.
-		records, err := tx.RemoteLifecycle().List(ctx, scope, "backup_key", 500)
+		// Remote node backup wrapped keys (complete set, never a truncated list).
+		records, err := tx.RemoteLifecycle().ListAll(ctx, scope, "backup_key")
 		if err != nil {
 			return report, err
 		}
@@ -262,8 +277,11 @@ func (s *Service) rotateMasterDataTx(ctx context.Context, tx store.Store, newMas
 			report.RemoteBackupKeys++
 		}
 		// Encrypted instance configuration revisions.
-		instances, err := tx.Instances().List(ctx, scope, 500)
+		instances, err := tx.Instances().List(ctx, scope, rotationBatchLimit)
 		if err != nil {
+			return report, err
+		}
+		if err := ensureRotationBatchComplete("instances", len(instances)); err != nil {
 			return report, err
 		}
 		for _, instance := range instances {
@@ -292,6 +310,20 @@ func (s *Service) rotateMasterDataTx(ctx context.Context, tx store.Store, newMas
 	report.Total = report.TOTPSecrets + report.CertificateKeys + report.ACMEAccountKeys + report.DNSProviderSecrets +
 		report.UserCredentialSecret + report.NotificationSecrets + report.RemoteBackupKeys + report.InstanceConfigs
 	return report, nil
+}
+
+// rotationBatchLimit is the per-tenant repository list bound used during
+// rotation. A full batch is ambiguous (rows may have been truncated by the
+// store cap), so rotation fails closed instead of leaving secrets wrapped
+// under the old master key.
+const rotationBatchLimit = 500
+
+func ensureRotationBatchComplete(resource string, count int) error {
+	if count >= rotationBatchLimit {
+		return domain.NewError(domain.ProblemConstraintViolation,
+			fmt.Sprintf("%s reached the master-key rotation batch limit (%d); refusing to rotate partially", resource, rotationBatchLimit))
+	}
+	return nil
 }
 
 var _ = time.Now

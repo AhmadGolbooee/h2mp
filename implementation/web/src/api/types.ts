@@ -258,3 +258,30 @@ export interface HoppingPreview {
 }
 
 export interface OperationAccepted { operation_id: string; status: string; links?: Record<string, string> }
+
+export interface UpdateArtifact {
+  id: string; version: string; commit: string; channel: string; os: string; arch: string
+  sha256: string; size_bytes: number; manifest_sha256: string; public_key_hex: string
+  status: string; created_at: string
+}
+export interface UpdatePlanTarget {
+  server_id: string; wave: number; status: string; task_id?: string
+  error_code?: string; observed_version?: string; result?: string
+}
+export interface UpdatePlan {
+  id: string; artifact_id: string; version: string; status: string; current_wave: number
+  wave_policy: string; health_gate_seconds: number; abort_reason?: string
+  targets: UpdatePlanTarget[]; created_at: string; updated_at: string
+}
+export interface NotificationChannel {
+  id: string; tenant_id: string; name: string; type: string; config: string
+  enabled: boolean; event_types: string; min_severity: string
+  last_success_at?: string | null; last_failure_at?: string | null
+  created_at: string; updated_at: string
+}
+export interface NotificationDelivery {
+  id: string; tenant_id: string; channel_id: string; alert_id?: string | null
+  dedupe_key: string; status: string; attempts: number; next_attempt_at: string
+  last_error: string; payload: string; response_status?: number | null
+  created_at: string; updated_at: string; delivered_at?: string | null
+}

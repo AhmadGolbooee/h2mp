@@ -144,7 +144,7 @@ async function linkProfile() {
     const p = linkedProfile.value
     await api.patch(`/access-profiles/${p.id}`, {
       name: p.name, description: p.description, client_template: p.client_template,
-      subscription_formats: p.subscription_formats?.length ? p.subscription_formats : ['uri', 'clash', 'singbox', 'json'],
+      subscription_formats: p.subscription_formats?.length ? p.subscription_formats : ['uri', 'clash', 'singbox', 'json', 'xray', 'singbox-full', 'mihomo'],
       instance_ids: [instanceId.value, ...(p.instance_ids || []).filter((x) => x !== instanceId.value)],
       is_default: p.is_default,
     }, { headers: { 'If-Match': `"${p.version}"` } })
