@@ -41,8 +41,14 @@ const columns: TableColumn[] = [
 ]
 
 const allFormats = ['uri', 'clash', 'singbox', 'json', 'xray', 'singbox-full', 'mihomo']
-const nativeFormats = ['xray', 'singbox-full', 'mihomo']
-const nativeLabels: Record<string, string> = { xray: 'Xray JSON (complete)', 'singbox-full': 'sing-box JSON (complete)', mihomo: 'Mihomo YAML (complete)' }
+const nativeFormats = ['xray', 'xray-fragment', 'singbox-full', 'singbox-full-fragment', 'mihomo']
+const nativeLabels: Record<string, string> = {
+  xray: 'Xray JSON — Normal',
+  'xray-fragment': 'Xray JSON — Fragment',
+  'singbox-full': 'sing-box JSON — Normal',
+  'singbox-full-fragment': 'sing-box JSON — Fragment',
+  mihomo: 'Mihomo YAML (complete)',
+}
 const createOpen = ref(false)
 const createForm = ref({ user_id: '', formats: [...allFormats], expires_at: '' })
 const createError = ref('')
@@ -247,7 +253,7 @@ onMounted(async () => { await loadUsers(); await load(); if (route.query.new ===
       <div v-if="createError" class="alert-banner danger mb-3">{{ createError }}</div>
       <div class="stack-sm">
         <div class="form-field"><label for="s-user">User</label><select id="s-user" v-model="createForm.user_id" class="select"><option value="">Select user…</option><option v-for="u in users" :key="u.id" :value="u.id">{{ u.username }} ({{ u.status }})</option></select></div>
-        <div class="form-field"><label>Formats</label><div class="row"><label v-for="f in allFormats" :key="f" class="checkbox-row"><input v-model="createForm.formats" type="checkbox" :value="f" />{{ f }}</label></div><span class="form-help">xray, singbox-full and mihomo are complete native configurations with curated variants; uri/clash/singbox/json remain legacy compatibility formats.</span></div>
+        <div class="form-field"><label>Formats</label><div class="row"><label v-for="f in allFormats" :key="f" class="checkbox-row"><input v-model="createForm.formats" type="checkbox" :value="f" />{{ f }}</label></div><span class="form-help">xray and singbox-full are complete native app-import configurations and automatically provide both Normal and Fragment links; mihomo is complete YAML. uri/clash/singbox/json remain legacy compatibility formats.</span></div>
         <div class="form-field"><label for="s-exp">Independent expiry (optional)</label><input id="s-exp" v-model="createForm.expires_at" type="datetime-local" class="input" /><span class="form-help">Omitted means no independent expiry; user expiry still applies.</span></div>
       </div>
       <template #footer><button type="button" class="btn" @click="createOpen = false">Cancel</button><button type="button" class="btn btn-primary" :disabled="saving || createForm.formats.length === 0" @click="createSubscription">{{ saving ? 'Creating…' : 'Create subscription' }}</button></template>

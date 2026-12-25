@@ -414,7 +414,8 @@ func Render(in Input) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	switch in.Format {
+	format, fragment := domain.NormalizeSubscriptionFormat(in.Format)
+	switch format {
 	case domain.SubscriptionFormatURI:
 		lines := make([]string, 0, len(servers))
 		for _, s := range servers {
@@ -430,10 +431,10 @@ func Render(in Input) ([]byte, string, error) {
 		data, err := renderJSON(in, servers)
 		return data, "application/json; charset=utf-8", err
 	case domain.SubscriptionFormatXray:
-		data, err := renderXray(servers)
+		data, err := renderXray(servers, fragment)
 		return data, "application/json; charset=utf-8", err
 	case domain.SubscriptionFormatSingBoxFull:
-		data, err := renderSingBoxFull(servers)
+		data, err := renderSingBoxFull(servers, fragment)
 		return data, "application/json; charset=utf-8", err
 	case domain.SubscriptionFormatMihomo:
 		data, err := renderMihomo(servers)

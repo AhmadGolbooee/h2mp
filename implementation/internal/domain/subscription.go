@@ -29,7 +29,25 @@ const (
 	SubscriptionFormatXray        = "xray"
 	SubscriptionFormatSingBoxFull = "singbox-full"
 	SubscriptionFormatMihomo      = "mihomo"
+	// Fragment delivery aliases for the two JSON client formats. They are
+	// resolved at render time to the base format with TLS/TCP fragmentation
+	// enabled and are not persisted in subscription format lists.
+	SubscriptionFormatXrayFragment        = "xray-fragment"
+	SubscriptionFormatSingBoxFullFragment = "singbox-full-fragment"
 )
+
+// NormalizeSubscriptionFormat resolves fragment-mode aliases to their base
+// format identifier and reports whether fragment mode was requested.
+func NormalizeSubscriptionFormat(format string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(format)) {
+	case SubscriptionFormatXrayFragment:
+		return SubscriptionFormatXray, true
+	case SubscriptionFormatSingBoxFullFragment:
+		return SubscriptionFormatSingBoxFull, true
+	default:
+		return strings.ToLower(strings.TrimSpace(format)), false
+	}
+}
 
 // SupportedSubscriptionFormats is the closed format allowlist.
 func SupportedSubscriptionFormats() []string {

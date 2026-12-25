@@ -44,8 +44,14 @@ const quotaBusy = ref(false)
 
 const user = computed(() => detail.value?.user)
 const activeSubscription = computed(() => detail.value?.subscription || null)
-const nativeFormats = ['xray', 'singbox-full', 'mihomo'] as const
-const nativeLabels: Record<string, string> = { xray: 'Xray JSON (complete)', 'singbox-full': 'sing-box JSON (complete)', mihomo: 'Mihomo YAML (complete)' }
+const nativeFormats = ['xray', 'xray-fragment', 'singbox-full', 'singbox-full-fragment', 'mihomo'] as const
+const nativeLabels: Record<string, string> = {
+  xray: 'Xray JSON — Normal',
+  'xray-fragment': 'Xray JSON — Fragment',
+  'singbox-full': 'sing-box JSON — Normal',
+  'singbox-full-fragment': 'sing-box JSON — Fragment',
+  mihomo: 'Mihomo YAML (complete)',
+}
 const subPaths = computed<Record<string, string>>(() => activeSubscription.value?.url_paths || {})
 const subDefaultUrl = computed(() => activeSubscription.value?.url_path ? absoluteUrl(activeSubscription.value.url_path) : '')
 function absoluteUrl(path: string) { return typeof window !== 'undefined' && window.location ? window.location.origin + path : path }

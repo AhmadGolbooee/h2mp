@@ -138,9 +138,15 @@ func subscriptionURLPaths(token, formatsJSON string) map[string]string {
 	if err != nil {
 		return nil
 	}
-	paths := make(map[string]string, len(formats))
+	paths := make(map[string]string, len(formats)+2)
 	for _, format := range formats {
 		paths[format] = subscriptionURLPrefix + token + "/" + format
+		switch format {
+		case domain.SubscriptionFormatXray:
+			paths[domain.SubscriptionFormatXrayFragment] = subscriptionURLPrefix + token + "/" + domain.SubscriptionFormatXrayFragment
+		case domain.SubscriptionFormatSingBoxFull:
+			paths[domain.SubscriptionFormatSingBoxFullFragment] = subscriptionURLPrefix + token + "/" + domain.SubscriptionFormatSingBoxFullFragment
+		}
 	}
 	return paths
 }
@@ -685,8 +691,9 @@ func (s *Service) renderSubscriptionTx(ctx context.Context, tx store.Store, scop
 	if err != nil {
 		return result, err
 	}
-	format = strings.ToLower(strings.TrimSpace(format))
-	if format == "" {
+	requestedFormat := strings.ToLower(strings.TrimSpace(format))
+	format, _ = domain.NormalizeSubscriptionFormat(requestedFormat)
+	if requestedFormat == "" {
 		for _, f := range formats {
 			if f == domain.SubscriptionFormatURI {
 				format = f
@@ -696,6 +703,7 @@ func (s *Service) renderSubscriptionTx(ctx context.Context, tx store.Store, scop
 		if format == "" {
 			format = formats[0]
 		}
+		requestedFormat = format
 	}
 	allowed := false
 	for _, f := range formats {
@@ -786,7 +794,7 @@ func (s *Service) renderSubscriptionTx(ctx context.Context, tx store.Store, scop
 	}
 	body, contentType, err := clientconfig.Render(clientconfig.Input{
 		SubscriptionID: string(sub.ID), Username: user.Username, ProfileName: profile.Name,
-		CredentialKind: chosen.Kind, CredentialSecret: string(plain), Template: tmpl, Instances: instances, Format: format,
+		CredentialKind: chosen.Kind, CredentialSecret: string(plain), Template: tmpl, Instances: instances, Format: requestedFormat,
 	})
 	if err != nil {
 		return result, domain.ConflictError("subscription configuration could not be rendered")
@@ -850,6 +858,7 @@ func (s *Service) deliverSubscription(ctx context.Context, token, format, reques
 	hash := s.subscriptionTokenHash(token)
 	now := s.now()
 	statDenied := strings.ToLower(strings.TrimSpace(format))
+	statDenied, _ = domain.NormalizeSubscriptionFormat(statDenied)
 	if !domain.ValidDeliveryFormat(statDenied) {
 		statDenied = domain.SubscriptionFormatURI
 	}

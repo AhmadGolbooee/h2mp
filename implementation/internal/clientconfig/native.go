@@ -102,7 +102,7 @@ func xrayHopInterval(s renderedServer) string {
 	return ""
 }
 
-func xrayFinalMask(s renderedServer, v nativeVariant) map[string]any {
+func xrayFinalMask(s renderedServer, v nativeVariant, fragment bool) map[string]any {
 	udp := make([]any, 0, 2)
 	if v.Hop && s.hasHop() {
 		settings := map[string]any{
@@ -140,22 +140,33 @@ func xrayFinalMask(s renderedServer, v nativeVariant) map[string]any {
 	if len(quicParams) > 0 {
 		mask["quicParams"] = quicParams
 	}
+	if fragment {
+		mask["tcp"] = []any{map[string]any{
+			"type": "fragment",
+			"settings": map[string]any{
+				"packets": "1-3",
+				"length":  "5-40",
+				"delay":   "1-2",
+			},
+		}}
+	}
 	return mask
 }
 
-func xrayOutbound(entry nativeEntry) map[string]any {
+func xrayOutbound(entry nativeEntry, tag string, fragment bool) map[string]any {
 	s := entry.Server
 	v := entry.Variant
 	tls := map[string]any{
-		"serverName": s.SNI,
-		"alpn":       append([]string(nil), s.ALPN...),
+		"serverName":  s.SNI,
+		"fingerprint": "chrome",
+		"alpn":        append([]string(nil), s.ALPN...),
 	}
 	if s.Pin != "" {
 		tls["pinnedPeerCertSha256"] = s.Pin
 	}
 	host := strings.Trim(s.Host, "[]")
 	outbound := map[string]any{
-		"tag":      entry.Tag,
+		"tag":      tag,
 		"protocol": "hysteria",
 		"settings": map[string]any{
 			"version": 2,
@@ -167,73 +178,149 @@ func xrayOutbound(entry nativeEntry) map[string]any {
 			"security":         "tls",
 			"tlsSettings":      tls,
 			"hysteriaSettings": map[string]any{"version": 2, "auth": s.Auth},
-			"finalmask":        xrayFinalMask(s, v),
+			"sockopt": map[string]any{
+				"domainStrategy": "UseIP",
+				"tcpFastOpen":    true,
+				"happyEyeballs": map[string]any{
+					"tryDelayMs":       250,
+					"prioritizeIPv6":   false,
+					"interleave":       2,
+					"maxConcurrentTry": 4,
+				},
+			},
+			"finalmask": xrayFinalMask(s, v, fragment),
 		},
 	}
 	return outbound
 }
 
-func renderXray(servers []renderedServer) ([]byte, error) {
-	entries := buildNativeEntries(servers, "xray")
-	if len(entries) == 0 {
-		return nil, fmt.Errorf("no native variants available")
+func xrayCompleteConfig(entries []nativeEntry, remarks string, aggregate bool, fragment bool, servers []renderedServer) map[string]any {
+	outbounds := make([]any, 0, len(entries)+4)
+	if aggregate {
+		for _, entry := range entries {
+			outbounds = append(outbounds, xrayOutbound(entry, entry.Tag, fragment))
+		}
+	} else {
+		outbounds = append(outbounds, xrayOutbound(entries[0], "proxy", fragment))
 	}
-	outbounds := make([]any, 0, len(entries)+1)
-	for _, entry := range entries {
-		outbounds = append(outbounds, xrayOutbound(entry))
+	outbounds = append(outbounds,
+		map[string]any{
+			"tag": "dns-out", "protocol": "dns",
+			"settings": map[string]any{"rules": []any{map[string]any{"action": "hijack"}}},
+		},
+		map[string]any{
+			"tag": "direct", "protocol": "freedom",
+			"settings": map[string]any{"domainStrategy": "UseIP"},
+		},
+		map[string]any{
+			"tag": "block", "protocol": "blackhole",
+			"settings": map[string]any{"response": map[string]any{"type": "http"}},
+		},
+	)
+	s := entries[0].Server
+	host := strings.Trim(s.Host, "[]")
+	proxyRule := map[string]any{"type": "field", "inboundTag": []string{"remote-dns"}}
+	trafficRule := map[string]any{"type": "field", "network": "tcp,udp"}
+	if aggregate {
+		proxyRule["balancerTag"] = "h2mp-auto"
+		trafficRule["balancerTag"] = "h2mp-auto"
+	} else {
+		proxyRule["outboundTag"] = "proxy"
+		trafficRule["outboundTag"] = "proxy"
 	}
-	outbounds = append(outbounds, map[string]any{
-		"tag": "direct", "protocol": "freedom", "settings": map[string]any{},
-	})
+	routing := map[string]any{
+		"domainStrategy": "IPIfNonMatch",
+		"rules": []any{
+			map[string]any{"type": "field", "inboundTag": []string{"mixed-in"}, "port": 53, "outboundTag": "dns-out"},
+			map[string]any{"type": "field", "inboundTag": []string{"dns-in"}, "outboundTag": "dns-out"},
+			proxyRule,
+			map[string]any{"type": "field", "inboundTag": []string{"dns"}, "outboundTag": "direct"},
+			map[string]any{
+				"type": "field",
+				"ip": []string{
+					"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
+					"::1/128", "fc00::/7", "fe80::/10",
+				},
+				"outboundTag": "direct",
+			},
+			trafficRule,
+		},
+	}
 	prefixes := xrayPrefixes(servers)
-	fallbackTag := entries[0].Tag
+	if aggregate {
+		routing["balancers"] = []any{
+			map[string]any{
+				"tag":         "h2mp-auto",
+				"selector":    prefixes,
+				"fallbackTag": entries[0].Tag,
+				"strategy":    map[string]any{"type": "leastPing"},
+			},
+		}
+	}
 	doc := map[string]any{
-		"log": map[string]any{"loglevel": "warning"},
+		"remarks": remarks,
+		"version": map[string]any{"min": "26.2.6"},
+		"log":     map[string]any{"loglevel": "warning"},
 		"dns": map[string]any{
-			"servers":       []string{"https+local://1.1.1.1/dns-query", "https+local://8.8.8.8/dns-query", "localhost"},
+			"servers": []any{
+				map[string]any{"address": "https://1.1.1.1/dns-query", "tag": "remote-dns"},
+				map[string]any{"address": "1.1.1.1", "domains": []string{"full:" + host}, "skipFallback": true},
+			},
 			"queryStrategy": "UseIP",
 		},
 		"inbounds": []any{
 			map[string]any{
-				"tag": "mixed-in", "listen": "127.0.0.1", "port": 10808, "protocol": "socks",
+				"tag": "mixed-in", "listen": "127.0.0.1", "port": 10808, "protocol": "mixed",
 				"settings": map[string]any{"auth": "noauth", "udp": true},
+				"sniffing": map[string]any{
+					"destOverride": []string{"http", "tls"}, "enabled": true, "routeOnly": true,
+				},
+			},
+			map[string]any{
+				"tag": "dns-in", "listen": "127.0.0.1", "port": 10853, "protocol": "dokodemo-door",
+				"settings": map[string]any{"address": "1.1.1.1", "network": "tcp,udp", "port": 53},
 			},
 		},
 		"outbounds": outbounds,
-		"routing": map[string]any{
-			"domainStrategy": "IPIfNonMatch",
-			"rules": []any{
-				map[string]any{
-					"type": "field",
-					"ip": []string{
-						"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
-						"::1/128", "fc00::/7", "fe80::/10",
-					},
-					"outboundTag": "direct",
-				},
-				map[string]any{"type": "field", "network": "tcp,udp", "balancerTag": "h2mp-auto"},
+		"routing":   routing,
+		"policy": map[string]any{
+			"levels": map[string]any{
+				"0": map[string]any{"connIdle": 300, "handshake": 4, "uplinkOnly": 1, "downlinkOnly": 1},
 			},
-			"balancers": []any{
-				map[string]any{
-					"tag":         "h2mp-auto",
-					"selector":    prefixes,
-					"fallbackTag": fallbackTag,
-					"strategy":    map[string]any{"type": "leastPing"},
-				},
-			},
+			"system": map[string]any{"statsOutboundUplink": true, "statsOutboundDownlink": true},
 		},
-		"burstObservatory": map[string]any{
-			"subjectSelector": prefixes,
-			"pingConfig": map[string]any{
-				"destination": "https://www.gstatic.com/generate_204",
-				"interval":    "1m",
-				"sampling":    10,
-				"timeout":     "5s",
-				"httpMethod":  "HEAD",
-			},
-		},
+		"stats": map[string]any{},
 	}
-	data, err := json.MarshalIndent(doc, "", "  ")
+	if aggregate {
+		doc["observatory"] = map[string]any{
+			"subjectSelector":   prefixes,
+			"probeUrl":          "https://www.gstatic.com/generate_204",
+			"probeInterval":     "30s",
+			"enableConcurrency": true,
+		}
+	}
+	return doc
+}
+
+func renderXray(servers []renderedServer, fragment bool) ([]byte, error) {
+	entries := buildNativeEntries(servers, "xray")
+	if len(entries) == 0 {
+		return nil, fmt.Errorf("no native variants available")
+	}
+	docs := make([]any, 0, len(entries)+1)
+	for _, entry := range entries {
+		remarks := entry.Tag
+		if fragment {
+			remarks += " F"
+		}
+		docs = append(docs, xrayCompleteConfig([]nativeEntry{entry}, remarks, false, fragment, servers))
+	}
+	aggregateRemarks := "H2MP Best Ping"
+	if fragment {
+		aggregateRemarks += " F"
+	}
+	docs = append(docs, xrayCompleteConfig(entries, aggregateRemarks, true, fragment, servers))
+	data, err := json.MarshalIndent(docs, "", "  ")
 	if err != nil {
 		return nil, err
 	}
@@ -250,14 +337,15 @@ func singBoxServerPort(s renderedServer) any {
 	return fmt.Sprintf("%d:%d", s.HopPortStart, s.HopPortEnd)
 }
 
-func singBoxOutbound(entry nativeEntry) map[string]any {
+func singBoxOutbound(entry nativeEntry, fragment bool) map[string]any {
 	s := entry.Server
 	v := entry.Variant
 	tls := map[string]any{
-		"enabled":     true,
-		"server_name": s.SNI,
-		"insecure":    false,
-		"alpn":        append([]string(nil), s.ALPN...),
+		"enabled":         true,
+		"server_name":     s.SNI,
+		"record_fragment": fragment,
+		"insecure":        false,
+		"alpn":            append([]string(nil), s.ALPN...),
 	}
 	if s.Pin != "" && s.Pin == s.CertFingerprint && s.CertPublicKeySHA256 != "" {
 		tls["certificate_public_key_sha256"] = []string{s.CertPublicKeySHA256}
@@ -265,6 +353,8 @@ func singBoxOutbound(entry nativeEntry) map[string]any {
 	outbound := map[string]any{
 		"type": "hysteria2", "tag": entry.Tag,
 		"server": s.Host, "password": s.Auth, "tls": tls,
+		"tcp_fast_open":   true,
+		"domain_resolver": "dns-direct",
 	}
 	if v.Hop && s.hasHop() {
 		outbound["server_ports"] = []string{fmt.Sprint(singBoxServerPort(s))}
@@ -295,7 +385,7 @@ func singBoxOutbound(entry nativeEntry) map[string]any {
 	return outbound
 }
 
-func renderSingBoxFull(servers []renderedServer) ([]byte, error) {
+func renderSingBoxFull(servers []renderedServer, fragment bool) ([]byte, error) {
 	entries := buildNativeEntries(servers, "singbox")
 	if len(entries) == 0 {
 		return nil, fmt.Errorf("no native variants available")
@@ -303,48 +393,64 @@ func renderSingBoxFull(servers []renderedServer) ([]byte, error) {
 	tags := nativeTags(entries)
 	outbounds := make([]any, 0, len(entries)+3)
 	for _, entry := range entries {
-		outbounds = append(outbounds, singBoxOutbound(entry))
+		outbounds = append(outbounds, singBoxOutbound(entry, fragment))
 	}
 	selectorOptions := append([]string{"auto"}, tags...)
 	selectorOptions = append(selectorOptions, "direct")
 	outbounds = append(outbounds,
 		map[string]any{
-			"type": "urltest", "tag": "auto", "outbounds": tags,
-			"url": "https://www.gstatic.com/generate_204", "interval": "3m", "tolerance": 50, "idle_timeout": "30m",
+			"type": "selector", "tag": "select", "outbounds": selectorOptions, "default": "auto",
+			"interrupt_exist_connections": false,
 		},
 		map[string]any{
-			"type": "selector", "tag": "select", "outbounds": selectorOptions, "default": "auto",
+			"type": "urltest", "tag": "auto", "outbounds": tags,
+			"url": "https://www.gstatic.com/generate_204", "interval": "30s", "tolerance": 50,
+			"interrupt_exist_connections": false,
 		},
-		map[string]any{"type": "direct", "tag": "direct"},
+		map[string]any{"type": "direct", "tag": "direct", "domain_resolver": "dns-direct"},
 	)
 	doc := map[string]any{
-		"log": map[string]any{"level": "warn", "timestamp": false},
+		"log": map[string]any{"disabled": false, "level": "warn", "timestamp": true},
 		"dns": map[string]any{
 			"servers": []any{
-				map[string]any{"type": "https", "tag": "dns-remote", "server": "1.1.1.1", "detour": "select"},
-				map[string]any{"type": "local", "tag": "dns-local"},
+				map[string]any{"type": "https", "server": "8.8.8.8", "detour": "select", "tag": "dns-remote"},
+				map[string]any{"type": "udp", "server": "8.8.8.8", "tag": "dns-direct"},
 			},
-			"final":    "dns-remote",
-			"strategy": "prefer_ipv4",
+			"rules": []any{
+				map[string]any{"clash_mode": "Direct", "server": "dns-direct"},
+				map[string]any{"clash_mode": "Global", "server": "dns-remote"},
+			},
+			"strategy":          "ipv4_only",
+			"independent_cache": true,
 		},
 		"inbounds": []any{
 			map[string]any{
+				"type": "tun", "tag": "tun-in", "address": []string{"172.19.0.1/28"}, "mtu": 9000,
+				"auto_route": true, "strict_route": true, "stack": "mixed",
+			},
+			map[string]any{
 				"type": "mixed", "tag": "mixed-in", "listen": "127.0.0.1", "listen_port": 2080,
-				"set_system_proxy": false,
 			},
 		},
 		"outbounds": outbounds,
 		"route": map[string]any{
-			"auto_detect_interface":   true,
-			"default_domain_resolver": "dns-local",
 			"rules": []any{
+				map[string]any{"ip_cidr": "172.19.0.2", "action": "hijack-dns"},
 				map[string]any{"action": "sniff"},
-				map[string]any{"ip_is_private": true, "outbound": "direct"},
 				map[string]any{"protocol": "dns", "action": "hijack-dns"},
+				map[string]any{"ip_is_private": true, "outbound": "direct"},
+				map[string]any{"clash_mode": "Direct", "outbound": "direct"},
+				map[string]any{"clash_mode": "Global", "outbound": "select"},
 			},
-			"final": "select",
+			"auto_detect_interface": true,
+			"final":                 "select",
+		},
+		"ntp": map[string]any{
+			"enabled": true, "server": "time.cloudflare.com", "server_port": 123,
+			"domain_resolver": "dns-direct", "interval": "30m", "write_to_system": false,
 		},
 		"experimental": map[string]any{
+			"cache_file": map[string]any{"enabled": true, "store_fakeip": true},
 			"clash_api": map[string]any{
 				"external_controller": "127.0.0.1:9090",
 				"default_mode":        "Rule",

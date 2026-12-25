@@ -32,8 +32,14 @@ const secretOpen = ref(false)
 const secretValue = ref('')
 const secretUrl = ref('')
 const secretPaths = ref<Record<string, string>>({})
-const nativeFormats = ['xray', 'singbox-full', 'mihomo'] as const
-const nativeLabels: Record<string, string> = { xray: 'Xray JSON (complete)', 'singbox-full': 'sing-box JSON (complete)', mihomo: 'Mihomo YAML (complete)' }
+const nativeFormats = ['xray', 'xray-fragment', 'singbox-full', 'singbox-full-fragment', 'mihomo'] as const
+const nativeLabels: Record<string, string> = {
+  xray: 'Xray JSON — Normal',
+  'xray-fragment': 'Xray JSON — Fragment',
+  'singbox-full': 'sing-box JSON — Normal',
+  'singbox-full-fragment': 'sing-box JSON — Fragment',
+  mihomo: 'Mihomo YAML (complete)',
+}
 
 function absoluteUrl(path: string) { return typeof window !== 'undefined' && window.location ? window.location.origin + path : path }
 function copyText(value: string, label: string) {
@@ -216,7 +222,7 @@ onMounted(load)
     <AppModal :open="editOpen" title="Edit subscription" size="md" @close="editOpen = false">
       <div v-if="editError" class="alert-banner danger mb-3">{{ editError }}</div>
       <div class="stack-sm">
-        <div class="form-field"><label>Enabled formats</label><div class="row"><label v-for="f in ['uri','clash','singbox','json','xray','singbox-full','mihomo']" :key="f" class="checkbox-row"><input v-model="editForm.formats" type="checkbox" :value="f" />{{ f }}</label></div><span class="form-help">Native formats: xray (complete Xray JSON), singbox-full (complete sing-box JSON), mihomo (complete Mihomo YAML). Legacy formats remain available for compatibility.</span></div>
+        <div class="form-field"><label>Enabled formats</label><div class="row"><label v-for="f in ['uri','clash','singbox','json','xray','singbox-full','mihomo']" :key="f" class="checkbox-row"><input v-model="editForm.formats" type="checkbox" :value="f" />{{ f }}</label></div><span class="form-help">Native formats: xray (complete Xray JSON — Normal + Fragment), singbox-full (complete sing-box JSON — Normal + Fragment), mihomo (complete Mihomo YAML). Enabling xray or singbox-full automatically exposes both normal and fragment links. Legacy formats remain available for compatibility.</span></div>
         <div class="form-field"><label for="edit-exp">Expiry</label><input id="edit-exp" v-model="editForm.expires_at" type="datetime-local" class="input" :disabled="editForm.clear_expires_at" /></div>
         <label class="checkbox-row"><input v-model="editForm.clear_expires_at" type="checkbox" /> Clear independent expiry</label>
       </div>
