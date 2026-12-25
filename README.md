@@ -118,7 +118,14 @@ On a fresh supported server (Ubuntu 22.04/24.04, Debian 12+ or Rocky/RHEL-family
 curl -fsSL https://raw.githubusercontent.com/AhmadGolbooee/h2mp/master/install.sh | sudo bash
 ```
 
-The script asks for only four things:
+First, choose one of the four installation profiles from the menu:
+
+1. **Standalone** — panel + local Hysteria 2 Agent/Core on this server (recommended)
+2. **Control Plane only** — panel only; manage separate remote nodes (no local Agent/Core)
+3. **Remote Node** — Agent only; join an existing Control Plane (asks for CP URL, CA and one-time enrollment token)
+4. **All-in-one** — full stack panel + local Hysteria 2 (same as Standalone)
+
+For panel profiles (1, 2, 4) the script asks for:
 
 1. Panel hostname (for example `panel.example.com`)
 2. Email address for Let's Encrypt
@@ -134,7 +141,10 @@ HTTP redirect and the remote Agent gateway, starts the services and runs
 
 When it finishes, open **`https://<your-hostname>/`** and log in as **`owner`**
 with the admin password you entered. Open TCP `80`, `443` and `8443` in your
-provider firewall.
+provider firewall. For a **Remote Node**, obtain the one-time token first on
+the Control Plane with `sudo h2mp-wizard enroll --url https://127.0.0.1
+--api-key-env H2MP_API_KEY --server node1` (requires an admin API key), then
+run this script on the node and select option 3.
 
 - **Staging test first:** `curl -fsSL https://raw.githubusercontent.com/AhmadGolbooee/h2mp/master/install.sh | sudo env H2MP_STAGING=1 bash` (staging certificates are not browser-trusted; omit for a real trusted certificate).
 - **No domain or manual DNS/offline steps:** see [`implementation/docs/standalone-installation.md`](implementation/docs/standalone-installation.md) and [`implementation/docs/installer-wizard.md`](implementation/docs/installer-wizard.md).

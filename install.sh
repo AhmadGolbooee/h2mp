@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# H2MP one-command standalone installer (1.0.0-m13.2).
+# H2MP one-command installer (1.0.0-m13.2) for all four profiles.
 # Downloads and verifies the signed release bundle, installs nftables if needed,
-# asks a few questions, then runs the guided wizard non-interactively.
+# asks a few questions (including the installation profile), then runs the
+# guided wizard unattended.
 set -Eeuo pipefail
 umask 077
 
 VERSION="1.0.0-m13.2"
 TAG="v1.0.0-m13.2"
 REPO="AhmadGolbooee/h2mp"
-BUNDLE_NAME="h2mp-${VERSION}-linux-amd64"
-TAR_NAME="${BUNDLE_NAME}.tar.gz"
-TAR_SHA256="a4363032be3da96b167d3243fa30298d6f61f659ffd41980d4719f3828216f35"
+STANDALONE_BUNDLE="h2mp-${VERSION}-linux-amd64"
+STANDALONE_TAR="${STANDALONE_BUNDLE}.tar.gz"
+STANDALONE_TAR_SHA256="a4363032be3da96b167d3243fa30298d6f61f659ffd41980d4719f3828216f35"
+AGENT_BUNDLE="h2mp-agent-${VERSION}-linux-amd64"
+AGENT_TAR="${AGENT_BUNDLE}.tar.gz"
+AGENT_TAR_SHA256="7a4727b994901f0d8bd072197852aa7831400e4b6867d4107d481ca18c26de83"
 PUBKEY_HEX="61032763929db2c40dd12613105d6db9d4a5caf5745c6773d8b65c39552cffb6"
 
 WORK_DIR=""
@@ -37,13 +41,22 @@ esac
 [ -d /run/systemd/system ] || die "systemd is required and must be running as PID 1"
 
 # ---- prompt helpers (always read from the terminal, never from a pipe) ----
+trim() { printf '%s' "$1" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'; }
 ask() {
   local label="$1" value=""
   while [ -z "$value" ]; do
     printf '%s' "$label" >/dev/tty
     IFS= read -r value </dev/tty || die "input cancelled"
-    value="$(printf '%s' "$value" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+    value="$(trim "$value")"
   done
+  printf '%s' "$value"
+}
+ask_default() {
+  local label="$1" def="$2" value=""
+  printf '%s' "$label" >/dev/tty
+  IFS= read -r value </dev/tty || die "input cancelled"
+  value="$(trim "$value")"
+  [ -n "$value" ] || value="$def"
   printf '%s' "$value"
 }
 ask_secret() {
@@ -77,8 +90,83 @@ if [ "$need_pkgs" -eq 1 ]; then
 fi
 [ -x /usr/sbin/nft ] || die "nftables (/usr/sbin/nft) is still missing; install it and rerun"
 
-# ---- collect the few required values ----
-say "H2MP ${VERSION} quick installer. You will be asked for the hostname, email, admin password and Cloudflare API token."
+WORK_DIR="$(mktemp -d /root/h2mp-install.XXXXXX)"
+chmod 0700 "$WORK_DIR"
+printf '%s\n' "$PUBKEY_HEX" > "$WORK_DIR/trusted-release.pub"
+chmod 0644 "$WORK_DIR/trusted-release.pub"
+PUBFILE="$WORK_DIR/trusted-release.pub"
+
+# ---- choose installation profile ----
+say "Choose the installation profile:"
+cat >/dev/tty <<'EOF'
+  1) Standalone          Panel + local Hysteria 2 Agent/Core on this server (recommended)
+  2) Control Plane only  Panel only; manage separate remote nodes (no local Agent/Core)
+  3) Remote Node         Agent only; join an existing Control Plane
+  4) All-in-one          Full stack panel + local Hysteria 2 (same as Standalone)
+EOF
+PROFILE_CHOICE="$(ask_default 'Select profile [1-4] (default 1): ' '1')"
+case "$PROFILE_CHOICE" in
+  1) PROFILE="standalone" ;;
+  2) PROFILE="control-plane" ;;
+  3) PROFILE="node" ;;
+  4) PROFILE="all-in-one" ;;
+  *) die "invalid profile choice: $PROFILE_CHOICE (expected 1, 2, 3 or 4)" ;;
+esac
+
+# =====================================================================
+# Remote Node profile (agent bundle; joins an existing Control Plane)
+# =====================================================================
+if [ "$PROFILE" = "node" ]; then
+  CP_URL="$(ask 'Control Plane URL (e.g. https://panel.example.com:8443): ')"
+  CP_URL="$(trim "$CP_URL")"
+  printf '%s' "$CP_URL" | grep -Eq '^https://[^/]+$' || die "Control Plane URL must look like https://panel.example.com:8443"
+
+  # Auto-fetch the Control Plane certificate chain (the gateway uses the same panel cert).
+  hp="${CP_URL#https://}"
+  cp_host="${hp%%:*}"
+  if [ "$hp" = "$cp_host" ]; then cp_port=443; else cp_port="${hp##*:}"; fi
+  CA_FILE="$WORK_DIR/cp-ca.pem"
+  openssl s_client -connect "${cp_host}:${cp_port}" -servername "$cp_host" -showcerts </dev/null 2>/dev/null \
+    | sed -n '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p' > "$CA_FILE" || true
+  if [ ! -s "$CA_FILE" ]; then
+    CA_SRC="$(ask 'Could not fetch the Control Plane certificate automatically. Path to Control Plane CA PEM file: ')"
+    [ -r "$CA_SRC" ] || die "CA file not readable: $CA_SRC"
+    cp "$CA_SRC" "$CA_FILE"
+  fi
+  chmod 0644 "$CA_FILE"
+  ENROLL_TOKEN="$(ask_secret 'One-time enrollment token (from h2mp-wizard enroll on the Control Plane): ')"
+  TOKEN_FILE="$WORK_DIR/enrollment-token"
+  printf '%s' "$ENROLL_TOKEN" > "$TOKEN_FILE"
+  chmod 0600 "$TOKEN_FILE"
+  unset ENROLL_TOKEN
+
+  say "Downloading signed Agent bundle ${VERSION}..."
+  curl -fsSL --retry 3 --connect-timeout 20 -o "$WORK_DIR/$AGENT_TAR" \
+    "https://github.com/${REPO}/releases/download/${TAG}/${AGENT_TAR}"
+  actual_sha="$(sha256sum "$WORK_DIR/$AGENT_TAR" | awk '{print $1}')"
+  [ "$actual_sha" = "$AGENT_TAR_SHA256" ] || die "Agent archive checksum mismatch (got $actual_sha)"
+  tar -xzf "$WORK_DIR/$AGENT_TAR" -C "$WORK_DIR"
+  BUNDLE="$WORK_DIR/$AGENT_BUNDLE"
+  [ -x "$BUNDLE/bin/h2mp-wizard" ] || die "agent bundle is missing bin/h2mp-wizard"
+  ( cd "$BUNDLE" && sha256sum -c SHA256SUMS >/dev/null )
+
+  say "Installing H2MP Remote Node and enrolling with ${CP_URL}..."
+  "$BUNDLE/bin/h2mp-wizard" enroll --node-side \
+    --bundle "$BUNDLE" \
+    --public-key "$PUBFILE" \
+    --control-plane "$CP_URL" \
+    --cp-ca-file "$CA_FILE" \
+    --enrollment-token-file "$TOKEN_FILE"
+  rm -f "$TOKEN_FILE"
+  say "Remote Node installation finished!"
+  printf '\nVerify on node: /usr/local/lib/h2mp/h2mp-helper doctor --mode agent\nCheck Control Plane: Servers page / h2mp server list\n' >&2
+  exit 0
+fi
+
+# =====================================================================
+# Panel profiles: Standalone, All-in-one, or Control Plane only
+# =====================================================================
+say "H2MP ${VERSION} quick installer (profile: ${PROFILE})."
 HOSTNAME_VALUE="$(ask 'Panel hostname (e.g. panel.example.com): ')"
 HOSTNAME_VALUE="$(printf '%s' "$HOSTNAME_VALUE" | sed 's/\.$//')"
 printf '%s' "$HOSTNAME_VALUE" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$' || die "invalid hostname: $HOSTNAME_VALUE"
@@ -117,7 +205,7 @@ for url in https://api.ipify.org https://ipv4.icanhazip.com https://ifconfig.me/
 done
 if [ -z "$PUBLIC_IPV4" ] && [ "$WIZARD_DETECTS_IPV4" = yes ]; then PUBLIC_IPV4="$local_src4"; fi
 if [ -z "$PUBLIC_IPV4" ]; then
-  PUBLIC_IPV4="$(ask 'Public IPv4 address of this server (leave empty only if DNS is already configured; type none to skip): ')"
+  PUBLIC_IPV4="$(ask 'Public IPv4 address of this server (or type none to skip DNS record creation): ')"
   [ "$PUBLIC_IPV4" = "none" ] && PUBLIC_IPV4=""
   if [ -n "$PUBLIC_IPV4" ] && ! is_public_ipv4 "$PUBLIC_IPV4"; then die "invalid public IPv4 address: $PUBLIC_IPV4"; fi
 fi
@@ -130,21 +218,17 @@ if [ -n "$v6_src" ] && ! printf '%s' "$v6_src" | grep -Eiq '^(::1$|::|fe80:|fc|f
   fi
 fi
 
-# ---- download, verify and extract the signed bundle ----
-WORK_DIR="$(mktemp -d /root/h2mp-install.XXXXXX)"
-chmod 0700 "$WORK_DIR"
+# ---- download, verify and extract the signed standalone bundle ----
 say "Downloading signed release ${VERSION}..."
-curl -fsSL --retry 3 --connect-timeout 20 -o "$WORK_DIR/$TAR_NAME" \
-  "https://github.com/${REPO}/releases/download/${TAG}/${TAR_NAME}"
-actual_sha="$(sha256sum "$WORK_DIR/$TAR_NAME" | awk '{print $1}')"
-[ "$actual_sha" = "$TAR_SHA256" ] || die "release archive checksum mismatch (got $actual_sha)"
-tar -xzf "$WORK_DIR/$TAR_NAME" -C "$WORK_DIR"
-BUNDLE="$WORK_DIR/$BUNDLE_NAME"
+curl -fsSL --retry 3 --connect-timeout 20 -o "$WORK_DIR/$STANDALONE_TAR" \
+  "https://github.com/${REPO}/releases/download/${TAG}/${STANDALONE_TAR}"
+actual_sha="$(sha256sum "$WORK_DIR/$STANDALONE_TAR" | awk '{print $1}')"
+[ "$actual_sha" = "$STANDALONE_TAR_SHA256" ] || die "release archive checksum mismatch (got $actual_sha)"
+tar -xzf "$WORK_DIR/$STANDALONE_TAR" -C "$WORK_DIR"
+BUNDLE="$WORK_DIR/$STANDALONE_BUNDLE"
 [ -x "$BUNDLE/bin/h2mp-wizard" ] || die "bundle is missing bin/h2mp-wizard"
-printf '%s\n' "$PUBKEY_HEX" > "$WORK_DIR/trusted-release.pub"
-chmod 0644 "$WORK_DIR/trusted-release.pub"
 say "Verifying bundle signature and artifact integrity..."
-"$BUNDLE/bin/h2mp" update verify --bundle "$BUNDLE" --public-key "$WORK_DIR/trusted-release.pub" >/dev/null
+"$BUNDLE/bin/h2mp" update verify --bundle "$BUNDLE" --public-key "$PUBFILE" >/dev/null
 ( cd "$BUNDLE" && sha256sum -c SHA256SUMS >/dev/null )
 
 # ---- build the exact answers for the guided wizard's prompts ----
@@ -169,19 +253,20 @@ chmod 0600 "$ANSWERS_FILE"
 } > "$ANSWERS_FILE"
 
 # ---- run the guided installer unattended (only Let's Encrypt staging is opt-in) ----
-WIZARD_ARGS=(install --profile standalone --bundle "$BUNDLE"
-  --public-key "$WORK_DIR/trusted-release.pub"
+WIZARD_ARGS=(install --profile "$PROFILE" --bundle "$BUNDLE"
+  --public-key "$PUBFILE"
   --hostname "$HOSTNAME_VALUE" --email "$EMAIL_VALUE"
   --no-firewall --yes --cf-token-env H2MP_CF_TOKEN)
 if [ "${H2MP_STAGING:-0}" = "1" ]; then
   WIZARD_ARGS+=(--staging)
 fi
-say "Installing H2MP on ${HOSTNAME_VALUE} (this takes a couple of minutes)..."
+say "Installing H2MP (${PROFILE}) on ${HOSTNAME_VALUE} (this takes a couple of minutes)..."
 H2MP_CF_TOKEN="$CF_TOKEN" "$BUNDLE/bin/h2mp-wizard" "${WIZARD_ARGS[@]}" < "$ANSWERS_FILE"
 unset CF_TOKEN ADMIN_PASSWORD ADMIN_PASSWORD_CONFIRM
 
 cat > /root/h2mp-install-summary.txt <<EOF
 H2MP ${VERSION} installation completed
+Profile: ${PROFILE}
 Panel URL: https://${HOSTNAME_VALUE}/
 Username: owner
 Password: the admin password you entered during installation
@@ -190,4 +275,8 @@ Services: systemctl status h2mp-helper h2mp-authd h2mp-server h2mp-agent
 EOF
 chmod 0600 /root/h2mp-install-summary.txt
 say "Installation finished!"
-printf '\nOpen:    https://%s/\nLogin:   owner  (password you entered)\nVerify:  /usr/local/lib/h2mp/h2mp-helper doctor\n' "$HOSTNAME_VALUE" >&2
+if [ "$PROFILE" = "control-plane" ]; then
+  printf '\nOpen:    https://%s/\nLogin:   owner  (password you entered)\nProfile: Control Plane only (no local Agent/Core; panel port 8443 ready for remote nodes)\nVerify:  /usr/local/lib/h2mp/h2mp-helper doctor\n' "$HOSTNAME_VALUE" >&2
+else
+  printf '\nOpen:    https://%s/\nLogin:   owner  (password you entered)\nProfile: %s\nVerify:  /usr/local/lib/h2mp/h2mp-helper doctor\n' "$HOSTNAME_VALUE" "$PROFILE" >&2
+fi
