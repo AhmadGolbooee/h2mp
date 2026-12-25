@@ -110,172 +110,35 @@ or unit.
 
 ---
 
-## 4. Simplest installation — Standalone (copy and paste)
+## 4. Simplest installation — one command
 
-This walkthrough installs the panel with a Let's Encrypt certificate issued via
-Cloudflare DNS-01. Replace `panel.example.com`, `admin@example.com` and the
-file paths with your own values.
-
-### Step 1 — Install the prerequisite and inspect the server
+On a fresh supported server (Ubuntu 22.04/24.04, Debian 12+ or Rocky/RHEL-family 9, amd64), log in over SSH and run:
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y nftables
-/usr/sbin/nft --version
+curl -fsSL https://raw.githubusercontent.com/AhmadGolbooee/h2mp/master/install.sh | sudo bash
 ```
 
-### Step 2 — Download and extract the signed bundle
+The script asks for only four things:
 
-Copy or download `h2mp-1.0.0-m13.2-linux-amd64.tar.gz` (and the trusted
-release public key file) to the server, then extract it:
+1. Panel hostname (for example `panel.example.com`)
+2. Email address for Let's Encrypt
+3. New admin password (at least 12 characters, entered twice, hidden)
+4. Cloudflare API token (hidden; needs Zone:Read + DNS:Edit)
 
-```bash
-tar -xzf h2mp-1.0.0-m13.2-linux-amd64.tar.gz
-cd h2mp-1.0.0-m13.2-linux-amd64
-ls bin
-# Expected binaries: h2mp h2mp-agent h2mp-authd h2mp-helper h2mp-server h2mp-wizard
-```
+It then automatically installs `nftables` and basic prerequisites if needed,
+downloads and verifies the signed standalone bundle `1.0.0-m13.2`, creates or
+verifies the Cloudflare A record when a public IPv4 address is detected, issues
+the panel TLS certificate through Let's Encrypt DNS-01, configures HTTPS +
+HTTP redirect and the remote Agent gateway, starts the services and runs
+`h2mp-helper doctor`.
 
-Verify the bundle before running it. Obtain the release public key from a
-separate trusted channel and pass it explicitly; do not trust the copy of
-`public.key` inside the bundle on its own.
+When it finishes, open **`https://<your-hostname>/`** and log in as **`owner`**
+with the admin password you entered. Open TCP `80`, `443` and `8443` in your
+provider firewall.
 
-```bash
-./bin/h2mp update verify \
-  --bundle "$PWD" \
-  --public-key /path/to/trusted-release.pub
-```
-
-(`h2mp update verify` checks the Ed25519 manifest signature and every artifact
-hash/size/mode. `sha256sum -c SHA256SUMS` is an independent hash check.)
-
-### Step 3 — Run the guided installer
-
-The installer needs your Cloudflare API token. Read it with hidden input so it
-is not saved in shell history, and pass it by environment variable — never as a
-command-line argument.
-
-```bash
-read -rsp 'Cloudflare API token: ' H2MP_CF_TOKEN; echo
-export H2MP_CF_TOKEN
-
-sudo --preserve-env=H2MP_CF_TOKEN ./bin/h2mp-wizard install \
-  --profile standalone \
-  --bundle "$PWD" \
-  --public-key /path/to/trusted-release.pub \
-  --hostname panel.example.com \
-  --email admin@example.com \
-  --staging \
-  --no-firewall \
-  --cf-token-env H2MP_CF_TOKEN
-
-unset H2MP_CF_TOKEN
-```
-
-**Why `--staging`?** It uses the Let's Encrypt staging service, which is what
-the automated acceptance tested. The browser will show an untrusted-certificate
-warning for a staging certificate. For a real, browser-trusted certificate on
-a real domain, omit `--staging` (production Let's Encrypt issuance is
-implemented but was **not verified** in the acceptance campaign — test it on a
-disposable hostname first). `--no-firewall` skips the optional H2MP firewall
-stage; open TCP 80/443/8443 in your cloud provider's firewall/security group
-yourself (the firewall stage is not verified end-to-end in acceptance).
-
-**What the wizard does and asks:**
-
-1. Checks the platform, the signed bundle and that `nftables` is installed.
-   It installs the `h2mp-helper` binary from the verified bundle automatically
-   — no manual copy is needed.
-2. Installs H2MP, creates the `owner` administrator and starts the services.
-3. Rotates the one-time starter password: when prompted
-   `new admin password (rotates the one-time credential)`, type a strong
-   password for the `owner` account (the input is visible on this console, so
-   use a private SSH session and configure SSH safely first). Remember this
-   password for the web login.
-4. Runs a live Cloudflare zone check, then asks about DNS records:
-   - If the server has a public IPv4 address, answer **`y`** to
-     `Create/verify DNS A record ...` so the wizard creates/updates the A record
-     through Cloudflare (or answer `n` and create the A record manually).
-   - For `Proxy the panel hostname through the Cloudflare edge?`, answer
-     **`n`** for a direct Cloudflare-DNS-only panel. If you answer `y`, you
-     must also configure Cloudflare SSL/TLS to **Full (strict)** and type
-     `full-strict` when the wizard asks for explicit acknowledgement.
-   - AAAA records are offered only when a public IPv6 address and outbound IPv6
-     connectivity are detected; otherwise IPv6 is skipped safely.
-5. Issues the panel certificate with DNS-01 and writes the TLS files.
-   - Press Enter to accept the HTTPS listen port **`443`**.
-   - Press Enter for trusted proxy CIDRs unless the panel is behind a reverse
-     proxy.
-6. Verifies HTTPS locally, starts the remote Agent gateway on port 8443 and
-   runs `h2mp-helper doctor`.
-
-If anything fails, fix the reported problem and run the same command again:
-the wizard saves its progress in `/var/lib/h2mp/wizard-state.json` and resumes
-without repeating completed stages.
-
-### Step 4 — Verify the installation
-
-```bash
-sudo /usr/local/lib/h2mp/h2mp-helper doctor
-systemctl is-active h2mp-helper h2mp-authd h2mp-server h2mp-agent
-ss -ltnup | grep -E ':(80|443|8443)\b'
-curl -sk https://127.0.0.1/healthz
-```
-
-`doctor` should report all checks as `PASS`. The HTTPS health request should
-return `200`; `http://127.0.0.1/healthz` should return `308` redirecting to
-HTTPS.
-
-> Control Plane only uses the same command with
-> `--profile control-plane`; the wizard automatically installs the panel-only
-> layout (no `h2mp-agent` service or Hysteria core). Remote Node uses the agent
-> bundle and the enrollment steps in [section 9](#9-enroll-remote-nodes).
-
-### Other profiles — one-line differences
-
-```bash
-# Control Plane only (panel + remote Agent gateway; no local Hysteria/Agent)
-sudo --preserve-env=H2MP_CF_TOKEN ./bin/h2mp-wizard install \
-  --profile control-plane --bundle "$PWD" \
-  --public-key /path/to/trusted-release.pub \
-  --hostname cp.example.com --email admin@example.com \
-  --staging --no-firewall --cf-token-env H2MP_CF_TOKEN
-
-# All-in-one (same full stack as standalone, explicit profile name)
-sudo --preserve-env=H2MP_CF_TOKEN ./bin/h2mp-wizard install \
-  --profile all-in-one --bundle "$PWD" \
-  --public-key /path/to/trusted-release.pub \
-  --hostname panel.example.com --email admin@example.com \
-  --staging --no-firewall --cf-token-env H2MP_CF_TOKEN
-```
-
-For Control Plane only, remember to open TCP `80`, `443` and `8443` in your
-provider firewall, because there is no local Agent to apply the H2MP firewall
-stage.
-
-### No-domain or loopback-only test installation
-
-If you do not have a domain/Cloudflare token yet and only want to try H2MP
-locally, skip TLS and use an SSH tunnel:
-
-```bash
-sudo ./bin/h2mp-wizard install \
-  --profile standalone --bundle "$PWD" \
-  --public-key /path/to/trusted-release.pub \
-  --no-tls --no-firewall
-```
-
-Then access `http://127.0.0.1:8080` through an SSH tunnel from your computer:
-
-```bash
-ssh -L 18080:127.0.0.1:8080 your-user@your-server
-# Open http://localhost:18080 in your browser.
-```
-
-The panel refuses plain HTTP on a non-loopback address; do not expose port
-8080 to the internet.
-
----
+- **Staging test first:** `curl -fsSL https://raw.githubusercontent.com/AhmadGolbooee/h2mp/master/install.sh | sudo env H2MP_STAGING=1 bash` (staging certificates are not browser-trusted; omit for a real trusted certificate).
+- **No domain or manual DNS/offline steps:** see [`implementation/docs/standalone-installation.md`](implementation/docs/standalone-installation.md) and [`implementation/docs/installer-wizard.md`](implementation/docs/installer-wizard.md).
+- **Control Plane only, All-in-one and Remote Node profiles:** the same script handles Standalone; other profiles and manual helper/wizard commands are documented in [`implementation/docs/standalone-installation.md`](implementation/docs/standalone-installation.md), [`implementation/docs/installer-wizard.md`](implementation/docs/installer-wizard.md) and the [Centralized deployment guide](docs/deployment/centralized-server.md).
 
 ## 5. Manual installer flow (advanced/offline fallback)
 
