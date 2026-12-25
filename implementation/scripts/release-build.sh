@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 
-VERSION="${H2MP_RELEASE_VERSION:-1.0.0-m13.2}"
+VERSION="${H2MP_RELEASE_VERSION:-1.0.0-m13.3}"
 CHANNEL="${H2MP_RELEASE_CHANNEL:-standalone}"
 MIN_VERSION="${H2MP_MIN_VERSION:-1.0.0-m10}"
 OUT="${H2MP_RELEASE_OUT:-$ROOT/dist/release}"

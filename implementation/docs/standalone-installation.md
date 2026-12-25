@@ -1,6 +1,6 @@
 # Standalone Installation and Uninstall
 
-Release candidate: **`1.0.0-m13.2`** (Linux amd64; schema 12).
+Release candidate: **`1.0.0-m13.3`** (Linux amd64; schema 12).
 
 The recommended path is the guided `h2mp-wizard` inside the signed bundle.
 The main installation walkthrough is in the root
@@ -31,7 +31,7 @@ A release consists of:
 release public key through a separate trusted channel and pass it explicitly
 with `--public-key`.
 
-The current `1.0.0-m13.2` candidate is signed with a disposable campaign Ed25519
+The current `1.0.0-m13.3` candidate is signed with a disposable campaign Ed25519
 test key; production signing-key generation, custody and ceremony remain
 owner-controlled (`release-ceremony.md`). For build/verification commands see
 `release-artifacts.md`.
@@ -58,8 +58,8 @@ Extract the standalone bundle and run its wizard as root:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y nftables
-tar -xzf h2mp-1.0.0-m13.2-linux-amd64.tar.gz
-cd h2mp-1.0.0-m13.2-linux-amd64
+tar -xzf h2mp-1.0.0-m13.3-linux-amd64.tar.gz
+cd h2mp-1.0.0-m13.3-linux-amd64
 read -rsp 'Cloudflare API token: ' H2MP_CF_TOKEN; echo
 export H2MP_CF_TOKEN
 sudo --preserve-env=H2MP_CF_TOKEN ./bin/h2mp-wizard install \
@@ -260,7 +260,7 @@ A default uninstall followed by a reinstall of the same release reuses the
 preserved database/master key/configs without resetting Owner credentials or
 bootstrap state. For full clean-host recovery see `backup-and-recovery.md`.
 
-## 8. Verification status for `1.0.0-m13.2`
+## 8. Verification status for `1.0.0-m13.3`
 
 Real-VM acceptance on disposable Ubuntu 24.04 WSL2 VMs with real Cloudflare and
 Let's Encrypt staging passed for P1 standalone, P2 control-plane (panel-only),

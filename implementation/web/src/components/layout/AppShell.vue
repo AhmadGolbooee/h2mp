@@ -21,11 +21,13 @@ interface NavItem { label: string; to: string; icon: string; permission?: string
 interface NavSection { label: string; items: NavItem[] }
 
 const navSections: NavSection[] = [
-  { label: 'Overview', items: [{ label: 'Dashboard', to: '/', icon: 'dashboard' }] },
+  { label: 'Overview', items: [{ label: 'Dashboard', to: '/', icon: 'dashboard' }, { label: 'Setup wizard', to: '/onboarding', icon: 'operations' }] },
   {
     label: 'Access',
     items: [
       { label: 'Users', to: '/users', icon: 'users', permission: 'user:read' },
+      { label: 'Access profiles', to: '/access-profiles', icon: 'groups', permission: 'profile:read' },
+      { label: 'Auth policies', to: '/auth-policies', icon: 'shield', permission: 'policy:read' },
       { label: 'Groups', to: '/groups', icon: 'groups', permission: 'user:read' },
       { label: 'Subscriptions', to: '/subscriptions', icon: 'subscription', permission: 'subscription:read' },
       { label: 'Subscription plans', to: '/plans', icon: 'plans', permission: 'subscription:read' },
@@ -118,7 +120,9 @@ interface Command { label: string; hint?: string; icon: string; run: () => void;
 const commands = computed<Command[]>(() => {
   const list: Command[] = [
     { label: 'Open dashboard', icon: 'dashboard', run: () => router.push('/'), keywords: 'home overview' },
+    { label: 'Open setup wizard', icon: 'operations', run: () => router.push('/onboarding'), keywords: 'onboarding install instance profile subscription' },
     { label: 'Create user', icon: 'users', run: () => router.push({ path: '/users', query: { new: '1' } }), permission: 'user:write', keywords: 'new client' },
+    { label: 'Open access profiles', icon: 'groups', run: () => router.push('/access-profiles'), permission: 'profile:read', keywords: 'profile instance link template' },
     { label: 'Create subscription', icon: 'subscription', run: () => router.push({ path: '/subscriptions', query: { new: '1' } }), permission: 'subscription:write', keywords: 'token' },
     { label: 'Open subscription plans', icon: 'plans', run: () => router.push('/plans'), permission: 'subscription:read' },
     { label: 'Open servers & agents', icon: 'monitor', run: () => router.push('/servers'), permission: 'server:read', keywords: 'nodes enrollment agents' },

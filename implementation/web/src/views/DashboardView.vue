@@ -237,6 +237,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <div class="alert-banner mb-4 row-between">
+      <span>New installation? Use the <strong>Setup wizard</strong> to create and verify your first instance, access profile, client user and subscription through the panel.</span>
+      <router-link to="/onboarding" class="btn btn-sm btn-primary">Open setup wizard</router-link>
+    </div>
+
     <div v-if="error" class="alert-banner danger mb-4">
       {{ error }}
       <span v-if="stale" class="small"> · showing last known data from {{ formatRelative(lastUpdated) }}</span>

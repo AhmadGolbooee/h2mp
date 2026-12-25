@@ -1,10 +1,10 @@
-# H2MP 1.0.0-m13.2 Release Candidate Notes — Hardening, Guided Installer and Release Preparation
+# H2MP 1.0.0-m13.3 Release Candidate Notes — Web-First Management, Guided Installer and Hardening
 
 ## Release identifier and status
 
-- **Version:** `1.0.0-m13.2`
-- **Channel:** `standalone` (`h2mp-1.0.0-m13.2-linux-amd64`) and `agent`
-  (`h2mp-agent-1.0.0-m13.2-linux-amd64`), Linux `amd64`.
+- **Version:** `1.0.0-m13.3`
+- **Channel:** `standalone` (`h2mp-1.0.0-m13.3-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m13.3-linux-amd64`), Linux `amd64`.
 - **Schema:** 12.
 - **Status:** local release candidate prepared for evaluation — **not
   published**. No Git tag, GitHub release or upload was created.
@@ -16,7 +16,50 @@
   (`h2mp-wizard`) and release-preparation work below. Published tags
   `v1.0.0-m11` and `v1.0.0-m11.1` remain unchanged.
 
-## What changed in 1.0.0-m13.2
+## What changed in 1.0.0-m13.3 (web-first management and product fixes)
+
+- **Web Panel onboarding (`/onboarding`):** setup wizard verifies from server
+  state: trusted panel TLS/DNS, default Hysteria instance creation (HTTP auth
+  callback, auto trusted certificate, auto access-profile link), access profile
+  management, first client user, subscription generation and connectivity
+  diagnostics. Dashboard banner + sidebar entry + command palette.
+- **Access profiles in the Web Panel:** new `Access → Access profiles` page
+  creates/edits/deletes profiles, links instances, edits client templates and
+  formats, sets default. The default profile is created and linked
+  automatically when a new instance is created, with a populated template and
+  subscription formats.
+- **Auth-mode source of truth fixed:** applying a config revision now persists
+  the actual auth mode from the active config document; read paths
+  (`ListInstances`, `GetInstance`, `GetInstanceStatus`) reconcile stale
+  metadata from the active configuration. New-instance UI defaults to HTTP auth
+  callback (platform managed); `static_password` is no longer the default path.
+- **Automatic trusted-certificate selection:** creating an instance or saving a
+  config revision automatically selects the newest valid non-self-signed
+  certificate in inventory whose SANs cover all required instance SANs
+  (unassigned or assigned to the same instance). Assigned certificates are
+  recorded on apply and renewal reassigns them automatically. Manual
+  certificate assignment remains available in the Certificates page.
+- **Automatic pin management for subscriptions:** self-signed fallback
+  instances automatically use the current active certificate fingerprint as
+  `pinSHA256` (so pins never go stale after re-apply/renewal); when a trusted
+  certificate is active, stale pins are dropped so URI/Clash/sing-box/JSON all
+  verify TLS normally.
+- **Connectivity diagnostics API/UI:** new
+  `GET /api/v1/instances/{id}/diagnostics` and instance-detail diagnostics card
+  distinguish active config, local UDP listener/service, auth mode, DNS, TLS
+  trust, access-profile linkage, local H2MP-managed `inet h2mp` firewall state,
+  and an explicit **unverified** provider/network firewall check. A local
+  listener is never claimed to prove external UDP reachability.
+- **One-command installer updated:** `install.sh` handles all four profiles,
+  verifies the signed manifest with the pinned release public key (no tar hash
+  pinning required), configures H2MP local firewall rules for standalone/
+  all-in-one, prints the onboarding URL, and documents provider firewall
+  limitations. `1.0.0-m13.3` is prepared locally; not published.
+- **Regression tests:** auto trusted-cert selection, default-profile auto-link,
+  auth-mode reconciliation, diagnostics semantics, automatic self-signed pin
+  and trusted-cert pin removal; frontend build/typecheck plus existing tests.
+
+## What changed in 1.0.0-m13.2 (guided installer baseline)
 
 - **Guided installer (`h2mp-wizard`) in both signed bundles:** `bin/h2mp-wizard`
   is built, signed, verified and installed to `/usr/local/bin/h2mp-wizard`.

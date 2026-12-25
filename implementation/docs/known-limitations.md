@@ -1,7 +1,7 @@
-# H2MP Known Limitations and Accepted Scope (1.0.0-m13.2)
+# H2MP Known Limitations and Accepted Scope (1.0.0-m13.3)
 
 This document records the known limitations, residual risks and owner-controlled
-items for the `1.0.0-m13.2` release candidate (M13 hardening baseline plus the
+items for the `1.0.0-m13.3` release candidate (M13 hardening baseline plus the
 guided installer/remediation work). It is the canonical limitation register
 referenced by the release-readiness reports and documentation sign-off
 checklist.
@@ -28,7 +28,7 @@ checklist.
 
 - **Verified matrix:** Linux amd64 on Ubuntu 24.04, Ubuntu 22.04, Debian 12 and
   Rocky Linux 9 under WSL2 systemd environments (see `platform-support.md`).
-  The `1.0.0-m13.2` guided-installer acceptance additionally ran P1/P2/P3/P4,
+  The `1.0.0-m13.3` guided-installer acceptance additionally ran P1/P2/P3/P4,
   resume, nftables preflight and real Cloudflare A/AAAA checks on disposable
   clean Ubuntu 24.04 amd64 WSL2 VMs with real Cloudflare and Let's Encrypt
   staging (`research/installer-remediation-evidence/`).
@@ -80,7 +80,7 @@ checklist.
 
 ## 4. Release signing and provenance
 
-- **Production signing key ceremony NOT EXECUTED.** The `1.0.0-m13.2` release
+- **Production signing key ceremony NOT EXECUTED.** The `1.0.0-m13.3` release
   candidate is built with a disposable campaign Ed25519 key outside the
   repository; its public key and artifact hashes are recorded in the release
   preparation evidence/report. Production key generation, offline/HSM-like
@@ -89,7 +89,7 @@ checklist.
   rehearsal candidates (`1.0.0-m13` / `1.0.0-m13.1`) used earlier clean source
   commits and are superseded by this candidate.
 - **Not published:** no tag, GitHub release, upload, push or deployment was
-  performed for `1.0.0-m13.2`. Tags `v1.0.0-m11` and `v1.0.0-m11.1` remain
+  performed for `1.0.0-m13.3`. Tags `v1.0.0-m11` and `v1.0.0-m11.1` remain
   unchanged. No production VPS or production credentials/databases were used.
 
 ## 5. Upgrade, backup and disaster recovery
@@ -154,6 +154,21 @@ checklist.
   retry/backoff/dead-letter and test-send (G-B21/PANEL-14 P1 minimal). Email,
   full notification catalogue, templates and routing remain P2/post-MCPR
   backlog; see `m13-hardening-implementation.md`.
+- **Web-panel management scope (`1.0.0-m13.3`):** Access profiles, auth
+  policies, onboarding/setup wizard and per-instance connectivity diagnostics
+  are available in the Web Panel. Auth mode metadata is reconciled from the
+  active config; trusted certificates are auto-selected for new/re-saved config
+  revisions and pins are managed automatically (current fingerprint for
+  self-signed fallback; removed when a trusted certificate is active).
+  Control-plane host self-upgrade and uninstall remain privileged helper CLI
+  maintenance (no unprivileged panel self-upgrade API). Remote Agent update
+  bundle upload/plans and webhook notification channels have backend APIs but
+  no dedicated UI page yet. See `web-panel-capability-matrix.md`.
+- **Provider/network firewall:** the panel can manage H2MP-owned local `inet
+  h2mp` rules but cannot inspect/modify a VPS provider firewall; diagnostics
+  explicitly reports external UDP reachability as unverified and never treats a
+  local listener or outbound-only `egress_guard` table as proof of inbound
+  reachability.
 - **ACME/DNS:** HTTP-01 remains verified against a mock CA. DNS-01 is
   implemented with the encrypted Cloudflare provider adapter and the guided
   installer; the 2026-12-25 remediation acceptance verified real Cloudflare

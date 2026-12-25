@@ -2,13 +2,13 @@
 
 `h2mp-wizard` is the unprivileged guided installer orchestrator delivered by
 the installer-automation campaign (`research/installer-automation-spec.md`,
-G-2) and included in the `1.0.0-m13.2` release candidate bundles. It drives
+G-2) and included in the `1.0.0-m13.3` release candidate bundles. It drives
 **only existing interfaces** — `h2mp-helper` install/upgrade/doctor verbs, the
 loopback panel API, and the `h2mp` CLI — and holds no install logic of its own.
 It never performs privileged mutation outside the helper verbs, and it never
 runs a parallel install engine. The release build stamps the binary's version
 with `-X main.version=<release version>`; `h2mp-wizard version` reports the
-bundle release version (`1.0.0-m13.2` for the current candidate).
+bundle release version (`1.0.0-m13.3` for the current candidate).
 
 ## 1. Commands
 
@@ -174,6 +174,22 @@ CP, stage 3 wires the remote Agent Gateway (`H2MP_SERVE_AGENT_LISTEN` /
 `H2MP_SERVE_AGENT_CA_DIR`), verifies the listener, and the firewall stage
 opens TCP 8443, so P3 needs no manual flags-file edits. `/var/lib/h2mp/agent-ca`
 is allowed by the helper's `checkNoForeignFiles` upgrade check.
+
+## 5.1 Web Panel onboarding after install
+
+After the wizard finishes, open `https://<hostname>/` and use **Setup wizard**
+(`/onboarding`, also linked from the Dashboard). It verifies panel TLS/DNS,
+creates a default HTTP-auth-callback Hysteria instance (auto trusted
+certificate selection + auto default access-profile link), walks through the
+first client user and subscription, and shows live connectivity diagnostics.
+Routine instance/TLS/profile/user/subscription/firewall/backup operations are
+available in the Web Panel; see `web-panel-capability-matrix.md`.
+
+`install.sh` runs the wizard unattended after asking for the profile and
+required values, configures H2MP-managed local TCP 80/443/8443 rules for
+standalone/all-in-one, and explicitly reminds the operator that VPS provider
+firewall rules (including the instance UDP port) cannot be verified or changed
+from inside the server.
 
 ## 6. Verification status
 

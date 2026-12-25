@@ -25,6 +25,8 @@ const configForm = ref({ listen: ':443', sni_guard: 'strict', sans: '', auth_typ
 const validation = ref<any>(null)
 const validationError = ref('')
 const lastOperation = ref<string>('')
+const diagnostics = ref<any>(null)
+const diagnosticsError = ref('')
 
 const instance = computed(() => view.value?.instance)
 const latestRevision = computed(() => revisions.value[0] || null)
@@ -52,6 +54,11 @@ async function load() {
       }
     }
   } catch (err) { error.value = errorMessage(err) } finally { loading.value = false }
+}
+async function loadDiagnostics() {
+  diagnosticsError.value = ''
+  try { diagnostics.value = await api.get<any>(`/instances/${id.value}/diagnostics`) }
+  catch (err) { diagnosticsError.value = errorMessage(err); diagnostics.value = null }
 }
 async function runAction(actionName: string) {
   if (actionName === 'stop' || actionName === 'restart') {
@@ -109,7 +116,7 @@ async function removeInstance() {
   if (!ok) return
   try { await api.delete(`/instances/${id.value}`); ui.success('Instance decommissioned'); router.push('/instances') } catch (err) { ui.error('Decommission failed', errorMessage(err)) }
 }
-onMounted(load)
+onMounted(async () => { await load(); await loadDiagnostics() })
 </script>
 
 <template>
@@ -188,6 +195,25 @@ onMounted(load)
         </tbody></table></div>
       </div>
 
+      <div class="card mt-4">
+        <div class="card-header"><h2>Connectivity diagnostics</h2><div class="row"><button type="button" class="btn btn-sm" :disabled="busy" @click="loadDiagnostics">Re-run diagnostics</button><router-link to="/firewall" class="btn btn-sm">Firewall rules</router-link><router-link to="/certificates" class="btn btn-sm">Certificates</router-link></div></div>
+        <div class="card-body">
+          <div v-if="diagnosticsError" class="alert-banner danger mb-2">{{ diagnosticsError }}</div>
+          <div v-if="!diagnostics && !diagnosticsError" class="small muted">Running diagnostics…</div>
+          <div v-if="diagnostics" class="stack-sm">
+            <div v-for="check in diagnostics.checks" :key="check.id" class="diag-row">
+              <div class="row-between">
+                <span class="strong small">{{ check.title }}</span>
+                <AppBadge :tone="check.status === 'pass' ? 'success' : (check.status === 'fail' ? 'danger' : 'warning')" :label="check.status" />
+              </div>
+              <div class="small muted">{{ check.detail }}</div>
+              <div v-if="check.action" class="small">→ {{ check.action }}</div>
+            </div>
+            <div class="small muted">Diagnostics never claim a provider/network firewall port is open based only on a local listener; verify UDP reachability from an external client or port checker.</div>
+          </div>
+        </div>
+      </div>
+
       <div class="card mt-4"><div class="card-header"><h2>Instance metadata</h2></div><div class="card-body">
         <dl class="kv-list">
           <dt>Instance ID</dt><dd class="mono">{{ instance.id }}</dd>
@@ -204,4 +230,5 @@ onMounted(load)
 
 <style scoped>
 .small-title { font-size: 16px; line-height: 1.3; }
+.diag-row { border-bottom: 1px solid var(--color-border); padding: 8px 0; }
 </style>

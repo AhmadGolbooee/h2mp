@@ -6,7 +6,7 @@ hardened control panel, manages Hysteria 2 server instances, issues and renews
 TLS certificates through Cloudflare DNS-01, and can manage remote worker nodes
 from one control plane.
 
-**Current release candidate:** `1.0.0-m13.2` (Linux amd64).
+**Current release candidate:** `1.0.0-m13.3` (Linux amd64).
 
 **Status:** local release candidate prepared for evaluation — **not published**.
 The bundles are signed with a disposable campaign Ed25519 test key; the
@@ -79,7 +79,7 @@ public.
   record pointing to the server's public IPv4 address (the wizard can create
   it for you).
 
-> **Testing note:** the `1.0.0-m13.2` installer acceptance was run on clean
+> **Testing note:** the `1.0.0-m13.3` installer acceptance was run on clean
 > disposable Ubuntu 24.04 amd64 WSL2 VMs with real Cloudflare DNS and Let's
 > Encrypt **staging**. Physical/bare-metal hosts, independent hypervisor VMs,
 > arm64 and other distributions are **not verified**. See
@@ -97,10 +97,10 @@ commands there.
 
 | Profile | Use it when | What gets installed | Bundle to download |
 |---|---|---|---|
-| **Standalone** | One server runs the panel and Hysteria 2 instances. This is the most common choice. | Panel + local Agent + Hysteria core + instance units | `h2mp-1.0.0-m13.2-linux-amd64.tar.gz` |
-| **All-in-one** | Same as Standalone, named explicitly for a single host that is both control plane and node. | Same full stack as Standalone | `h2mp-1.0.0-m13.2-linux-amd64.tar.gz` |
-| **Control Plane only** | You want a web panel that only manages separate remote nodes. | Panel only (`h2mp`, `h2mp-helper`, `h2mp-authd`, `h2mp-server`); **no** `h2mp-agent`, **no** Hysteria core, **no** local instance units | `h2mp-1.0.0-m13.2-linux-amd64.tar.gz` |
-| **Remote Node** | You are adding a worker server to an existing Control Plane. | Agent + authd + helper + Hysteria core + instance units; **no** `h2mp-server` | `h2mp-agent-1.0.0-m13.2-linux-amd64.tar.gz` |
+| **Standalone** | One server runs the panel and Hysteria 2 instances. This is the most common choice. | Panel + local Agent + Hysteria core + instance units | `h2mp-1.0.0-m13.3-linux-amd64.tar.gz` |
+| **All-in-one** | Same as Standalone, named explicitly for a single host that is both control plane and node. | Same full stack as Standalone | `h2mp-1.0.0-m13.3-linux-amd64.tar.gz` |
+| **Control Plane only** | You want a web panel that only manages separate remote nodes. | Panel only (`h2mp`, `h2mp-helper`, `h2mp-authd`, `h2mp-server`); **no** `h2mp-agent`, **no** Hysteria core, **no** local instance units | `h2mp-1.0.0-m13.3-linux-amd64.tar.gz` |
+| **Remote Node** | You are adding a worker server to an existing Control Plane. | Agent + authd + helper + Hysteria core + instance units; **no** `h2mp-server` | `h2mp-agent-1.0.0-m13.3-linux-amd64.tar.gz` |
 
 The standalone bundle is used for Standalone, All-in-one and Control Plane
 profiles, and contains the full binary set; the Control Plane profile installs
@@ -133,7 +133,7 @@ For panel profiles (1, 2, 4) the script asks for:
 4. Cloudflare API token (hidden; needs Zone:Read + DNS:Edit)
 
 It then automatically installs `nftables` and basic prerequisites if needed,
-downloads and verifies the signed standalone bundle `1.0.0-m13.2`, creates or
+downloads and verifies the signed standalone bundle `1.0.0-m13.3`, creates or
 verifies the Cloudflare A record when a public IPv4 address is detected, issues
 the panel TLS certificate through Let's Encrypt DNS-01, configures HTTPS +
 HTTP redirect and the remote Agent gateway, starts the services and runs
@@ -245,338 +245,153 @@ check renewals.
 
 ---
 
-## 8. First login, password rotation and initial configuration
+## 8. First login and the Setup wizard (Web Panel)
 
-### Web login
+Open **`https://<your-hostname>/`** and log in as **`owner`** with the admin
+password you entered during installation.
 
-Open **`https://panel.example.com`** (or your SSH tunnel for a `--no-tls`
-install) and log in as user **`owner`** with the admin password you entered
-during the wizard. The wizard already rotated the one-time bootstrap credential
-— there is no default password and the one-time password is no longer valid.
+The Dashboard has an **Open setup wizard** banner (also available as
+**Setup wizard** in the sidebar: `/onboarding`). It verifies each step from
+server state — a step is never marked complete just because a button was
+clicked:
 
-If you used the manual `h2mp-helper install` flow instead of the wizard, read
-the one-time password from `/root/h2mp-admin-secret.txt`, log in once, change
-the password immediately, and delete the file:
+1. **Panel TLS & DNS** — checks that a trusted certificate covers the panel
+   hostname and that DNS resolves; links to Certificates and Firewall.
+2. **Hysteria 2 instance** — one click creates a default instance on UDP `:24443`
+   with **HTTP auth callback (platform managed)** authentication, the panel
+   hostname as TLS SAN, automatic trusted-certificate selection, and automatic
+   linking of the default access profile; it applies the configuration and
+   starts the instance.
+3. **Access profile** — created/linked automatically for a new instance; edit
+   or manage profiles on **Access → Access profiles**.
+4. **Client user** — create the first user in the wizard; the generated
+   credential is shown once.
+5. **Subscription** — generate the user's subscription; the full link/token is
+   shown once and is then viewable/downloadable on **Subscription detail**.
+6. **Connectivity diagnostics** — verifies local UDP listener, auth mode, DNS,
+   TLS trust, access-profile linkage, instance status and local H2MP firewall
+   state. Provider/network firewall reachability is explicitly reported as
+   **unverified** because it cannot be proven from a local listener.
 
-```bash
-read -rsp 'One-time password: ' H2MP_CURRENT_PASSWORD; echo
-read -rsp 'New owner password: ' H2MP_NEW_PASSWORD; echo
-export H2MP_CURRENT_PASSWORD H2MP_NEW_PASSWORD
-/usr/local/bin/h2mp auth login --url https://panel.example.com \
-  --username owner --password-env H2MP_CURRENT_PASSWORD
-/usr/local/bin/h2mp auth change-password \
-  --current-env H2MP_CURRENT_PASSWORD --new-env H2MP_NEW_PASSWORD
-unset H2MP_CURRENT_PASSWORD H2MP_NEW_PASSWORD
-sudo rm -f /root/h2mp-admin-secret.txt
-```
-
-On a machine that trusts the certificate normally (production Let's Encrypt),
-omit `--ca-file`. If you used `--staging` or a private CA, add
-`--ca-file /path/to/ca.pem` to the `auth login` command; on the server the
-certificate chain is `/etc/h2mp/panel-tls/panel.crt` (copy it to a file
-readable by your admin user if you are not running the CLI as root). The CLI
-stores only a non-secret context file and a `0600` session file; passwords are
-never put in command-line arguments.
-
-### First configuration checklist
-
-1. In the panel, confirm **Dashboard/System health** is healthy.
-2. Run `sudo /usr/local/lib/h2mp/h2mp-helper doctor` on the server and resolve
-   any `FAIL` item before continuing.
-3. Back up `/var/lib/h2mp/master.key` to offline storage and create an
-   encrypted backup (section 11).
-4. Create a Hysteria 2 instance (section 10), then an access profile and client
-   user/subscription so users can connect.
+For the manual helper flow, change the bootstrap password from the CLI before
+continuing (the wizard flow already rotates it):
+[`implementation/docs/first-run-setup.md`](implementation/docs/first-run-setup.md).
 
 ---
 
-## 9. Enroll remote nodes
+## 9. Remote nodes (Mode B)
 
-Remote enrollment needs a Control Plane installed with `--profile control-plane`
-(or `all-in-one`/`standalone`, any control plane exposes the gateway) and a
-separate node server running the **agent bundle**.
+1. On the Control Plane open **Servers & agents → Add remote server**, give it a
+   name, then click **Enrollment token** and copy the one-time token.
+2. On the node run the same one-command installer and choose **3) Remote Node**.
+   Paste the Control Plane URL (`https://panel.example.com:8443`) and the token;
+   the installer downloads the signed Agent bundle, self-bootstraps the helper,
+   automatically fetches the Control Plane certificate chain and enrolls over
+   mTLS. No SSH certificate copying is needed.
+3. The node appears **Online** in **Servers & agents**. Use **Revoke** /
+   **Decommission** in the panel to invalidate an Agent immediately.
 
-### On the Control Plane
-
-Log in through the panel UI and create an API key with the scopes
-`server:read`, `server:write`, `enrollment:create`, `instance:read` (or use the
-CLI as shown). Save the key in a root-only file; it is shown once.
-
-```bash
-# CLI alternative: log in first as in section 8, then create the API key.
-h2mp apikey create --name node-enroll \
-  --scopes "server:read,server:write,enrollment:create,instance:read" \
-  --secret-fd 3 3>/root/node-enroll.key
-chmod 600 /root/node-enroll.key
-
-export H2MP_API_KEY="$(cat /root/node-enroll.key)"
-sudo --preserve-env=H2MP_API_KEY /usr/local/bin/h2mp-wizard enroll \
-  --url https://127.0.0.1 \
-  --api-key-env H2MP_API_KEY \
-  --server node1 --ttl 900
-unset H2MP_API_KEY
-```
-
-The command prints a **one-time enrollment token**. Copy it securely to the
-node (never put it in shell history or logs). Also copy the Control Plane TLS
-certificate chain to the node:
-
-```bash
-# On the Control Plane (or from your workstation):
-sudo cat /etc/h2mp/panel-tls/panel.crt > /root/h2mp-cp-ca.pem
-scp /root/h2mp-cp-ca.pem your-user@node.example.com:/root/h2mp-cp-ca.pem
-```
-
-### On the Remote Node
-
-Install `nftables`, extract the **agent** bundle, put the token in a `0600`
-file and run the node-side enrollment:
-
-```bash
-sudo apt-get update && sudo apt-get install -y nftables
-tar -xzf h2mp-agent-1.0.0-m13.2-linux-amd64.tar.gz
-cd h2mp-agent-1.0.0-m13.2-linux-amd64
-
-# Save the one-time token without echoing it into shell history:
-read -rsp 'Enrollment token: ' H2MP_ENROLL_TOKEN; echo
-printf '%s' "$H2MP_ENROLL_TOKEN" > /root/enrollment-token
-chmod 600 /root/enrollment-token
-unset H2MP_ENROLL_TOKEN
-chmod 644 /root/h2mp-cp-ca.pem
-
-sudo ./bin/h2mp-wizard enroll --node-side \
-  --bundle "$PWD" \
-  --public-key /path/to/trusted-release.pub \
-  --control-plane https://panel.example.com:8443 \
-  --cp-ca-file /root/h2mp-cp-ca.pem \
-  --enrollment-token-file /root/enrollment-token
-
-rm -f /root/enrollment-token
-sudo /usr/local/lib/h2mp/h2mp-helper doctor --mode agent
-```
-
-`enroll --node-side` verifies the agent bundle, self-bootstraps the helper from
-it, installs the node and enrolls the agent on first start. The node makes only
-outbound mTLS connections to the Control Plane on port 8443.
-
-Verify in the panel under **Servers** (or `h2mp server list`) that `node1` is
-online and run `h2mp server health --id <server-id>`. Revoke a node from the
-Servers page or via the API; revocation takes effect immediately on subsequent
-gateway requests. To re-enroll, the server must not already have an active
-enrolled agent (a second enrollment token request returns `409`).
+The agent bundle contains no `h2mp-server`; nodes open no inbound Agent port
+and connect outbound to TCP `8443`. Detailed mode B/PostgreSQL notes:
+[`docs/deployment/centralized-server.md`](docs/deployment/centralized-server.md).
 
 ---
 
-## 10. Create and operate Hysteria 2 instances
+## 10. Instances, TLS, profiles, users and subscriptions — all in the panel
 
-After logging in with the CLI (section 8), create a configuration file for one
-instance. Replace `vpn.example.com` with a hostname covered by your certificate
-(or keep the default platform-generated instance certificate behavior — see
-[`implementation/docs/standalone-configuration.md`](implementation/docs/standalone-configuration.md)),
-and replace the password placeholder.
+### Instances and authentication
 
-```bash
-cat > /root/instance.yaml <<'YAML'
-listen: ":24443"
-tls:
-  sni_guard: strict
-  sans: ["vpn.example.com"]
-auth:
-  type: password
-  password: replace-with-a-strong-password
-traffic_stats_port: 29031
-YAML
-chmod 600 /root/instance.yaml
+Open **Infrastructure → Instances → New instance**. The default/approved
+template uses **HTTP auth callback (platform managed)**; this is the required
+mode for panel-managed users and quotas. Save the configuration as a revision,
+then in **Config revisions** click **Apply** and wait for the operation to
+finish; the instance becomes **Running**. If the instance is stopped, use
+**Start** only after an active configuration exists.
 
-h2mp instance create --name edge --config-file /root/instance.yaml
-# Copy the instance id from the output, then apply the initial config:
-h2mp config apply --instance <instance-id> --generation 1 --yes --wait
-```
+**Do not select `Static password` for normal panel users** — that mode ignores
+panel user credentials. The instance list, detail page, API and active config
+now always agree on the actual authentication mode (existing stale metadata is
+reconciled from the active configuration).
 
-Applying the configuration starts the instance:
-`h2mp-instance@edge.service` becomes active and enabled, and the pinned
-Hysteria process listens on UDP `24443` (and the loopback stats port `29031`).
-Open the chosen UDP port in your provider firewall.
+### Trusted TLS certificates and automatic selection
 
-Common operations:
+- When a valid trusted certificate in the **Certificates** inventory covers all
+  TLS SANs of an instance, saving/applying a configuration revision
+  automatically selects and uses that certificate (for example the
+  Let's Encrypt panel certificate for the same hostname). No manual fingerprint
+  calculation or pin entry is required.
+- For an existing deployed instance, open **Certificates → Assign**, pick the
+  compatible certificate, **Preview assignment** and **Confirm assignment**
+  (certificate-only hot reload; no restart). New config revisions also pick the
+  trusted certificate automatically.
+- Certificate renewal updates the assigned certificate automatically.
+- Self-signed certificates remain a fallback only: URI/JSON subscriptions
+  automatically pin the **current** certificate fingerprint (pins update on
+  every re-apply/renewal), while Clash/sing-box clients require a trusted
+  certificate because those formats cannot carry a pin.
 
-```bash
-h2mp instance list
-h2mp instance status --id <instance-id>
-h2mp instance stop --id <instance-id> --wait
-h2mp instance start --id <instance-id> --wait
-h2mp instance restart --id <instance-id> --wait
-h2mp instance delete --id <instance-id> --yes   # instance must be stopped
+### Access profiles, users and subscriptions
 
-# For a later configuration change: validate, apply the new generation, wait.
-h2mp config validate --instance <instance-id> --file /root/instance.yaml --against active
-h2mp config apply --instance <instance-id> --generation <n> --yes --wait
-h2mp config rollback --instance <instance-id> --generation <n> --yes --wait
-```
+- **Access → Access profiles** creates/edits/deletes profiles, links one or
+  more Hysteria instances, edits the client template (`name`, `server`, `sni`,
+  `alpn`, `pin_sha256`), chooses subscription formats and sets the default
+  profile. New instances are linked to the default profile automatically.
+- **Access → Users** creates client users with generated credentials; the
+  access-profile dropdown lists the profiles you created. The generated secret
+  is shown once.
+- **Access → Subscriptions** creates the user's subscription and shows the
+  token/link once. **Subscription detail** renders URI, Clash, sing-box and JSON
+  previews, QR code, rotation and revocation. The renderer validates linked
+  instances, enabled/active state, user expiry, quotas, accounting gaps,
+  credential recovery and TLS material automatically.
+- **Infrastructure → Firewall** manages H2MP-owned local `inet h2mp` rules
+  (create/edit, observe, apply with rollback). It never touches unrelated
+  tables and does not replace your VPS provider firewall.
 
-The web panel's **Instances** page exposes the same create/edit/apply/start/stop
-workflow.
+### Connectivity diagnostics
 
-To give a client access, create an access profile, a user and a subscription
-(the generated secret is written to the `--secret-fd` file and shown once):
+**Instance detail → Connectivity diagnostics** (and the setup wizard) reports
+actionable checks: active configuration, local UDP listener/service, actual vs
+persisted auth mode, DNS resolution, trusted vs self-signed TLS certificate,
+linked access profiles, local H2MP firewall state, and an explicit
+**unverified** provider/network firewall check with instructions. A local
+listener is never reported as proof that UDP is reachable from the internet.
 
-```bash
-cat > /root/profile.json <<'JSON'
-{"name":"edge","server":"vpn.example.com","alpn":["h3"]}
-JSON
-
-h2mp profile create --name "Default" --template-file /root/profile.json \
-  --formats uri,clash,singbox,json --instance-ids <instance-id> --default
-# Use the profile id from the output:
-h2mp user create --username alice --display-name Alice \
-  --profile-id <profile-id> --secret-fd 3 3>/root/alice.secret
-chmod 600 /root/alice.secret
-h2mp subscription create --user-id <user-id> \
-  --secret-fd 3 3>/root/sub.token
-chmod 600 /root/sub.token
-h2mp subscription render --id <subscription-id> --format uri
-```
-
-The panel UI also creates profiles, users and subscription links. Subscription
-URLs are served under `/sub/v1/<token>` and can be rendered as URI, Clash,
-sing-box, JSON or QR. Keep client credentials and subscription tokens secret.
+CLI commands remain available as an advanced/debugging alternative:
+[`implementation/docs/cli.md`](implementation/docs/cli.md).
 
 ---
 
-## 11. Upgrade, backup, restore, troubleshooting and uninstall
+## 11. Operations: backup, restore, troubleshooting and uninstall
 
-### Upgrade
-
-Extract the **new** signed bundle on the server and run the new bundle's
-helper (this is required when migrations change; the new helper embeds the
-latest migrations):
-
-```bash
-tar -xzf h2mp-1.0.0-m13.2-linux-amd64.tar.gz
-cd h2mp-1.0.0-m13.2-linux-amd64
-
-# Standalone / all-in-one:
-sudo ./bin/h2mp-helper upgrade \
-  --bundle "$PWD" --public-key /path/to/trusted-release.pub --json
-
-# Control Plane only:
-sudo ./bin/h2mp-helper upgrade --panel-only \
-  --bundle "$PWD" --public-key /path/to/trusted-release.pub --json
-
-# Remote Node (use the extracted agent bundle and its helper):
-sudo ./bin/h2mp-helper upgrade --mode agent \
-  --bundle "$PWD" --public-key /path/to/trusted-release.pub --json
-```
-
-Upgrade creates an encrypted pre-upgrade backup and a binary/unit snapshot,
-stops services in safe order, applies forward-only migrations, starts services
-and automatically rolls back on failure. Same-version upgrade is allowed;
-downgrade bundles are refused. To roll back explicitly from a recorded
-pre-upgrade backup and snapshot:
-
-```bash
-sudo ./bin/h2mp-helper upgrade --rollback \
-  --backup /var/lib/h2mp/backups/pre-upgrade-<oldver>-<UTC>.h2mpbak \
-  --snapshot-dir /var/lib/h2mp/upgrade-snapshots/pre-<UTC> \
-  --confirm --json
-```
-
-See [`implementation/docs/upgrade-and-rollback.md`](implementation/docs/upgrade-and-rollback.md)
-for full details.
-
-### Backup and restore
-
-Keep `/var/lib/h2mp/master.key` escrowed offline separately from backups: the
-database alone cannot decrypt stored secrets without the original master key.
-Manual backups use a separate recovery key never passed in argv:
-
-```bash
-export H2MP_RECOVERY_KEY='<strong-recovery-key>'
-h2mp --output json backup create --recovery-key-env H2MP_RECOVERY_KEY
-h2mp --output json backup list
-h2mp --output json backup verify --id <backup-id> --recovery-key-env H2MP_RECOVERY_KEY
-```
-
-Restore from the panel (the UI prompts for step-up re-authentication) or CLI.
-Sensitive restore/update actions require a recent step-up grant:
-
-```bash
-read -rsp 'Owner password: ' H2MP_CURRENT_PASSWORD; echo
-h2mp auth step-up --password-env H2MP_CURRENT_PASSWORD
-unset H2MP_CURRENT_PASSWORD
-h2mp --output json backup restore --id <backup-id> \
-  --recovery-key-env H2MP_RECOVERY_KEY --confirm "RESTORE <backup-id>"
-```
-
-API restore writes an isolated restore workspace (`live_cutover=false`). For
-an offline/break-glass restore to `/var/lib/h2mp/h2mp.db` (services must be
-stopped) and complete clean-host recovery steps, follow
-[`implementation/docs/backup-and-recovery.md`](implementation/docs/backup-and-recovery.md).
-
-### Troubleshooting
-
-Run these first:
-
-```bash
-sudo /usr/local/lib/h2mp/h2mp-helper doctor
-sudo /usr/local/lib/h2mp/h2mp-helper status
-sudo journalctl -u h2mp-server -u h2mp-authd -u h2mp-helper -n 100 --no-pager
-# Add -u h2mp-agent on standalone/all-in-one/node profiles.
-```
-
-Common problems:
-
-- **`nftables is required (missing /usr/sbin/nft)`** — install it
-  (`sudo apt-get install -y nftables` or `sudo dnf install -y nftables`) and
-  rerun the same wizard command. Nothing was changed before this check.
-- **Cloudflare preflight failed** — check the token permissions (Zone:Read and
-  DNS:Edit), the selected zone, and that the hostname belongs to that zone.
-- **Certificate issuance fails** — verify the domain is on Cloudflare DNS, the
-  token has DNS:Edit, outbound HTTPS works, and port 80/443 are reachable from
-  the internet for clients. Check `journalctl -u h2mp-server` (token values are
-  redacted). Try `--staging` while diagnosing.
-- **Panel unreachable** — for TLS installs open TCP 443 (and 8443 for remote
-  nodes); for `--no-tls` use the SSH tunnel to `127.0.0.1:8080`. The panel
-  refuses plain HTTP on public interfaces.
-- **Address `127.0.0.1:8080` in use** — another process occupies the default
-  pre-TLS listener. Stop it or remove the partial non-H2MP process and rerun.
-  On an existing H2MP install the wizard skips this check.
-- **Forgot admin password** — use the documented offline recovery procedure in
-  [`implementation/docs/backup-and-recovery.md`](implementation/docs/backup-and-recovery.md);
-  there is no default password or backdoor.
-- **Node enrollment fails** — verify TCP 8443 is open on the Control Plane,
-  the `--control-plane` URL is reachable from the node, the CP CA file matches
-  the Control Plane certificate, and the one-time token has not expired or
-  been used. Check `journalctl -u h2mp-agent` on the node and run
-  `h2mp-helper doctor --mode agent`.
-
-More: [`implementation/docs/troubleshooting.md`](implementation/docs/troubleshooting.md).
-
-### Uninstall
-
-Default uninstall removes the application, units, runtime sockets and the
-H2MP-owned `inet h2mp` firewall table while preserving configuration, database,
-master key, certificates, backups and service users:
-
-```bash
-sudo /usr/local/lib/h2mp/h2mp-helper uninstall --json
-```
-
-To remove everything (after making and verifying backups and saving master-key
-escrow elsewhere):
-
-```bash
-sudo /usr/local/lib/h2mp/h2mp-helper uninstall \
-  --purge-config --purge-data --remove-users --confirm-purge --json
-```
-
-For a Remote Node, use `h2mp-helper uninstall --mode agent` (add purge flags
-only after backup). Uninstall never removes unrelated files or nftables tables.
+- **Backup/restore:** **Reliability → Backups & restore** creates encrypted
+  backups, verifies archives, previews restore impact and performs isolated
+  restore verification with step-up re-authentication. Keep the master key
+  `/var/lib/h2mp/master.key` and recovery key separate from backups.
+- **Troubleshooting:** start with **Setup wizard → Connectivity diagnostics**
+  or **Instances → instance → Connectivity diagnostics**; check **Operations**
+  for failed applies, **Certificates** for TLS status, **Firewall** for local
+  rules, **Logs** for redacted service logs and **Audit** for change history.
+  The provider/network firewall for UDP/TCP ports must be configured in the VPS
+  provider panel; the panel always labels external reachability as unverified.
+- **Local `nftables` prerequisite:** the installer installs it automatically
+  when missing; the panel will not mistake an outbound-only table for an
+  inbound firewall.
+- **Control-plane host upgrade and uninstall** remain privileged host
+  maintenance actions performed with the signed bundle helper
+  (`h2mp-helper upgrade ...` / `h2mp-helper uninstall`); see
+  [`implementation/docs/upgrade-and-rollback.md`](implementation/docs/upgrade-and-rollback.md)
+  and [`implementation/docs/standalone-installation.md`](implementation/docs/standalone-installation.md).
+  Remote Agent updates use signed bundles/plans in the API; web-triggered
+  control-plane host self-upgrade is not implemented in this candidate.
+- More: [`implementation/docs/troubleshooting.md`](implementation/docs/troubleshooting.md)
+  and [`implementation/docs/backup-and-recovery.md`](implementation/docs/backup-and-recovery.md).
 
 ---
 
 ## 12. Advanced documentation
 
+- [Web Panel capability matrix](implementation/docs/web-panel-capability-matrix.md)
 - [Guided installer reference](implementation/docs/installer-wizard.md)
 - [Standalone installation and uninstall](implementation/docs/standalone-installation.md)
 - [First-run setup](implementation/docs/first-run-setup.md)
@@ -588,7 +403,7 @@ only after backup). Uninstall never removes unrelated files or nftables tables.
 - [Backup and disaster recovery](implementation/docs/backup-and-recovery.md)
 - [Troubleshooting](implementation/docs/troubleshooting.md)
 - [Release artifacts and reproducible builds](implementation/docs/release-artifacts.md)
-- [Release notes 1.0.0-m13.2](implementation/docs/release-notes-m13.md)
+- [Release notes 1.0.0-m13.3](implementation/docs/release-notes-m13.md)
 - [Security runbook](implementation/docs/security-runbook.md)
 - [Known limitations](implementation/docs/known-limitations.md)
 - [Platform support](implementation/docs/platform-support.md)
@@ -598,7 +413,7 @@ only after backup). Uninstall never removes unrelated files or nftables tables.
 ## Known limitations
 
 These are honest boundaries of the current local release candidate
-`1.0.0-m13.2`:
+`1.0.0-m13.3`:
 
 - **Signing/ceremony:** bundles are signed with a disposable campaign Ed25519
   key outside the repository. The production key ceremony and out-of-band trust

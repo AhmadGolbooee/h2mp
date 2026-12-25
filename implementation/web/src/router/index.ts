@@ -4,8 +4,11 @@ import { useAuthStore } from '@/stores/auth'
 const routes = [
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { public: true, title: 'Sign in' } },
   { path: '/', name: 'dashboard', component: () => import('@/views/DashboardView.vue'), meta: { title: 'Dashboard', section: 'Overview' } },
+  { path: '/onboarding', name: 'onboarding', component: () => import('@/views/OnboardingView.vue'), meta: { title: 'Setup wizard', section: 'Overview' } },
   { path: '/users', name: 'users', component: () => import('@/views/UsersView.vue'), meta: { title: 'Users', section: 'Access', permission: 'user:read' } },
   { path: '/users/:id', name: 'user-detail', component: () => import('@/views/UserDetailView.vue'), meta: { title: 'User detail', section: 'Access', permission: 'user:read' } },
+  { path: '/access-profiles', name: 'access-profiles', component: () => import('@/views/AccessProfilesView.vue'), meta: { title: 'Access profiles', section: 'Access', permission: 'profile:read' } },
+  { path: '/auth-policies', name: 'auth-policies', component: () => import('@/views/AuthPoliciesView.vue'), meta: { title: 'Auth policies', section: 'Access', permission: 'policy:read' } },
   { path: '/groups', name: 'groups', component: () => import('@/views/GroupsView.vue'), meta: { title: 'Groups', section: 'Access', permission: 'user:read' } },
   { path: '/subscriptions', name: 'subscriptions', component: () => import('@/views/SubscriptionsView.vue'), meta: { title: 'Subscriptions', section: 'Access', permission: 'subscription:read' } },
   { path: '/subscriptions/:id', name: 'subscription-detail', component: () => import('@/views/SubscriptionDetailView.vue'), meta: { title: 'Subscription detail', section: 'Access', permission: 'subscription:read' } },

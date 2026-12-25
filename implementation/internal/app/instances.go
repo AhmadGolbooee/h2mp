@@ -122,7 +122,8 @@ func (s *Service) CreateInstance(ctx context.Context, principal *Principal, inpu
 		if err != nil {
 			return err
 		}
-		doc, err := core.GenerateConfigDocument(prepared, input.Name, now)
+		certMaterial, _ := s.trustedCertificateMaterialTx(ctx, tx, scope, instanceID, prepared.TLS.SANs, now)
+		doc, err := core.GenerateConfigDocumentWithOptions(prepared, input.Name, now, "", certMaterial)
 		if err != nil {
 			return domain.ValidationError("config", "could not generate core configuration")
 		}
@@ -146,6 +147,9 @@ func (s *Service) CreateInstance(ctx context.Context, principal *Principal, inpu
 			ValidationResult: string(validationJSON), CreatedBy: createdBy, CreatedAt: now,
 		}
 		if err := tx.Configurations().Create(ctx, scope, config); err != nil {
+			return err
+		}
+		if err := s.ensureDefaultProfileForInstanceTx(ctx, tx, scope, instanceID, input.Name, input.Config.TLS.SANs, now); err != nil {
 			return err
 		}
 		return s.appendInstanceAudit(ctx, tx, scope.TenantID, principal, "instance.created", string(instanceID), domain.AuditSuccess, map[string]any{
@@ -180,6 +184,7 @@ func (s *Service) ListInstances(ctx context.Context, principal *Principal, limit
 	}
 	out := make([]InstanceView, 0, len(instances))
 	for _, instance := range instances {
+		s.reconcileInstanceAuthMode(ctx, scope, &instance)
 		view := InstanceView{Instance: instance}
 		revs, listErr := s.store.Configurations().ListByInstance(ctx, scope, instance.ID)
 		if listErr != nil {
@@ -211,6 +216,7 @@ func (s *Service) GetInstance(ctx context.Context, principal *Principal, id doma
 	if err != nil {
 		return view, err
 	}
+	s.reconcileInstanceAuthMode(ctx, scope, &instance)
 	view.Instance = instance
 	revs, err := s.store.Configurations().ListByInstance(ctx, scope, id)
 	if err != nil {
@@ -240,6 +246,7 @@ func (s *Service) GetInstanceStatus(ctx context.Context, principal *Principal, i
 	if err != nil {
 		return view, err
 	}
+	s.reconcileInstanceAuthMode(ctx, scope, &instance)
 	view.Instance = instance
 	if instance.ActiveConfigID != nil {
 		cfg, err := s.store.Configurations().Get(ctx, scope, *instance.ActiveConfigID)
@@ -367,7 +374,8 @@ func (s *Service) CreateConfigRevision(ctx context.Context, principal *Principal
 		if err != nil {
 			return err
 		}
-		doc, err := core.GenerateConfigDocument(prepared, instance.Name, now)
+		certMaterial, _ := s.trustedCertificateMaterialTx(ctx, tx, scope, id, prepared.TLS.SANs, now)
+		doc, err := core.GenerateConfigDocumentWithOptions(prepared, instance.Name, now, "", certMaterial)
 		if err != nil {
 			return domain.ValidationError("config", "could not generate core configuration")
 		}
@@ -834,6 +842,9 @@ func (s *Service) onTerminalTask(ctx context.Context, tx store.Store, scope doma
 			sha := target.ConfigSHA256
 			instance.ObservedConfigSHA256 = &sha
 			instance.Status = domain.InstanceRunning
+			if doc, decErr := s.decryptConfigDocument(ctx, scope, target); decErr == nil {
+				instance.AuthMode = authModeFor(doc.Input.Auth.Type)
+			}
 			instance.UpdatedAt = now
 			if err := tx.Instances().Update(ctx, scope, instance); err != nil {
 				return err
@@ -868,6 +879,9 @@ func (s *Service) onTerminalTask(ctx context.Context, tx store.Store, scope doma
 				sha := prev.ConfigSHA256
 				instance.ObservedConfigSHA256 = &sha
 				instance.Status = domain.InstanceRunning
+				if doc, decErr := s.decryptConfigDocument(ctx, scope, *prev); decErr == nil {
+					instance.AuthMode = authModeFor(doc.Input.Auth.Type)
+				}
 			} else {
 				instance.Status = domain.InstanceFailed
 			}

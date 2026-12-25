@@ -51,7 +51,7 @@ PowerShell (Windows build host):
 
 ```powershell
 $env:H2MP_RELEASE_SIGNING_KEY_FILE = 'C:\path\to\release-signing.key' # 0600-equivalent restricted key; never commit
-$env:H2MP_RELEASE_VERSION = '1.0.0-m13.2'
+$env:H2MP_RELEASE_VERSION = '1.0.0-m13.3'
 $env:H2MP_MIN_VERSION = '1.0.0-m10'
 $env:H2MP_BUILD_DATE = '2026-12-22T00:00:00Z' # or SOURCE_DATE_EPOCH; defaults to git commit time
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\release-build.ps1
@@ -128,7 +128,7 @@ binaries, tar.gz and private keys are not committed. Full logs live under
   source commit `a9b4d17c5ed9d0ba0b818b094913c98ed26fb29d` (`dirty=false`)
   with the reusable `release-build.ps1`/`release-build.sh` pipeline; the
   build prefers `docs/release-notes-m13.md` for the bundle's
-  `docs/RELEASE-NOTES.md` (updated for `1.0.0-m13.2`). Two clean standalone
+  `docs/RELEASE-NOTES.md` (updated for `1.0.0-m13.3`). Two clean standalone
   builds produced identical manifests/artifacts/tar hashes (see
   `research/m13-evidence/final-verification/reproducibility.log`).
 - M13 artifacts are signed with a disposable campaign Ed25519 key outside the
@@ -146,11 +146,11 @@ binaries, tar.gz and private keys are not committed. Full logs live under
   `research/m13-evidence/final-verification/artifacts/`; binaries, tar.gz
   and private keys are not committed.
 
-## 1.0.0-m13.2 release candidate (2026-12-25)
+## 1.0.0-m13.3 release candidate (2026-12-25)
 
 - Rebuilt from the clean release-preparation commit with the same reproducible
-  pipeline for both channels: standalone `h2mp-1.0.0-m13.2-linux-amd64` and
-  agent `h2mp-agent-1.0.0-m13.2-linux-amd64`, each with matching `.tar.gz`.
+  pipeline for both channels: standalone `h2mp-1.0.0-m13.3-linux-amd64` and
+  agent `h2mp-agent-1.0.0-m13.3-linux-amd64`, each with matching `.tar.gz`.
   Build twice into clean directories for reproducibility comparison; bundle
   contents, manifests, signatures, SHA256SUMS, SBOM and release notes are
   verified with `release-tool verify` and `h2mp update verify`.

@@ -61,8 +61,10 @@ function applySavedView(view: { filters: Record<string, any>; sort: string; page
 }
 function openCreate() {
   createError.value = ''
-  const tpl = templates.value[0]
-  createForm.value = { name: '', templateUrl: tpl?.id || '', configText: tpl ? JSON.stringify(tpl.config, null, 2) : '{\n  "listen": ":443",\n  "tls": {"sni_guard": "strict", "sans": ["vpn.example.com"]},\n  "auth": {"type": "http"},\n  "traffic_stats_port": 29001\n}' }
+  const tpl = templates.value.find((t) => (t.config as any)?.auth?.type === 'http') || templates.value[0]
+  const host = window.location.hostname || 'vpn.example.com'
+  const defaultConfig = `{\n  "listen": ":24443",\n  "tls": {"sni_guard": "strict", "sans": ["${host}"]},\n  "auth": {"type": "http"},\n  "traffic_stats_port": 29031\n}`
+  createForm.value = { name: '', templateUrl: tpl?.id || '', configText: tpl ? JSON.stringify(tpl.config, null, 2) : defaultConfig }
   createOpen.value = true
 }
 function chooseTemplate() {

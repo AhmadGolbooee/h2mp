@@ -190,6 +190,8 @@ func (h *Handler) registerRoutes() {
 		Documented: true, OperationID: "getInstance", Summary: "Get Hysteria instance", Tags: []string{"instances"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/instances/{id}/status", Handler: h.handleGetInstanceStatus, Auth: authAny, Permission: "instance:read",
 		Documented: true, OperationID: "getInstanceStatus", Summary: "Get observed instance status and drift", Tags: []string{"instances"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/instances/{id}/diagnostics", Handler: h.handleInstanceDiagnostics, Auth: authAny, Permission: "instance:read",
+		Documented: true, OperationID: "getInstanceDiagnostics", Summary: "Get actionable instance connectivity and configuration diagnostics", Tags: []string{"instances"}})
 	h.register(route{Method: http.MethodDelete, Path: "/api/v1/instances/{id}", Handler: h.handleDeleteInstance, Auth: authAny, Permission: "instance:delete",
 		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "deleteInstance", Summary: "Safely decommission a stopped instance", Tags: []string{"instances"}, SuccessStatus: http.StatusNoContent})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/instances/{id}/config", Handler: h.handleGetInstanceConfig, Auth: authAny, Permission: "instance:read",

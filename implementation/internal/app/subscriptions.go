@@ -492,7 +492,7 @@ func (s *Service) subscriptionInstancesTx(ctx context.Context, tx store.Store, s
 		return nil, err
 	}
 	if len(links) == 0 {
-		return nil, domain.NotFoundError("subscription has no linked instances")
+		return nil, domain.NotFoundError("access profile has no linked Hysteria instances; link at least one instance in Access profiles")
 	}
 	out := make([]clientconfig.Instance, 0, len(links))
 	for _, link := range links {
@@ -567,7 +567,10 @@ func (s *Service) subscriptionInstancesTx(ctx context.Context, tx store.Store, s
 		}
 		ci := clientconfig.Instance{
 			ID: string(inst.ID), Name: inst.Name, ServerHost: host, Port: port, SNI: sni, ALPN: alpn,
-			Enabled: true,
+			Enabled: true, CertificateFingerprint: doc.Certificate.FingerprintSHA256,
+		}
+		if cert, certErr := tx.Certificates().GetByFingerprint(ctx, scope, doc.Certificate.FingerprintSHA256); certErr == nil && cert.Origin != domain.CertificateOriginSelfSigned {
+			ci.CertificateTrusted = true
 		}
 		if hop, hopErr := tx.Hopping().GetActiveForInstance(ctx, scope, inst.ID); hopErr == nil && hop.Enabled && hop.Status == "active" {
 			ci.HopPortStart = hop.PortStart

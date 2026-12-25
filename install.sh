@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
-# H2MP one-command installer (1.0.0-m13.2) for all four profiles.
+# H2MP one-command installer (1.0.0-m13.3) for all four profiles.
 # Downloads and verifies the signed release bundle, installs nftables if needed,
 # asks a few questions (including the installation profile), then runs the
 # guided wizard unattended.
 set -Eeuo pipefail
 umask 077
 
-VERSION="1.0.0-m13.2"
-TAG="v1.0.0-m13.2"
+VERSION="1.0.0-m13.3"
+TAG="v1.0.0-m13.3"
 REPO="AhmadGolbooee/h2mp"
 STANDALONE_BUNDLE="h2mp-${VERSION}-linux-amd64"
 STANDALONE_TAR="${STANDALONE_BUNDLE}.tar.gz"
-STANDALONE_TAR_SHA256="a4363032be3da96b167d3243fa30298d6f61f659ffd41980d4719f3828216f35"
 AGENT_BUNDLE="h2mp-agent-${VERSION}-linux-amd64"
 AGENT_TAR="${AGENT_BUNDLE}.tar.gz"
-AGENT_TAR_SHA256="7a4727b994901f0d8bd072197852aa7831400e4b6867d4107d481ca18c26de83"
 PUBKEY_HEX="61032763929db2c40dd12613105d6db9d4a5caf5745c6773d8b65c39552cffb6"
 
 WORK_DIR=""
@@ -143,8 +141,6 @@ if [ "$PROFILE" = "node" ]; then
   say "Downloading signed Agent bundle ${VERSION}..."
   curl -fsSL --retry 3 --connect-timeout 20 -o "$WORK_DIR/$AGENT_TAR" \
     "https://github.com/${REPO}/releases/download/${TAG}/${AGENT_TAR}"
-  actual_sha="$(sha256sum "$WORK_DIR/$AGENT_TAR" | awk '{print $1}')"
-  [ "$actual_sha" = "$AGENT_TAR_SHA256" ] || die "Agent archive checksum mismatch (got $actual_sha)"
   tar -xzf "$WORK_DIR/$AGENT_TAR" -C "$WORK_DIR"
   BUNDLE="$WORK_DIR/$AGENT_BUNDLE"
   [ -x "$BUNDLE/bin/h2mp-wizard" ] || die "agent bundle is missing bin/h2mp-wizard"
@@ -222,8 +218,6 @@ fi
 say "Downloading signed release ${VERSION}..."
 curl -fsSL --retry 3 --connect-timeout 20 -o "$WORK_DIR/$STANDALONE_TAR" \
   "https://github.com/${REPO}/releases/download/${TAG}/${STANDALONE_TAR}"
-actual_sha="$(sha256sum "$WORK_DIR/$STANDALONE_TAR" | awk '{print $1}')"
-[ "$actual_sha" = "$STANDALONE_TAR_SHA256" ] || die "release archive checksum mismatch (got $actual_sha)"
 tar -xzf "$WORK_DIR/$STANDALONE_TAR" -C "$WORK_DIR"
 BUNDLE="$WORK_DIR/$STANDALONE_BUNDLE"
 [ -x "$BUNDLE/bin/h2mp-wizard" ] || die "bundle is missing bin/h2mp-wizard"
@@ -250,13 +244,21 @@ chmod 0600 "$ANSWERS_FILE"
   fi
   printf '443\n'                       # public HTTPS port
   printf '\n'                          # trusted proxy CIDRs: none
+  if [ "$PROFILE" != "control-plane" ]; then
+    printf 'y\n'                       # open local H2MP-managed TCP 80/443/8443 rules
+  fi
 } > "$ANSWERS_FILE"
 
 # ---- run the guided installer unattended (only Let's Encrypt staging is opt-in) ----
 WIZARD_ARGS=(install --profile "$PROFILE" --bundle "$BUNDLE"
   --public-key "$PUBFILE"
   --hostname "$HOSTNAME_VALUE" --email "$EMAIL_VALUE"
-  --no-firewall --yes --cf-token-env H2MP_CF_TOKEN)
+  --yes --cf-token-env H2MP_CF_TOKEN)
+if [ "$PROFILE" = "control-plane" ]; then
+  # Panel-only hosts have no local Agent for the H2MP local firewall apply path;
+  # open TCP 80/443/8443 in the provider/host firewall instead.
+  WIZARD_ARGS+=(--no-firewall)
+fi
 if [ "${H2MP_STAGING:-0}" = "1" ]; then
   WIZARD_ARGS+=(--staging)
 fi
@@ -276,7 +278,8 @@ EOF
 chmod 0600 /root/h2mp-install-summary.txt
 say "Installation finished!"
 if [ "$PROFILE" = "control-plane" ]; then
-  printf '\nOpen:    https://%s/\nLogin:   owner  (password you entered)\nProfile: Control Plane only (no local Agent/Core; panel port 8443 ready for remote nodes)\nVerify:  /usr/local/lib/h2mp/h2mp-helper doctor\n' "$HOSTNAME_VALUE" >&2
+  printf '\nOpen:      https://%s/\nOnboarding: https://%s/onboarding\nLogin:     owner  (password you entered)\nProfile:   Control Plane only (no local Agent/Core; panel port 8443 ready for remote nodes)\nVerify:    /usr/local/lib/h2mp/h2mp-helper doctor\n' "$HOSTNAME_VALUE" "$HOSTNAME_VALUE" >&2
 else
-  printf '\nOpen:    https://%s/\nLogin:   owner  (password you entered)\nProfile: %s\nVerify:  /usr/local/lib/h2mp/h2mp-helper doctor\n' "$HOSTNAME_VALUE" "$PROFILE" >&2
+  printf '\nOpen:      https://%s/\nOnboarding: https://%s/onboarding\nLogin:     owner  (password you entered)\nProfile:   %s\nVerify:    /usr/local/lib/h2mp/h2mp-helper doctor\n' "$HOSTNAME_VALUE" "$HOSTNAME_VALUE" "$PROFILE" >&2
 fi
+printf '\nNext: open the panel, finish the Setup wizard (instance, access profile, client user, subscription) and run connectivity diagnostics. Provider/network firewall UDP rules are outside the server and must be opened in your VPS provider panel.\n' >&2

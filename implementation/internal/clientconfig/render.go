@@ -28,6 +28,11 @@ type Instance struct {
 	SNI        string   `json:"sni,omitempty"`
 	ALPN       []string `json:"alpn,omitempty"`
 	Enabled    bool     `json:"enabled"`
+	// Active certificate metadata used to manage pinSHA256 automatically:
+	// trusted certificates need no pin, self-signed certificates use the
+	// current active fingerprint so pins never go stale after re-apply/renewal.
+	CertificateFingerprint string `json:"certificate_fingerprint,omitempty"`
+	CertificateTrusted     bool   `json:"certificate_trusted,omitempty"`
 	// Optional active Hysteria 2 UDP port-hopping profile. The server Core
 	// listens on Port; the helper redirects HopPortStart..HopPortEnd to Port.
 	HopPortStart       int `json:"hop_port_start,omitempty"`
@@ -288,9 +293,15 @@ func (in Input) servers() ([]renderedServer, error) {
 			user = in.Username
 			auth = user + ":" + secret
 		}
+		pin := in.Template.PinSHA256
+		if inst.CertificateTrusted {
+			pin = ""
+		} else if inst.CertificateFingerprint != "" {
+			pin = inst.CertificateFingerprint
+		}
 		out = append(out, renderedServer{
 			Name: name, Host: host, Port: inst.Port, SNI: sni, ALPN: append([]string(nil), alpn...),
-			Pin: in.Template.PinSHA256, Auth: auth, User: user, Secret: secret, AuthKind: in.CredentialKind,
+			Pin: pin, Auth: auth, User: user, Secret: secret, AuthKind: in.CredentialKind,
 			HopPortStart: hopStart, HopPortEnd: hopEnd, HopFixed: inst.HopIntervalSeconds,
 			HopMin: inst.HopMinInterval, HopMax: inst.HopMaxInterval,
 		})
