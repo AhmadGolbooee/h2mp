@@ -148,7 +148,7 @@ onMounted(async () => { await loadTemplates(); await load() })
         <div class="form-field"><label for="i-template">Approved template</label><select id="i-template" v-model="createForm.templateUrl" class="select" @change="chooseTemplate"><option v-for="t in templates" :key="t.id" :value="t.id">{{ t.name }}</option></select></div>
         <div class="form-field full"><label for="i-config">Core config (JSON)</label><textarea id="i-config" v-model="createForm.configText" class="textarea mono" rows="12" /></div>
       </div>
-      <div class="alert-banner mt-3">Configs are validated and stored encrypted as a revision. HTTP auth callbacks, stats secrets and certificates are generated/managed by the platform; do not paste platform-managed secrets.</div>
+      <div class="alert-banner mt-3">Configs are validated and stored encrypted as a revision. HTTP auth callbacks, stats secrets and certificates are generated/managed by the platform; do not paste platform-managed secrets. For ISP/DPI-filtered networks add <span class="mono">"obfs":{"type":"salamander","password":"..."}</span> and use listen <span class="mono">:443</span>.</div>
       <template #footer><button type="button" class="btn" @click="createOpen = false">Cancel</button><button type="button" class="btn btn-primary" :disabled="saving" @click="createInstance">{{ saving ? 'Creating…' : 'Create instance' }}</button></template>
     </AppModal>
   </div>

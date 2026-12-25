@@ -21,7 +21,7 @@ const revisions = ref<ConfigMeta[]>([])
 const loading = ref(true)
 const error = ref('')
 const busy = ref(false)
-const configForm = ref({ listen: ':443', sni_guard: 'strict', sans: '', auth_type: 'http', password: '', traffic_stats_port: 29001 })
+const configForm = ref({ listen: ':443', sni_guard: 'strict', sans: '', auth_type: 'http', password: '', obfs_type: '', obfs_password: '', traffic_stats_port: 29001 })
 const validation = ref<any>(null)
 const validationError = ref('')
 const lastOperation = ref<string>('')
@@ -33,7 +33,11 @@ const latestRevision = computed(() => revisions.value[0] || null)
 const configJson = computed(() => {
   const sans = configForm.value.sans.split(',').map((s) => s.trim()).filter(Boolean)
   const auth = configForm.value.auth_type === 'http' ? { type: 'http' } : { type: 'password', password: configForm.value.password }
-  return { listen: configForm.value.listen.trim(), tls: { sni_guard: configForm.value.sni_guard, sans }, auth, traffic_stats_port: Number(configForm.value.traffic_stats_port) }
+  const out: any = { listen: configForm.value.listen.trim(), tls: { sni_guard: configForm.value.sni_guard, sans }, auth, traffic_stats_port: Number(configForm.value.traffic_stats_port) }
+  if (configForm.value.obfs_type === 'salamander') {
+    out.obfs = { type: 'salamander', password: configForm.value.obfs_password || '[REDACTED]' }
+  }
+  return out
 })
 
 async function load() {
@@ -50,7 +54,8 @@ async function load() {
       const input: any = source.input || {}
       configForm.value = {
         listen: input.listen || ':443', sni_guard: input.tls?.sni_guard || 'strict', sans: (input.tls?.sans || []).join(', '),
-        auth_type: input.auth?.type === 'http' ? 'http' : 'password', password: '', traffic_stats_port: input.traffic_stats_port || 29001,
+        auth_type: input.auth?.type === 'http' ? 'http' : 'password', password: '',
+        obfs_type: input.obfs?.type || '', obfs_password: '', traffic_stats_port: input.traffic_stats_port || 29001,
       }
     }
   } catch (err) { error.value = errorMessage(err) } finally { loading.value = false }
@@ -143,7 +148,7 @@ onMounted(async () => { await load(); await loadDiagnostics() })
 
       <div class="grid grid-2">
         <div class="card">
-          <div class="card-header"><h2>Config editor</h2><span class="small muted">Secrets are never shown; enter password only when changing/saving password auth.</span></div>
+          <div class="card-header"><h2>Config editor</h2><span class="small muted">Secrets are never shown; leave password fields empty to keep the stored secret. Use port 443 and Salamander obfs on ISP/DPI-filtered networks.</span></div>
           <div class="card-body">
             <div class="form-grid">
               <div class="form-field"><label for="ic-listen">Listen address</label><input id="ic-listen" v-model="configForm.listen" class="input" /></div>
@@ -152,6 +157,8 @@ onMounted(async () => { await load(); await loadDiagnostics() })
               <div class="form-field"><label for="ic-sans">TLS SANs (comma separated)</label><input id="ic-sans" v-model="configForm.sans" class="input" /></div>
               <div class="form-field"><label for="ic-auth">Auth mode</label><select id="ic-auth" v-model="configForm.auth_type" class="select"><option value="http">HTTP auth callback (platform managed)</option><option value="password">Static password</option></select></div>
               <div v-if="configForm.auth_type === 'password'" class="form-field"><label for="ic-pass">Static password</label><input id="ic-pass" v-model="configForm.password" type="password" class="input" autocomplete="new-password" placeholder="Required when saving password auth" /></div>
+              <div class="form-field"><label for="ic-obfs">QUIC obfuscation (obfs)</label><select id="ic-obfs" v-model="configForm.obfs_type" class="select"><option value="">None</option><option value="salamander">Salamander</option></select><span class="form-help">Salamander hides Hysteria 2 from ISP DPI; use listen :443 when UDP 24443 is filtered.</span></div>
+              <div v-if="configForm.obfs_type === 'salamander'" class="form-field"><label for="ic-obfs-pass">Salamander password</label><input id="ic-obfs-pass" v-model="configForm.obfs_password" type="password" class="input" autocomplete="new-password" placeholder="Leave empty to keep the stored obfs password" /><span class="form-help">Minimum 8 characters; shared automatically with subscription clients.</span></div>
             </div>
             <div v-if="validationError" class="alert-banner danger mt-3">{{ validationError }}</div>
             <div class="row mt-3">

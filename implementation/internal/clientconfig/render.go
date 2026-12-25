@@ -33,6 +33,9 @@ type Instance struct {
 	// current active fingerprint so pins never go stale after re-apply/renewal.
 	CertificateFingerprint string `json:"certificate_fingerprint,omitempty"`
 	CertificateTrusted     bool   `json:"certificate_trusted,omitempty"`
+	// Optional Hysteria 2 Salamander obfuscation shared with clients.
+	ObfsType     string `json:"obfs_type,omitempty"`
+	ObfsPassword string `json:"obfs_password,omitempty"`
 	// Optional active Hysteria 2 UDP port-hopping profile. The server Core
 	// listens on Port; the helper redirects HopPortStart..HopPortEnd to Port.
 	HopPortStart       int `json:"hop_port_start,omitempty"`
@@ -184,6 +187,9 @@ type renderedServer struct {
 	Secret   string
 	AuthKind domain.UserCredentialKind
 
+	ObfsType     string
+	ObfsPassword string
+
 	HopPortStart int
 	HopPortEnd   int
 	HopFixed     int
@@ -299,9 +305,17 @@ func (in Input) servers() ([]renderedServer, error) {
 		} else if inst.CertificateFingerprint != "" {
 			pin = inst.CertificateFingerprint
 		}
+		obfsType := strings.ToLower(strings.TrimSpace(inst.ObfsType))
+		if obfsType != "" && obfsType != "salamander" {
+			return nil, fmt.Errorf("instance %s has an unsupported obfs type", inst.Name)
+		}
+		if obfsType != "" && inst.ObfsPassword == "" {
+			return nil, fmt.Errorf("instance %s has obfs without a password", inst.Name)
+		}
 		out = append(out, renderedServer{
 			Name: name, Host: host, Port: inst.Port, SNI: sni, ALPN: append([]string(nil), alpn...),
 			Pin: pin, Auth: auth, User: user, Secret: secret, AuthKind: in.CredentialKind,
+			ObfsType: obfsType, ObfsPassword: inst.ObfsPassword,
 			HopPortStart: hopStart, HopPortEnd: hopEnd, HopFixed: inst.HopIntervalSeconds,
 			HopMin: inst.HopMinInterval, HopMax: inst.HopMaxInterval,
 		})
@@ -319,6 +333,12 @@ func uriForServer(s renderedServer) string {
 	}
 	if s.Pin != "" {
 		q.Set("pinSHA256", s.Pin)
+	}
+	if s.ObfsType != "" {
+		q.Set("obfs", s.ObfsType)
+		if s.ObfsPassword != "" {
+			q.Set("obfs-password", s.ObfsPassword)
+		}
 	}
 	var user *url.Userinfo
 	if s.AuthKind == domain.CredentialUserPass {
@@ -380,6 +400,10 @@ func renderClash(servers []renderedServer) []byte {
 		}
 		b.WriteString("    password: " + yamlString(s.Auth) + "\n")
 		b.WriteString("    sni: " + yamlString(s.SNI) + "\n")
+		if s.ObfsType != "" {
+			b.WriteString("    obfs: " + yamlString(s.ObfsType) + "\n")
+			b.WriteString("    obfs-password: " + yamlString(s.ObfsPassword) + "\n")
+		}
 		b.WriteString("    skip-cert-verify: false\n")
 		b.WriteString("    alpn:\n")
 		for _, a := range s.ALPN {
@@ -403,6 +427,9 @@ func renderSingBox(servers []renderedServer) ([]byte, error) {
 		outbound := map[string]any{
 			"type": "hysteria2", "tag": s.Name, "server": s.Host,
 			"password": s.Auth, "tls": tls,
+		}
+		if s.ObfsType != "" {
+			outbound["obfs"] = map[string]any{"type": s.ObfsType, "password": s.ObfsPassword}
 		}
 		if s.hasHop() {
 			outbound["server_ports"] = []string{strings.ReplaceAll(s.portString(), "-", ":")}
@@ -436,6 +463,7 @@ func renderJSON(in Input, servers []renderedServer) ([]byte, error) {
 		Auth        string         `json:"auth"`
 		URI         string         `json:"uri"`
 		TLS         map[string]any `json:"tls"`
+		Obfs        map[string]any `json:"obfs,omitempty"`
 	}
 	list := make([]serverJSON, 0, len(servers))
 	for _, s := range servers {
@@ -445,6 +473,9 @@ func renderJSON(in Input, servers []renderedServer) ([]byte, error) {
 		}
 		item := serverJSON{
 			Name: s.Name, Type: "hysteria2", Server: s.Host, Port: s.Port, Auth: s.Auth, URI: uriForServer(s), TLS: tls,
+		}
+		if s.ObfsType != "" {
+			item.Obfs = map[string]any{"type": s.ObfsType, "password": s.ObfsPassword}
 		}
 		if s.hasHop() {
 			item.PortRange = s.portString()

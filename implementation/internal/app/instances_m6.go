@@ -110,6 +110,42 @@ func (s *Service) previousHTTPEndpoint(ctx context.Context, scope domain.TenantS
 	return nil, nil
 }
 
+// previousObfsPassword returns the most recent configured Salamander password
+// for an instance so a redacted config round-trip (UI save) does not drop it.
+func (s *Service) previousObfsPassword(ctx context.Context, scope domain.TenantScope, instanceID domain.ID) (string, error) {
+	revs, err := s.store.Configurations().ListByInstance(ctx, scope, instanceID)
+	if err != nil {
+		return "", err
+	}
+	for _, rev := range revs {
+		doc, dErr := s.decryptConfigDocument(ctx, scope, rev)
+		if dErr != nil {
+			return "", dErr
+		}
+		if doc.Input.Obfs != nil && doc.Input.Obfs.Type == "salamander" && doc.Input.Obfs.Password != "" {
+			return doc.Input.Obfs.Password, nil
+		}
+	}
+	return "", nil
+}
+
+// resolveObfsPassword replaces the redacted placeholder returned by the API
+// with the stored obfs password before validation/storage.
+func (s *Service) resolveObfsPassword(ctx context.Context, scope domain.TenantScope, instanceID domain.ID, input *core.ConfigInput) error {
+	if input == nil || input.Obfs == nil || input.Obfs.Password != "[REDACTED]" {
+		return nil
+	}
+	prev, err := s.previousObfsPassword(ctx, scope, instanceID)
+	if err != nil {
+		return err
+	}
+	if prev == "" {
+		return domain.ValidationError("obfs.password", "previous obfs password is unavailable; enter a new salamander password")
+	}
+	input.Obfs.Password = prev
+	return nil
+}
+
 func normalizeHTTPForValidation(input core.ConfigInput) (core.ConfigInput, error) {
 	authType := strings.ToLower(strings.TrimSpace(input.Auth.Type))
 	if authType != "http" && authType != "https" {

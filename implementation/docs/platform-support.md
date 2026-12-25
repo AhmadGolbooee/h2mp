@@ -1,8 +1,8 @@
-# H2MP Platform Support (1.0.0-m13.3)
+# H2MP Platform Support (1.0.0-m13.4)
 
 ## Supported matrix (evidence-based)
 
-The `1.0.0-m13.3` release candidate carries the M13 hardening platform matrix
+The `1.0.0-m13.4` release candidate carries the M13 hardening platform matrix
 and the guided-installer remediation acceptance. M13 validated the Linux amd64
 candidate on four disposable WSL2 systemd environments: the same signed release
 bundle was installed on each, exercised end-to-end with the pinned official

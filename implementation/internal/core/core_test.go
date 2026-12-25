@@ -203,6 +203,49 @@ func TestConfigInputValidationRenderAndRedaction(t *testing.T) {
 	}
 }
 
+func TestConfigInputObfsSalamanderRenderAndRedaction(t *testing.T) {
+	in := ConfigInput{
+		Listen: ":443", TLS: TLSInput{SNIGuard: "strict"},
+		Auth:             AuthInput{Type: "password", Password: "strong-password-1"},
+		Obfs:             &ObfsInput{Type: "SALAMANDER", Password: "obfs-secret-2026"},
+		TrafficStatsPort: 19005,
+	}
+	if err := ValidateConfigInput(&in); err != nil {
+		t.Fatalf("salamander obfs rejected: %v", err)
+	}
+	if in.Obfs == nil || in.Obfs.Type != "salamander" {
+		t.Fatalf("obfs normalization: %+v", in.Obfs)
+	}
+	rendered, err := RenderYAML(in, strings.Repeat("d", 64), "node-obfs")
+	if err != nil {
+		t.Fatalf("render obfs: %v", err)
+	}
+	want := "obfs:\n  type: \"salamander\"\n  salamander:\n    password: \"obfs-secret-2026\"\n"
+	if !strings.Contains(rendered, want) {
+		t.Fatalf("rendered YAML missing obfs block:\n%s", rendered)
+	}
+	redJSON := mustJSON(RedactedConfig(in))
+	if strings.Contains(redJSON, "obfs-secret-2026") || !strings.Contains(redJSON, `"type":"salamander"`) {
+		t.Fatalf("obfs redaction mismatch: %s", redJSON)
+	}
+	placeholder := in
+	placeholder.Obfs = &ObfsInput{Type: "salamander", Password: "[REDACTED]"}
+	if err := ValidateConfigInput(&placeholder); err != nil {
+		t.Fatalf("redacted obfs placeholder must pass core validation: %v", err)
+	}
+	for _, bad := range []*ObfsInput{
+		{Type: "other", Password: "obfs-secret-2026"},
+		{Type: "salamander", Password: "short"},
+		{Password: "obfs-secret-2026"},
+	} {
+		invalid := in
+		invalid.Obfs = bad
+		if err := ValidateConfigInput(&invalid); err == nil {
+			t.Fatalf("invalid obfs accepted: %+v", bad)
+		}
+	}
+}
+
 func TestCertificateGenerationAndValidation(t *testing.T) {
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	cert, err := GenerateSelfSigned([]string{"localhost", "127.0.0.1", "example.com"}, now)

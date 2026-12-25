@@ -1,4 +1,4 @@
-# H2MP Web Panel Capability Matrix (1.0.0-m13.3)
+# H2MP Web Panel Capability Matrix (1.0.0-m13.4)
 
 The Web Panel is the primary management interface for routine operation. CLI
 commands remain available as administrative/debugging alternatives. This
@@ -13,7 +13,7 @@ panel operation); **Not implemented** = no backend support (never faked in UI).
 
 | Capability | Backend API | Web Panel UI | Persisted / runtime reflected | Notes |
 |---|---|---|---|---|
-| Guided one-command installer (4 profiles) | `h2mp-wizard`/`h2mp-helper` | n/a (pre-panel) | `/var/lib/h2mp/install.json`, wizard state | `install.sh`; P1/P2/P3/P4, self-bootstrap, resume, nftables preflight, firewall rules (standalone/all-in-one), provider firewall warning |
+| Guided one-command installer (4 profiles) | `h2mp-wizard`/`h2mp-helper` | n/a (pre-panel) | `/var/lib/h2mp/install.json`, wizard state | `install.sh`; P1/P2/P3/P4, self-bootstrap, resume, nftables preflight, firewall rules (standalone/all-in-one; wizard rebases to the HTTPS listener after TLS restart), provider firewall warning |
 | First-run setup wizard / onboarding | Existing instance/profile/user/subscription/cert/diagnostics APIs | **Yes** (`/onboarding`, dashboard banner) | Steps derived from live server state, not button clicks | Creates default HTTP-auth instance, applies/starts, verifies TLS/DNS/profile/user/subscription/diagnostics |
 | Administrator login / password change | Yes | **Yes** | Yes | TOTP/step-up supported |
 | Access profiles (create/edit/delete, link instances, template, formats, default) | Yes | **Yes** (`Access → Access profiles`) | Yes (optimistic version, audit) | Default profile auto-created and linked with new instance |
@@ -24,6 +24,7 @@ panel operation); **Not implemented** = no backend support (never faked in UI).
 | Subscription plans | Yes | **Yes** (`Access → Subscription plans`) | Yes | Apply to user; quotas |
 | Hysteria instances (create/list/delete/start/stop/restart/status) | Yes | **Yes** (`Infrastructure → Instances`) | Yes | Default template/auth HTTP callback; Apply required before start |
 | Instance config editor / validate / diff / revisions / apply / rollback | Yes | **Yes** (instance detail) | Yes | Config is encrypted revision; apply via local Agent/Helper; operation history |
+| Hysteria 2 Salamander obfs (QUIC obfuscation) | Yes (`obfs.type=salamander`, password redacted/preserved) | **Yes** (Config editor → QUIC obfuscation; raw JSON create) | Yes (encrypted revision, YAML `obfs` block, subscription renderer) | Use listen `:443` + Salamander on ISP/DPI-filtered networks; emitted in URI/Clash/sing-box/JSON |
 | Auth-mode source of truth | Yes | **Yes** | **Fixed** | Apply persists actual auth mode; list/detail/API reconcile stale metadata from active config; regression test |
 | Trusted TLS certificate selection | Yes | **Yes** | **Fixed** | New/re-saved config auto-selects newest valid non-self-signed covering cert; renewal reassigns; manual Assign/Preview/Unassign in Certificates |
 | Certificate inventory / import / generate / ACME HTTP-01 / renewal | Yes | **Yes** (`Infrastructure → Certificates`) | Yes | DNS-01 automatic issuance via installer/wizard; provider/DNS-01 credential UI limited to wizard/API |
@@ -56,3 +57,7 @@ panel operation); **Not implemented** = no backend support (never faked in UI).
   required for those clients.
 - **Control-plane host upgrade/uninstall** are privileged maintenance actions
   and remain outside the unprivileged panel process.
+- **ISP/DPI filtering:** plain Hysteria 2 UDP traffic can be dropped even on
+  UDP 443. Enable Salamander obfs and listen `:443`; the panel manages the
+  obfs password, redacts it in API reads, preserves it on UI save, and renders
+  it into all subscription formats.

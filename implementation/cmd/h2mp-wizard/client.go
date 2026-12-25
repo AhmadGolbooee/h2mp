@@ -66,6 +66,16 @@ func isLoopbackBase(base string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// withBase returns a client for a new base URL that preserves the current
+// authenticated session and API key. The TLS stage restarts the panel on the
+// public HTTPS listener, so later stages (firewall rules) must not keep using
+// the pre-TLS loopback HTTP address.
+func (c *wizardAPIClient) withBase(base string) *wizardAPIClient {
+	next := newAPIClient(base, c.apiKey)
+	next.session = c.session
+	return next
+}
+
 // login establishes a session with the admin credential. A TOTP-enabled
 // administrator gets 202 + {totp_required, challenge_id}; the wizard then
 // prompts for the 6-digit code and completes via /auth/totp/verify.

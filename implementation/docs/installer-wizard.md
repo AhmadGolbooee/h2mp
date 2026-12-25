@@ -2,13 +2,13 @@
 
 `h2mp-wizard` is the unprivileged guided installer orchestrator delivered by
 the installer-automation campaign (`research/installer-automation-spec.md`,
-G-2) and included in the `1.0.0-m13.3` release candidate bundles. It drives
+G-2) and included in the `1.0.0-m13.4` release candidate bundles. It drives
 **only existing interfaces** — `h2mp-helper` install/upgrade/doctor verbs, the
 loopback panel API, and the `h2mp` CLI — and holds no install logic of its own.
 It never performs privileged mutation outside the helper verbs, and it never
 runs a parallel install engine. The release build stamps the binary's version
 with `-X main.version=<release version>`; `h2mp-wizard version` reports the
-bundle release version (`1.0.0-m13.3` for the current candidate).
+bundle release version (`1.0.0-m13.4` for the current candidate).
 
 ## 1. Commands
 
@@ -193,10 +193,10 @@ from inside the server.
 
 ## 6. Verification status
 
-- Real-VM acceptance (2026-12-25 remediation run, disposable WSL Ubuntu 24.04
-  VMs imported from a clean debootstrap rootfs, real Cloudflare API + Let's
-  Encrypt **staging**): **P1, P2, P3, P4 PASS end-to-end** through
-  `h2mp-wizard`.
+- Real-VM acceptance (`1.0.0-m13.3` baseline, 2026-12-25 remediation run,
+  disposable WSL Ubuntu 24.04 VMs imported from a clean debootstrap rootfs,
+  real Cloudflare API + Let's Encrypt **staging**): **P1, P2, P3, P4 PASS
+  end-to-end** through `h2mp-wizard`.
   - P1 standalone: self-bootstrap from signed bundle (no manual helper copy),
     real CF preflight + A record upsert, LE staging DNS-01 certificate, TLS +
     HSTS + 308 redirect, gateway listener on `0.0.0.0:8443`, `doctor` 35/35
@@ -237,11 +237,15 @@ from inside the server.
   upsert and preflight are covered by `internal/api/wizard_endpoints_test.go`
   and `cmd/h2mp-wizard/{wizard,acceptance}_test.go` against in-process mock
   Cloudflare + ACME CA fixtures.
-- Let's Encrypt **production** remains **NOT VERIFIED** by design (acceptance
-  used `--staging`; switching to production is a one-flag change validated
-  only at ACME-directory level). Real firewall apply via stage 3b, automatic
-  AAAA on a host with real public IPv6 connectivity, and an end-to-end VPN
-  client handshake remain NOT VERIFIED.
+- `1.0.0-m13.4` adds the stage-3b fix (the wizard rebases its authenticated
+  API client to `https://127.0.0.1:<port>` after the TLS restart instead of
+  calling the pre-TLS `:8080` address) with a regression test. On a live
+  disposable test server, the wizard-installed panel issued a Let's Encrypt
+  **production** certificate, H2MP-managed `inet h2mp` rules applied/observed,
+  and a real sing-box 1.14.11 Hysteria 2 client connected directly without a
+  VPN using UDP 443 + Salamander obfs. A clean-VM wizard run through stage 3b
+  with the fix, automatic AAAA on real public IPv6, and Clash/Mihomo/mobile
+  client handshakes remain **NOT VERIFIED**.
 - The node-side enrollment flow reuses the M12 agent enrollment path
   (`internal/install/agent.go`); the wizard's `enroll` command prints the
   exact CP/node commands.

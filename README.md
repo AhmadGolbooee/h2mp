@@ -6,11 +6,11 @@ hardened control panel, manages Hysteria 2 server instances, issues and renews
 TLS certificates through Cloudflare DNS-01, and can manage remote worker nodes
 from one control plane.
 
-**Current release candidate:** `1.0.0-m13.3` (Linux amd64).
+**Current release candidate:** `1.0.0-m13.4` (Linux amd64).
 
-**Status:** local release candidate prepared for evaluation — **not published**.
-The bundles are signed with a disposable campaign Ed25519 test key; the
-production signing-key ceremony and an independent penetration test are still
+**Status:** release candidate published on GitHub as a pre-release. The bundles
+are signed with a disposable campaign Ed25519 test key; the production
+signing-key ceremony and an independent penetration test are still
 owner-controlled steps (see [Known limitations](#known-limitations)).
 
 ---
@@ -81,8 +81,11 @@ public.
 
 > **Testing note:** the `1.0.0-m13.3` installer acceptance was run on clean
 > disposable Ubuntu 24.04 amd64 WSL2 VMs with real Cloudflare DNS and Let's
-> Encrypt **staging**. Physical/bare-metal hosts, independent hypervisor VMs,
-> arm64 and other distributions are **not verified**. See
+> Encrypt **staging**. `1.0.0-m13.4` adds Salamander obfs support and the
+> wizard firewall-stage fix; a live sing-box client tunnel (direct, no VPN),
+> Let's Encrypt production panel certificate and local `inet h2mp` apply were
+> verified on a disposable test server. Physical/bare-metal hosts, independent
+> hypervisor VMs, arm64 and other distributions are **not verified**. See
 > [Known limitations](#known-limitations).
 
 ### Your computer
@@ -97,10 +100,10 @@ commands there.
 
 | Profile | Use it when | What gets installed | Bundle to download |
 |---|---|---|---|
-| **Standalone** | One server runs the panel and Hysteria 2 instances. This is the most common choice. | Panel + local Agent + Hysteria core + instance units | `h2mp-1.0.0-m13.3-linux-amd64.tar.gz` |
-| **All-in-one** | Same as Standalone, named explicitly for a single host that is both control plane and node. | Same full stack as Standalone | `h2mp-1.0.0-m13.3-linux-amd64.tar.gz` |
-| **Control Plane only** | You want a web panel that only manages separate remote nodes. | Panel only (`h2mp`, `h2mp-helper`, `h2mp-authd`, `h2mp-server`); **no** `h2mp-agent`, **no** Hysteria core, **no** local instance units | `h2mp-1.0.0-m13.3-linux-amd64.tar.gz` |
-| **Remote Node** | You are adding a worker server to an existing Control Plane. | Agent + authd + helper + Hysteria core + instance units; **no** `h2mp-server` | `h2mp-agent-1.0.0-m13.3-linux-amd64.tar.gz` |
+| **Standalone** | One server runs the panel and Hysteria 2 instances. This is the most common choice. | Panel + local Agent + Hysteria core + instance units | `h2mp-1.0.0-m13.4-linux-amd64.tar.gz` |
+| **All-in-one** | Same as Standalone, named explicitly for a single host that is both control plane and node. | Same full stack as Standalone | `h2mp-1.0.0-m13.4-linux-amd64.tar.gz` |
+| **Control Plane only** | You want a web panel that only manages separate remote nodes. | Panel only (`h2mp`, `h2mp-helper`, `h2mp-authd`, `h2mp-server`); **no** `h2mp-agent`, **no** Hysteria core, **no** local instance units | `h2mp-1.0.0-m13.4-linux-amd64.tar.gz` |
+| **Remote Node** | You are adding a worker server to an existing Control Plane. | Agent + authd + helper + Hysteria core + instance units; **no** `h2mp-server` | `h2mp-agent-1.0.0-m13.4-linux-amd64.tar.gz` |
 
 The standalone bundle is used for Standalone, All-in-one and Control Plane
 profiles, and contains the full binary set; the Control Plane profile installs
@@ -133,7 +136,7 @@ For panel profiles (1, 2, 4) the script asks for:
 4. Cloudflare API token (hidden; needs Zone:Read + DNS:Edit)
 
 It then automatically installs `nftables` and basic prerequisites if needed,
-downloads and verifies the signed standalone bundle `1.0.0-m13.3`, creates or
+downloads and verifies the signed standalone bundle `1.0.0-m13.4`, creates or
 verifies the Cloudflare A record when a public IPv4 address is detected, issues
 the panel TLS certificate through Let's Encrypt DNS-01, configures HTTPS +
 HTTP redirect and the remote Agent gateway, starts the services and runs
@@ -313,6 +316,15 @@ panel user credentials. The instance list, detail page, API and active config
 now always agree on the actual authentication mode (existing stale metadata is
 reconciled from the active configuration).
 
+**ISP/DPI-filtered networks:** plain Hysteria 2 UDP traffic is dropped by some
+ISPs even on port 443. In the config editor enable **QUIC obfuscation (obfs) →
+Salamander** (or add `"obfs":{"type":"salamander","password":"..."}` in the
+JSON) and prefer listen `:443` (Hysteria uses UDP 443; the panel uses TCP 443,
+so both can coexist). The obfs password is redacted in API responses and
+preserved when you leave the field empty; all subscription formats (URI, Clash,
+sing-box, JSON) include it automatically. Leaving the field empty keeps the
+stored password.
+
 ### Trusted TLS certificates and automatic selection
 
 - When a valid trusted certificate in the **Certificates** inventory covers all
@@ -403,7 +415,7 @@ CLI commands remain available as an advanced/debugging alternative:
 - [Backup and disaster recovery](implementation/docs/backup-and-recovery.md)
 - [Troubleshooting](implementation/docs/troubleshooting.md)
 - [Release artifacts and reproducible builds](implementation/docs/release-artifacts.md)
-- [Release notes 1.0.0-m13.3](implementation/docs/release-notes-m13.md)
+- [Release notes 1.0.0-m13.4](implementation/docs/release-notes-m13.md)
 - [Security runbook](implementation/docs/security-runbook.md)
 - [Known limitations](implementation/docs/known-limitations.md)
 - [Platform support](implementation/docs/platform-support.md)
@@ -412,32 +424,32 @@ CLI commands remain available as an advanced/debugging alternative:
 
 ## Known limitations
 
-These are honest boundaries of the current local release candidate
-`1.0.0-m13.3`:
+These are honest boundaries of the current release candidate
+`1.0.0-m13.4`:
 
 - **Signing/ceremony:** bundles are signed with a disposable campaign Ed25519
   key outside the repository. The production key ceremony and out-of-band trust
-  root distribution have **not** been executed. Do not present these local
+  root distribution have **not** been executed. Do not present these campaign
   bundles as production-signed releases until the owner completes
   [`implementation/docs/release-ceremony.md`](implementation/docs/release-ceremony.md).
-- **Not published:** no Git tag, GitHub release or upload was created; this is
-  a locally prepared release candidate.
+- **Pre-release:** `v1.0.0-m13.4` is published on GitHub as a pre-release; it
+  is campaign-signed and not a production-signed GA release.
 - **ACME production:** Cloudflare DNS-01, A/AAAA record create/idempotency/
   conflict and Let's Encrypt **staging** issuance were verified against real
   Cloudflare and Let's Encrypt staging. Let's Encrypt **production** issuance is
   implemented but **not verified** in this campaign.
-- **Firewall apply:** real nftables firewall apply through the wizard's
-  firewall stage was **not verified** in acceptance (runs used
-  `--no-firewall`); configure cloud/host firewall rules yourself as described
-  above.
+- **Firewall apply:** the wizard firewall-stage base-URL bug was fixed in
+  `1.0.0-m13.4`; H2MP-managed `inet h2mp` rules were applied/observed on a live
+  test server, and a clean-VM acceptance run of the full wizard firewall stage
+  is still recommended before relying on it as the only firewall.
 - **IPv6 AAAA:** automatic AAAA creation on a host with real public IPv6
   connectivity was **not verified**; strict gating (public IPv6 + outbound
   `tcp6` reachability) and real Cloudflare AAAA API upsert were verified
   separately.
-- **VPN data-plane:** P4 acceptance verified instance config apply, unit
-  activation, the real `hysteria` process and UDP/stats listeners; a complete
-  VPN client tunnel handshake through the panel was **not** exercised in
-  acceptance.
+- **VPN data-plane:** a real sing-box 1.14.11 Hysteria 2 tunnel (Salamander
+  obfs, UDP 443, HTTP auth callback, Let's Encrypt production certificate) was
+  verified end-to-end against a live test server; Clash/Mihomo and mobile
+  clients were not separately executed.
 - **Notifications:** external webhook delivery exists; email and the full
   notification catalogue are deferred. Expiry alert delivery is mock-verified.
 - **Platform matrix:** Linux amd64 on Ubuntu 22.04/24.04, Debian 12 and Rocky 9
@@ -454,4 +466,4 @@ These are honest boundaries of the current local release candidate
   and non-Cloudflare automatic DNS providers are not implemented.
 
 Repository: <https://github.com/AhmadGolbooee/h2mp> (published history up to
-`v1.0.0-m11.1`; this candidate is local and unpublished).
+`v1.0.0-m13.4`, a campaign-signed pre-release).

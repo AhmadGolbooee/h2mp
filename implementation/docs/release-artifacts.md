@@ -51,7 +51,7 @@ PowerShell (Windows build host):
 
 ```powershell
 $env:H2MP_RELEASE_SIGNING_KEY_FILE = 'C:\path\to\release-signing.key' # 0600-equivalent restricted key; never commit
-$env:H2MP_RELEASE_VERSION = '1.0.0-m13.3'
+$env:H2MP_RELEASE_VERSION = '1.0.0-m13.4'
 $env:H2MP_MIN_VERSION = '1.0.0-m10'
 $env:H2MP_BUILD_DATE = '2026-12-22T00:00:00Z' # or SOURCE_DATE_EPOCH; defaults to git commit time
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\release-build.ps1
@@ -145,6 +145,24 @@ binaries, tar.gz and private keys are not committed. Full logs live under
   dependency inventory/release notes) are under
   `research/m13-evidence/final-verification/artifacts/`; binaries, tar.gz
   and private keys are not committed.
+
+## 1.0.0-m13.4 release candidate (2026-12-25)
+
+- Rebuilt from the clean release-preparation commit with the reproducible
+  pipeline for both channels: standalone `h2mp-1.0.0-m13.4-linux-amd64` and
+  agent `h2mp-agent-1.0.0-m13.4-linux-amd64`, each with matching `.tar.gz`.
+  Built twice into clean directories; manifests, artifacts and tar hashes
+  matched. Verified with `release-tool verify`, `sha256sum -c SHA256SUMS`,
+  standalone `h2mp update verify`, and bundle content/separation checks.
+- Adds Hysteria 2 Salamander obfuscation (`obfs`) support across instance
+  config, Core YAML rendering, subscription renderers (URI/Clash/sing-box/JSON)
+  and the Web Panel config editor, plus the wizard firewall-stage base-URL fix
+  (HTTPS rebase after TLS restart).
+- Published as a campaign-signed GitHub pre-release (`v1.0.0-m13.4`) with
+  standalone/agent tarballs, `install.sh`, `public.key`, `RELEASE-NOTES.md`,
+  `DEPENDENCY-INVENTORY.md`, per-channel manifest/signature/SHA256SUMS/SBOM/
+  BUILD-INFO and `release-assets.sha256`. Production signing ceremony remains
+  owner-controlled.
 
 ## 1.0.0-m13.3 release candidate (2026-12-25)
 

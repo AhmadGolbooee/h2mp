@@ -1,7 +1,7 @@
-# H2MP Known Limitations and Accepted Scope (1.0.0-m13.3)
+# H2MP Known Limitations and Accepted Scope (1.0.0-m13.4)
 
 This document records the known limitations, residual risks and owner-controlled
-items for the `1.0.0-m13.3` release candidate (M13 hardening baseline plus the
+items for the `1.0.0-m13.4` release candidate (M13 hardening baseline plus the
 guided installer/remediation work). It is the canonical limitation register
 referenced by the release-readiness reports and documentation sign-off
 checklist.
@@ -28,7 +28,7 @@ checklist.
 
 - **Verified matrix:** Linux amd64 on Ubuntu 24.04, Ubuntu 22.04, Debian 12 and
   Rocky Linux 9 under WSL2 systemd environments (see `platform-support.md`).
-  The `1.0.0-m13.3` guided-installer acceptance additionally ran P1/P2/P3/P4,
+  The `1.0.0-m13.4` guided-installer acceptance additionally ran P1/P2/P3/P4,
   resume, nftables preflight and real Cloudflare A/AAAA checks on disposable
   clean Ubuntu 24.04 amd64 WSL2 VMs with real Cloudflare and Let's Encrypt
   staging (`research/installer-remediation-evidence/`).
@@ -80,7 +80,7 @@ checklist.
 
 ## 4. Release signing and provenance
 
-- **Production signing key ceremony NOT EXECUTED.** The `1.0.0-m13.3` release
+- **Production signing key ceremony NOT EXECUTED.** The `1.0.0-m13.4` release
   candidate is built with a disposable campaign Ed25519 key outside the
   repository; its public key and artifact hashes are recorded in the release
   preparation evidence/report. Production key generation, offline/HSM-like
@@ -88,9 +88,11 @@ checklist.
   owner-controlled steps described in `release-ceremony.md`. Historical M13
   rehearsal candidates (`1.0.0-m13` / `1.0.0-m13.1`) used earlier clean source
   commits and are superseded by this candidate.
-- **Not published:** no tag, GitHub release, upload, push or deployment was
-  performed for `1.0.0-m13.3`. Tags `v1.0.0-m11` and `v1.0.0-m11.1` remain
-  unchanged. No production VPS or production credentials/databases were used.
+- **Pre-release publication:** `v1.0.0-m13.4` is published on GitHub as a
+  campaign-signed pre-release (no production-signed GA release). Tags
+  `v1.0.0-m11` and `v1.0.0-m11.1` remain unchanged. No production VPS or
+  production credentials/databases were used; live validation used a
+  disposable test server.
 
 ## 5. Upgrade, backup and disaster recovery
 
@@ -154,7 +156,7 @@ checklist.
   retry/backoff/dead-letter and test-send (G-B21/PANEL-14 P1 minimal). Email,
   full notification catalogue, templates and routing remain P2/post-MCPR
   backlog; see `m13-hardening-implementation.md`.
-- **Web-panel management scope (`1.0.0-m13.3`):** Access profiles, auth
+- **Web-panel management scope (`1.0.0-m13.4`):** Access profiles, auth
   policies, onboarding/setup wizard and per-instance connectivity diagnostics
   are available in the Web Panel. Auth mode metadata is reconciled from the
   active config; trusted certificates are auto-selected for new/re-saved config
@@ -163,7 +165,12 @@ checklist.
   Control-plane host self-upgrade and uninstall remain privileged helper CLI
   maintenance (no unprivileged panel self-upgrade API). Remote Agent update
   bundle upload/plans and webhook notification channels have backend APIs but
-  no dedicated UI page yet. See `web-panel-capability-matrix.md`.
+  no dedicated UI page yet. **Hysteria 2 Salamander obfs** is supported in the
+  instance config editor/API and emitted in URI/Clash/sing-box/JSON
+  subscriptions; obfs password is redacted from API reads and preserved on UI
+  save. Plain Hysteria 2 UDP traffic may be dropped by ISP DPI even on port
+  443; use listen `:443` with Salamander obfs on filtered networks. See
+  `web-panel-capability-matrix.md`.
 - **Provider/network firewall:** the panel can manage H2MP-owned local `inet
   h2mp` rules but cannot inspect/modify a VPS provider firewall; diagnostics
   explicitly reports external UDP reachability as unverified and never treats a
@@ -180,15 +187,17 @@ checklist.
   from the wizard uses `/etc/h2mp/panel-tls/` + `/etc/h2mp/server-flags.env`
   and the optional HTTP→HTTPS redirect (`--http-redirect`); manual/imported
   startup certificates remain supported separately.
-- **Installer acceptance boundaries:** real nftables firewall apply through
-  wizard stage 3b is **NOT VERIFIED** (acceptance runs used `--no-firewall`;
-  open TCP 80/443/8443 in your provider firewall or configure the firewall
-  separately). Automatic AAAA creation on a host with real public IPv6
+- **Installer acceptance boundaries:** the wizard firewall-stage base-URL bug
+  (calling `127.0.0.1:8080` after the TLS restart) is fixed in `1.0.0-m13.4`;
+  H2MP-managed `inet h2mp` apply/observe was verified on a live test server,
+  while a clean-VM acceptance run of the full wizard stage 3b remains
+  recommended. Automatic AAAA creation on a host with real public IPv6
   connectivity is **NOT VERIFIED** (strict gating is unit-tested and Cloudflare
-  AAAA API upsert was verified via the panel API). An end-to-end VPN client
-  tunnel handshake through a wizard-installed panel is **NOT VERIFIED**
-  (acceptance verified config apply, unit active, real `hysteria` process and
-  UDP/stats listeners). `nftables` must be installed before installing
+  AAAA API upsert was verified via the panel API). A real sing-box 1.14.11
+  Hysteria 2 tunnel (Salamander obfs, UDP 443, HTTP auth callback, Let's
+  Encrypt production certificate) was verified directly without a VPN against
+  a live test server; Clash/Mihomo and mobile client handshakes were not
+  separately executed. `nftables` must be installed before installing
   (`apt-get install -y nftables` or `dnf install -y nftables`); the wizard and
   helper fail fast with an install hint when missing.
 - **Operator prerequisites:** host clock sync/NTP, secure offline custody of

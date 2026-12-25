@@ -746,6 +746,12 @@ func wizardTLSStage(opts *wizardOptions, state *wizardState, client **wizardAPIC
 	state.markDone(stageTLS)
 	saveStateOrWarn(state, opts.StatePath, stderr)
 
+	// The panel has been restarted on the public HTTPS listener. Point the
+	// authenticated API client at that listener so the firewall stage below
+	// does not keep calling the pre-TLS loopback HTTP address.
+	c = c.withBase("https://127.0.0.1:" + port)
+	*client = c
+
 	// Firewall (optional).
 	if !opts.NoFirewall && !state.isDone(stageFirewall) {
 		fmt.Fprintln(stdout, "== Stage 3b: firewall ==")

@@ -1,5 +1,5 @@
 param(
-    [string]$Version = $(if ($env:H2MP_RELEASE_VERSION) { $env:H2MP_RELEASE_VERSION } else { '1.0.0-m13.3' }),
+    [string]$Version = $(if ($env:H2MP_RELEASE_VERSION) { $env:H2MP_RELEASE_VERSION } else { '1.0.0-m13.4' }),
     [string]$Channel = $(if ($env:H2MP_RELEASE_CHANNEL) { $env:H2MP_RELEASE_CHANNEL } else { 'standalone' }),
     [string]$OutputRoot = "",
     [string]$SigningKeyFile = "",

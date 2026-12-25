@@ -114,6 +114,66 @@ func TestRenderURIFormat(t *testing.T) {
 	}
 }
 
+func TestRenderObfsSalamanderAllFormats(t *testing.T) {
+	in := baseInput(domain.SubscriptionFormatURI)
+	in.Instances[0].ObfsType = "salamander"
+	in.Instances[0].ObfsPassword = "obfs-secret-2026"
+	body, _, err := Render(in)
+	if err != nil {
+		t.Fatalf("render obfs uri: %v", err)
+	}
+	u, err := url.Parse(strings.TrimSpace(string(body)))
+	if err != nil || u.Query().Get("obfs") != "salamander" || u.Query().Get("obfs-password") != "obfs-secret-2026" {
+		t.Fatalf("obfs uri=%q err=%v", string(body), err)
+	}
+
+	clash, _, err := Render(baseInputWithObfs(domain.SubscriptionFormatClash))
+	if err != nil {
+		t.Fatalf("render obfs clash: %v", err)
+	}
+	var clashDoc struct {
+		Proxies []map[string]any `yaml:"proxies"`
+	}
+	if err := yaml.Unmarshal(clash, &clashDoc); err != nil {
+		t.Fatalf("clash obfs yaml: %v\n%s", err, clash)
+	}
+	if len(clashDoc.Proxies) != 1 || clashDoc.Proxies[0]["obfs"] != "salamander" || clashDoc.Proxies[0]["obfs-password"] != "obfs-secret-2026" {
+		t.Fatalf("clash obfs proxy=%+v", clashDoc.Proxies)
+	}
+
+	sb, _, err := Render(baseInputWithObfs(domain.SubscriptionFormatSingBox))
+	if err != nil {
+		t.Fatalf("render obfs singbox: %v", err)
+	}
+	var sbDoc struct {
+		Outbounds []struct {
+			Obfs struct {
+				Type     string `json:"type"`
+				Password string `json:"password"`
+			} `json:"obfs"`
+		} `json:"outbounds"`
+	}
+	if err := json.Unmarshal(sb, &sbDoc); err != nil || len(sbDoc.Outbounds) != 1 ||
+		sbDoc.Outbounds[0].Obfs.Type != "salamander" || sbDoc.Outbounds[0].Obfs.Password != "obfs-secret-2026" {
+		t.Fatalf("singbox obfs=%s err=%v", sb, err)
+	}
+
+	js, _, err := Render(baseInputWithObfs(domain.SubscriptionFormatJSON))
+	if err != nil {
+		t.Fatalf("render obfs json: %v", err)
+	}
+	if !strings.Contains(string(js), `"obfs"`) || !strings.Contains(string(js), `"salamander"`) || !strings.Contains(string(js), `obfs-password=obfs-secret-2026`) {
+		t.Fatalf("json obfs missing: %s", js)
+	}
+}
+
+func baseInputWithObfs(format string) Input {
+	in := baseInput(format)
+	in.Instances[0].ObfsType = "salamander"
+	in.Instances[0].ObfsPassword = "obfs-secret-2026"
+	return in
+}
+
 func TestRenderClashSingBoxJSONNoInsecure(t *testing.T) {
 	clash, contentType, err := Render(baseInput(domain.SubscriptionFormatClash))
 	if err != nil {

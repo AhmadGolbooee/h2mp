@@ -1,20 +1,51 @@
-# H2MP 1.0.0-m13.3 Release Candidate Notes — Web-First Management, Guided Installer and Hardening
+# H2MP 1.0.0-m13.4 Release Candidate Notes — Salamander Obfs, Installer Fixes and Web-First Management
 
 ## Release identifier and status
 
-- **Version:** `1.0.0-m13.3`
-- **Channel:** `standalone` (`h2mp-1.0.0-m13.3-linux-amd64`) and `agent`
-  (`h2mp-agent-1.0.0-m13.3-linux-amd64`), Linux `amd64`.
+- **Version:** `1.0.0-m13.4`
+- **Channel:** `standalone` (`h2mp-1.0.0-m13.4-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m13.4-linux-amd64`), Linux `amd64`.
 - **Schema:** 12.
-- **Status:** local release candidate prepared for evaluation — **not
-  published**. No Git tag, GitHub release or upload was created.
+- **Status:** campaign-signed release candidate published on GitHub as a
+  **pre-release** (`v1.0.0-m13.4`). It is not a production-signed GA release.
 - **Signing:** signed with a disposable campaign Ed25519 key outside the
   repository. The production signing-key ceremony and out-of-band trust-root
   distribution remain owner-controlled steps (`release-ceremony.md`).
-- **Baseline:** builds on the M13 hardening candidate (`1.0.0-m13` /
-  `1.0.0-m13.1` rehearsals, schema 12) and adds the guided installer
-  (`h2mp-wizard`) and release-preparation work below. Published tags
-  `v1.0.0-m11` and `v1.0.0-m11.1` remain unchanged.
+- **Baseline:** builds on `1.0.0-m13.3` (published pre-release) and adds
+  Hysteria 2 Salamander obfuscation support, the wizard firewall-stage fix and
+  related UI/subscription improvements below. Published tags `v1.0.0-m11`,
+  `v1.0.0-m11.1` and `v1.0.0-m13.3` remain unchanged.
+
+## What changed in 1.0.0-m13.4 (obfs support and installer fixes)
+
+- **Hysteria 2 Salamander obfuscation (`obfs`):** instance config input accepts
+  `"obfs":{"type":"salamander","password":"..."}` (validated 8–256 characters).
+  The rendered Core YAML includes the `obfs`/`salamander` block. The obfs
+  password is write-only/redacted in API responses and is preserved when a
+  redacted config is saved back from the Web Panel (placeholder resolution).
+  Subscription rendering emits obfs in **URI** (`obfs=salamander&obfs-password=…`),
+  **Clash** (`obfs`/`obfs-password`), **sing-box** (`obfs.type/password`) and
+  **JSON** formats.
+- **Web Panel config editor:** adds **QUIC obfuscation (obfs)** (None /
+  Salamander) and a Salamander password field; leaving the password empty keeps
+  the stored secret. Instance creation help notes the obfs + listen `:443`
+  recommendation for ISP/DPI-filtered networks.
+- **Wizard firewall-stage fix:** after the TLS stage restarts the panel on its
+  HTTPS listener, the wizard now rebases its authenticated API client to
+  `https://127.0.0.1:<port>` (preserving session/API key) instead of continuing
+  to call the pre-TLS `http://127.0.0.1:8080` address, which caused all
+  firewall-rule requests to fail with `connection refused`. Regression test
+  added (`TestWizardClientWithBasePreservesSessionOverLoopbackTLS`).
+- **Live verification:** on a disposable Linux test server, a real sing-box
+  1.14.11 Hysteria 2 client connected directly without a VPN using UDP 443 +
+  Salamander obfs, HTTP auth callback, and the Let's Encrypt production panel
+  certificate. Subscription public delivery (URI/Clash/sing-box/JSON) included
+  obfs, and H2MP-managed `inet h2mp` rules applied/observed successfully.
+  Diagnostics passed except the deliberately **unverified** provider-firewall
+  check.
+- **Tests:** `go vet ./...`, `go test ./...`, `npm run build`, and Vitest
+  25/25 passed; new core/renderer/wizard regression tests cover obfs rendering,
+  validation, redaction/placeholder preservation and loopback TLS rebasing.
 
 ## What changed in 1.0.0-m13.3 (web-first management and product fixes)
 
@@ -54,7 +85,7 @@
   verifies the signed manifest with the pinned release public key (no tar hash
   pinning required), configures H2MP local firewall rules for standalone/
   all-in-one, prints the onboarding URL, and documents provider firewall
-  limitations. `1.0.0-m13.3` is prepared locally; not published.
+  limitations. `1.0.0-m13.3` was published as a campaign-signed pre-release.
 - **Regression tests:** auto trusted-cert selection, default-profile auto-link,
   auth-mode reconciliation, diagnostics semantics, automatic self-signed pin
   and trusted-cert pin removal; frontend build/typecheck plus existing tests.

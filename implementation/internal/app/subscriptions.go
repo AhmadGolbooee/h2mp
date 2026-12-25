@@ -569,6 +569,10 @@ func (s *Service) subscriptionInstancesTx(ctx context.Context, tx store.Store, s
 			ID: string(inst.ID), Name: inst.Name, ServerHost: host, Port: port, SNI: sni, ALPN: alpn,
 			Enabled: true, CertificateFingerprint: doc.Certificate.FingerprintSHA256,
 		}
+		if doc.Input.Obfs != nil && doc.Input.Obfs.Type != "" {
+			ci.ObfsType = doc.Input.Obfs.Type
+			ci.ObfsPassword = doc.Input.Obfs.Password
+		}
 		if cert, certErr := tx.Certificates().GetByFingerprint(ctx, scope, doc.Certificate.FingerprintSHA256); certErr == nil && cert.Origin != domain.CertificateOriginSelfSigned {
 			ci.CertificateTrusted = true
 		}

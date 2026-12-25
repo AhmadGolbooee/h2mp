@@ -293,6 +293,42 @@ func TestWizardClientLoginTOTPChallenge(t *testing.T) {
 	}
 }
 
+func TestWizardClientWithBasePreservesSessionOverLoopbackTLS(t *testing.T) {
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/firewall-rules" {
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+		if got := r.Header.Get("Cookie"); got != "h2mp_session=sess-9; h2mp_csrf=csrf-9" {
+			t.Errorf("Cookie=%q", got)
+		}
+		if got := r.Header.Get("X-CSRF-Token"); got != "csrf-9" {
+			t.Errorf("X-CSRF-Token=%q", got)
+		}
+		if got, want := r.Header.Get("Origin"), "https://"+r.Host; got != want {
+			t.Errorf("Origin=%q want %q", got, want)
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"id":"rule-1"}`))
+	}))
+	defer ts.Close()
+
+	// After the TLS stage restarts the panel on its HTTPS listener, the same
+	// authenticated session must be usable against the loopback HTTPS base.
+	if !isLoopbackBase("https://127.0.0.1:443") {
+		t.Fatal("https loopback base must be detected as loopback")
+	}
+	c := newAPIClient("http://127.0.0.1:8080", "")
+	c.session = &wizardSession{SessionToken: "sess-9", CSRFToken: "csrf-9"}
+	rebased := c.withBase(ts.URL)
+	if rebased == c || rebased.base != ts.URL || rebased.session != c.session {
+		t.Fatalf("withBase did not preserve session or update base: %+v", rebased)
+	}
+	out, err := rebased.createFirewallRule("tcp", "ipv4", "accept", 443, "wizard: panel web ipv4 443")
+	if err != nil || out["id"] != "rule-1" {
+		t.Fatalf("createFirewallRule over rebased TLS client: %v %v", out, err)
+	}
+}
+
 func TestWizardClientBearerAPIKeyMode(t *testing.T) {
 	ts := newStubPanel(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.Header.Get("Authorization"); got != "Bearer key-123" {
@@ -369,14 +405,14 @@ func TestMapFlagControlPlaneRename(t *testing.T) {
 
 func TestIsPublicIPv4(t *testing.T) {
 	cases := map[string]bool{
-		"203.0.113.10": true,
+		"203.0.113.10":  true,
 		"172.31.214.55": false,
-		"10.0.0.1":     false,
-		"192.168.1.1":  false,
-		"169.254.1.1":  false,
-		"127.0.0.1":    false,
-		"0.0.0.0":      false,
-		"2001:db8::1":  false,
+		"10.0.0.1":      false,
+		"192.168.1.1":   false,
+		"169.254.1.1":   false,
+		"127.0.0.1":     false,
+		"0.0.0.0":       false,
+		"2001:db8::1":   false,
 	}
 	for raw, want := range cases {
 		if got := isPublicIPv4(net.ParseIP(raw)); got != want {

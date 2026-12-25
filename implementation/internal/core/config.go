@@ -31,10 +31,19 @@ var instanceNameRegexp = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 // ConfigInput is the strict typed M5 managed instance configuration input.
 // Secrets are write-only and are never returned by API redaction.
 type ConfigInput struct {
-	Listen           string    `json:"listen"`
-	TLS              TLSInput  `json:"tls"`
-	Auth             AuthInput `json:"auth"`
-	TrafficStatsPort int       `json:"traffic_stats_port"`
+	Listen           string     `json:"listen"`
+	TLS              TLSInput   `json:"tls"`
+	Auth             AuthInput  `json:"auth"`
+	Obfs             *ObfsInput `json:"obfs,omitempty"`
+	TrafficStatsPort int        `json:"traffic_stats_port"`
+}
+
+// ObfsInput holds optional Hysteria 2 QUIC obfuscation settings. Only the
+// Salamander obfuscator is supported; the password is write-only and redacted
+// from API responses.
+type ObfsInput struct {
+	Type     string `json:"type,omitempty"`
+	Password string `json:"password,omitempty"`
 }
 
 // TLSInput holds managed TLS settings. Certificate/key paths are fixed by H2MP.
@@ -190,6 +199,23 @@ func ValidateConfigInput(input *ConfigInput) error {
 		input.Auth.Type = "http"
 	default:
 		return errors.New("core: unsupported or forbidden auth type")
+	}
+	if input.Obfs != nil {
+		obfsType := strings.ToLower(strings.TrimSpace(input.Obfs.Type))
+		if obfsType == "" {
+			if strings.TrimSpace(input.Obfs.Password) != "" {
+				return errors.New("core: obfs.type is required when obfs.password is set")
+			}
+			input.Obfs = nil
+		} else {
+			if obfsType != "salamander" {
+				return errors.New("core: obfs.type must be salamander")
+			}
+			if len(input.Obfs.Password) < 8 || len(input.Obfs.Password) > 256 || !safeSecretString(input.Obfs.Password) {
+				return errors.New("core: obfs salamander requires an 8-256 character password")
+			}
+			input.Obfs.Type = obfsType
+		}
 	}
 	return nil
 }
@@ -348,6 +374,12 @@ func RenderYAML(input ConfigInput, statsSecret, instanceName string) (string, er
 		b.WriteString("    url: " + yamlString(input.Auth.HTTP.URL) + "\n")
 		b.WriteString("    insecure: false\n")
 	}
+	if input.Obfs != nil && input.Obfs.Type == "salamander" {
+		b.WriteString("obfs:\n")
+		b.WriteString("  type: " + yamlString(input.Obfs.Type) + "\n")
+		b.WriteString("  salamander:\n")
+		b.WriteString("    password: " + yamlString(input.Obfs.Password) + "\n")
+	}
 	b.WriteString("trafficStats:\n")
 	b.WriteString("  listen: " + yamlString(fmt.Sprintf("127.0.0.1:%d", input.TrafficStatsPort)) + "\n")
 	b.WriteString("  secret: " + yamlString(statsSecret) + "\n")
@@ -476,6 +508,9 @@ func RedactedConfig(input ConfigInput) map[string]any {
 	}
 	if len(input.TLS.ClientCAPEM) > 0 {
 		out["tls"].(map[string]any)["client_ca_pem"] = "[REDACTED]"
+	}
+	if input.Obfs != nil && input.Obfs.Type != "" {
+		out["obfs"] = map[string]any{"type": input.Obfs.Type, "password": "[REDACTED]"}
 	}
 	return out
 }

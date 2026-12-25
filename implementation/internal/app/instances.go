@@ -97,6 +97,9 @@ func (s *Service) CreateInstance(ctx context.Context, principal *Principal, inpu
 	if err := core.ValidateConfigInput(&input.Config); err != nil {
 		return view, domain.ValidationError("config", "%s", safeCoreError(err))
 	}
+	if input.Config.Obfs != nil && input.Config.Obfs.Password == "[REDACTED]" {
+		return view, domain.ValidationError("obfs.password", "enter a real salamander obfs password")
+	}
 	now := s.now()
 	instanceID, err := s.nextID()
 	if err != nil {
@@ -324,6 +327,9 @@ func (s *Service) ValidateInstanceConfig(ctx context.Context, principal *Princip
 	if _, err := s.store.Instances().Get(ctx, scope, id); err != nil {
 		return nil, err
 	}
+	if err := s.resolveObfsPassword(ctx, scope, id, &input); err != nil {
+		return nil, err
+	}
 	normalized, err := normalizeHTTPForValidation(input)
 	if err != nil {
 		return nil, err
@@ -347,6 +353,9 @@ func (s *Service) CreateConfigRevision(ctx context.Context, principal *Principal
 	}
 	if instance.Status == domain.InstanceDecommissioned || !instance.Enabled {
 		return meta, domain.ConflictError("instance is not enabled")
+	}
+	if err := s.resolveObfsPassword(ctx, scope, id, &input); err != nil {
+		return meta, err
 	}
 	if err := core.ValidateConfigInput(&input); err != nil {
 		return meta, domain.ValidationError("config", "%s", safeCoreError(err))
@@ -631,7 +640,7 @@ func (s *Service) CoreCapabilities(version string) (map[string]any, error) {
 			"version": pin.Version, "commit": pin.Commit, "os": pin.OS, "arch": pin.Arch,
 			"sha256": pin.SHA256, "capabilities": pin.Capabilities,
 			"config_schema":   "h2mp-core-server-config-v1",
-			"managed_options": []string{"listen", "tls.sni_guard", "tls.sans", "tls.client_ca_pem", "auth.password", "auth.userpass", "auth.http", "traffic_stats_port"},
+			"managed_options": []string{"listen", "tls.sni_guard", "tls.sans", "tls.client_ca_pem", "auth.password", "auth.userpass", "auth.http", "obfs.salamander", "traffic_stats_port"},
 		}, nil
 	}
 	return nil, domain.NewError(domain.ProblemNotFound, "core version not supported")
