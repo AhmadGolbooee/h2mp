@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# H2MP one-command installer (1.0.0-m13.7) for all four profiles.
+# H2MP one-command installer (1.0.0-m13.8) for all four profiles.
 # Downloads and verifies the signed release bundle, installs nftables if needed,
 # asks a few questions (including the installation profile), then runs the
 # guided wizard unattended.
 set -Eeuo pipefail
 umask 077
 
-VERSION="1.0.0-m13.7"
-TAG="v1.0.0-m13.7"
+VERSION="1.0.0-m13.8"
+TAG="v1.0.0-m13.8"
 REPO="AhmadGolbooee/h2mp"
 STANDALONE_BUNDLE="h2mp-${VERSION}-linux-amd64"
 STANDALONE_TAR="${STANDALONE_BUNDLE}.tar.gz"

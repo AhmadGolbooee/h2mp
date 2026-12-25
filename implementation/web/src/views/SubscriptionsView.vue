@@ -187,7 +187,7 @@ onMounted(async () => { await loadUsers(); await load(); if (route.query.new ===
 <template>
   <div>
     <div class="page-header">
-      <div><h1>Subscriptions</h1><div class="page-subtitle">One active subscription per user. Tokens are shown once, stored only as prefix + HMAC verifier.</div></div>
+      <div><h1>Subscriptions</h1><div class="page-subtitle">One active subscription per user. Subscription URLs are stored encrypted and remain available on the subscription detail page. Legacy subscriptions without a stored link can be rotated once to generate persistent Xray/sing-box/Mihomo links (old link is invalidated).</div></div>
       <div class="row">
         <router-link to="/plans" class="btn">Plans & templates</router-link>
         <button v-if="auth.can('subscription:write')" type="button" class="btn btn-primary" @click="openCreate">New subscription</button>
@@ -254,7 +254,7 @@ onMounted(async () => { await loadUsers(); await load(); if (route.query.new ===
     </AppModal>
 
     <AppModal :open="secretOpen" :title="secretTitle" size="lg" @close="secretOpen = false">
-      <div class="alert-banner warning mb-3">Shown only once. Store these URLs securely; the token is never retrievable again.</div>
+      <div class="alert-banner success mb-3">These links are stored encrypted and remain available from the subscription detail page for administrators.</div>
       <dl class="kv-list">
         <dt>Token</dt><dd class="mono">{{ secretValue }}</dd>
         <dt>Default path</dt><dd class="mono">{{ secretUrl }}</dd>

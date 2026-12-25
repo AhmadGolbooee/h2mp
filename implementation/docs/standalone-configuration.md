@@ -1,4 +1,4 @@
-# Standalone Configuration (1.0.0-m13.7)
+# Standalone Configuration (1.0.0-m13.8)
 
 H2MP Standalone (Mode A) uses fixed, validated configuration files and
 systemd units. Product binaries do not require or invoke a shell; privileged

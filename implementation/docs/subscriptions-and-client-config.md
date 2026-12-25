@@ -23,9 +23,11 @@ Public URLs reuse the existing token and security model:
 - Legacy: `/sub/v1/{token}/uri`, `/sub/v1/{token}/clash`, `/sub/v1/{token}/singbox`, `/sub/v1/{token}/json`
 - QR: `/sub/v1/{token}/qr?format=png|svg&size=64..2048` (URI body)
 
-`POST /api/v1/subscriptions` and rotate return `url_path` plus `url_paths`
-keyed by enabled format. The Web Panel displays the three native URLs once at
-create/rotate time. Default formats for new profiles/subscriptions/plans include
+`POST /api/v1/subscriptions`, rotate, `GET` and list return `url_path` plus `url_paths`
+keyed by enabled format. The full token is envelope-encrypted at rest (master key +
+record-bound AAD) so the Web Panel always displays copyable native/legacy links on
+the subscription detail page; legacy rows without ciphertext require one rotation to
+populate persistent links. Default formats for new profiles/subscriptions/plans include
 all seven formats. Migration `0013_native_subscription_formats` appends native
 formats to existing non-empty profile/plan/subscription format arrays and expands
 the delivery-stats format constraint. Unknown format IDs are rejected at
@@ -138,10 +140,13 @@ obfuscation and congestion/bandwidth policy without secrets.
 - One active subscription per user is enforced by the existing partial unique
   index; creating while an active subscription exists returns 409 (rotate or
   revoke first; no silent replacement).
-- Token: `h2mp_sub_<8-hex-prefix>_<32-byte CSPRNG base64url>`; stored only as
-  prefix + keyed HMAC-SHA-256 hash; returned once on create/rotate; never
-  logged/audited/listed. Rotation atomically replaces prefix/hash and invalidates
-  the old token immediately.
+- Token: `h2mp_sub_<8-hex-prefix>_<32-byte CSPRNG base64url>`; stored as prefix +
+  keyed HMAC-SHA-256 hash for public lookup/verification plus envelope-encrypted
+  token ciphertext (record-bound AAD) for authenticated admin link display; plaintext
+  is never stored and `token_hash`/ciphertext are never logged/audited. Rotation
+  atomically replaces prefix/hash/ciphertext and invalidates the old token
+  immediately. Legacy rows created before migration 0014 have empty ciphertext and
+  become displayable after one rotation.
 - Formats: create uses request formats if provided, else profile
   `subscription_formats` if valid/non-empty, else all seven default formats.
   PATCH replaces formats with `If-Match` optimistic concurrency (`version`), and

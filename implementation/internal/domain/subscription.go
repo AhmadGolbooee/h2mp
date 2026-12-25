@@ -75,7 +75,9 @@ func ValidSubscriptionFormat(f string) bool {
 }
 
 // Subscription is a client subscription token record. TokenHash is a keyed
-// HMAC verifier and is never serialized; the plaintext token is shown once.
+// HMAC verifier and TokenCiphertext is an envelope-encrypted copy of the full
+// token under the master key (record-bound AAD) so the administrator Web Panel
+// can display subscription links persistently. Neither field is serialized.
 type Subscription struct {
 	ID              ID                 `json:"id"`
 	TenantID        ID                 `json:"tenant_id"`
@@ -83,6 +85,7 @@ type Subscription struct {
 	AccessProfileID ID                 `json:"access_profile_id"`
 	TokenPrefix     string             `json:"token_prefix"`
 	TokenHash       string             `json:"-"`
+	TokenCiphertext []byte             `json:"-"`
 	Status          SubscriptionStatus `json:"status"`
 	Formats         string             `json:"formats"`
 	ExpiresAt       *time.Time         `json:"expires_at,omitempty"`
@@ -168,6 +171,9 @@ func (s Subscription) Validate() error {
 	}
 	if len(s.TokenHash) < 32 || len(s.TokenHash) > 128 || strings.ContainsAny(s.TokenHash, "\x00\r\n") {
 		return ValidationError("token_hash", "invalid token verifier")
+	}
+	if len(s.TokenCiphertext) > 2048 {
+		return ValidationError("token_ciphertext", "exceeds limit")
 	}
 	if !s.Status.Valid() {
 		return ValidationError("status", "must be active or revoked")

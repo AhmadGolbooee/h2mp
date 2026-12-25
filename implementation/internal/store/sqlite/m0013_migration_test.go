@@ -43,8 +43,8 @@ func TestSQLiteM13NativeFormatsMigrationPreservesDataAndEnablesFormats(t *testin
 	exec(`INSERT INTO subscription_delivery_stats (tenant_id, subscription_id, bucket_start, format, outcome, count, updated_at) VALUES (?, ?, ?, 'uri', 'success', 9, ?)`,
 		string(tenantID), string(subID), now, now)
 
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 13 {
-		t.Fatalf("upgrade to v13: v=%d err=%v", v, err)
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 14 {
+		t.Fatalf("upgrade to v14: v=%d err=%v", v, err)
 	}
 	var legacyProfileFormats, subFormats, planFormats string
 	if err := st.DB().QueryRowContext(ctx, `SELECT subscription_formats FROM access_profiles WHERE id=?`, string(profile2ID)).Scan(&legacyProfileFormats); err != nil {
@@ -95,7 +95,14 @@ func TestSQLiteM13NativeFormatsMigrationPreservesDataAndEnablesFormats(t *testin
 	if err := st.Plans().IncrementDeliveryStat(ctx, scope, subID, fixedNow(), "xray", "success", fixedNow()); err != nil {
 		t.Fatalf("new native delivery stat rejected: %v", err)
 	}
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 13 {
-		t.Fatalf("rerun v13 migration: v=%d err=%v", v, err)
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 14 {
+		t.Fatalf("rerun migration to v14: v=%d err=%v", v, err)
+	}
+	var legacyCiphertext []byte
+	if err := st.DB().QueryRowContext(ctx, `SELECT token_ciphertext FROM subscriptions WHERE id=?`, string(subID)).Scan(&legacyCiphertext); err != nil {
+		t.Fatalf("legacy subscription token_ciphertext column missing: %v", err)
+	}
+	if len(legacyCiphertext) != 0 {
+		t.Fatalf("legacy subscription ciphertext default=%x want empty", legacyCiphertext)
 	}
 }

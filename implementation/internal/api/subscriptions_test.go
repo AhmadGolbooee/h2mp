@@ -136,14 +136,23 @@ func TestM8SubscriptionLifecyclePublicDeliveryAndEligibility(t *testing.T) {
 	resp, body = e.request(owner, http.MethodPost, "/api/v1/subscriptions", map[string]any{"user_id": fx.userID}, withCSRF(e, owner))
 	expectProblem(t, resp, body, http.StatusConflict, "conflict")
 
-	// GET never returns token or hash; list is paginated and filterable.
+	// GET/list return persistent recoverable subscription links but never the hash.
 	resp, body = e.request(owner, http.MethodGet, "/api/v1/subscriptions/"+subID, nil)
-	if resp.StatusCode != http.StatusOK || strings.Contains(string(body), token) || strings.Contains(string(body), "token_hash") {
-		t.Fatalf("get subscription: %d %s", resp.StatusCode, body)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"url_path":"/sub/v1/`+token+`"`) ||
+		!strings.Contains(string(body), `"uri":"/sub/v1/`+token+`/uri"`) || strings.Contains(string(body), "token_hash") {
+		t.Fatalf("get subscription persistent links: %d %s", resp.StatusCode, body)
+	}
+	var storedTokenCiphertext []byte
+	if err := e.st.DB().QueryRowContext(ctx, `SELECT token_ciphertext FROM subscriptions WHERE id=?`, subID).Scan(&storedTokenCiphertext); err != nil {
+		t.Fatalf("read token ciphertext: %v", err)
+	}
+	if len(storedTokenCiphertext) == 0 || strings.Contains(string(storedTokenCiphertext), token) {
+		t.Fatalf("subscription token not encrypted at rest (len=%d)", len(storedTokenCiphertext))
 	}
 	resp, body = e.request(owner, http.MethodGet, "/api/v1/subscriptions?user_id="+fx.userID+"&limit=10", nil)
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"id":"`+subID+`"`) || strings.Contains(string(body), token) {
-		t.Fatalf("list subscriptions: %d %s", resp.StatusCode, body)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"id":"`+subID+`"`) ||
+		!strings.Contains(string(body), `"url_path":"/sub/v1/`+token+`"`) || strings.Contains(string(body), "token_hash") {
+		t.Fatalf("list subscriptions persistent links: %d %s", resp.StatusCode, body)
 	}
 	resp, body = e.request(owner, http.MethodGet, "/api/v1/subscriptions?unknown=1", nil)
 	expectProblem(t, resp, body, http.StatusUnprocessableEntity, "invalid_query")
@@ -322,6 +331,18 @@ func TestM8SubscriptionLifecyclePublicDeliveryAndEligibility(t *testing.T) {
 	resp, body = e.request(anon, http.MethodGet, "/sub/v1/"+rotated.Token, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("rotated token delivery: %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.request(owner, http.MethodGet, "/api/v1/subscriptions/"+subID, nil)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"url_path":"/sub/v1/`+rotated.Token+`"`) ||
+		strings.Contains(string(body), token+`"`) {
+		t.Fatalf("rotated persistent links: %d %s", resp.StatusCode, body)
+	}
+	var rotatedCiphertext []byte
+	if err := e.st.DB().QueryRowContext(ctx, `SELECT token_ciphertext FROM subscriptions WHERE id=?`, subID).Scan(&rotatedCiphertext); err != nil {
+		t.Fatalf("read rotated token ciphertext: %v", err)
+	}
+	if len(rotatedCiphertext) == 0 || string(rotatedCiphertext) == string(storedTokenCiphertext) || strings.Contains(string(rotatedCiphertext), rotated.Token) {
+		t.Fatalf("rotated token ciphertext invalid (len=%d)", len(rotatedCiphertext))
 	}
 
 	// Expiry fails closed once the clock passes expires_at.

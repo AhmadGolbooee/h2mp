@@ -1,4 +1,4 @@
-# H2MP Web Panel Capability Matrix (1.0.0-m13.7)
+# H2MP Web Panel Capability Matrix (1.0.0-m13.8)
 
 The Web Panel is the primary management interface for routine operation. CLI
 commands remain available as administrative/debugging alternatives. This

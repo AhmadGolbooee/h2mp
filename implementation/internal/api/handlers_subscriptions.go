@@ -12,32 +12,36 @@ import (
 )
 
 type subscriptionDTO struct {
-	ID              string     `json:"id"`
-	TenantID        string     `json:"tenant_id"`
-	UserID          string     `json:"user_id"`
-	AccessProfileID string     `json:"access_profile_id"`
-	TokenPrefix     string     `json:"token_prefix"`
-	Status          string     `json:"status"`
-	Formats         []string   `json:"formats"`
-	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
-	LastFetchedAt   *time.Time `json:"last_fetched_at,omitempty"`
-	FetchCount      int64      `json:"fetch_count"`
-	RotatedAt       *time.Time `json:"rotated_at,omitempty"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
-	Version         uint64     `json:"version"`
+	ID              string            `json:"id"`
+	TenantID        string            `json:"tenant_id"`
+	UserID          string            `json:"user_id"`
+	AccessProfileID string            `json:"access_profile_id"`
+	TokenPrefix     string            `json:"token_prefix"`
+	Status          string            `json:"status"`
+	Formats         []string          `json:"formats"`
+	ExpiresAt       *time.Time        `json:"expires_at,omitempty"`
+	LastFetchedAt   *time.Time        `json:"last_fetched_at,omitempty"`
+	FetchCount      int64             `json:"fetch_count"`
+	RotatedAt       *time.Time        `json:"rotated_at,omitempty"`
+	CreatedAt       time.Time         `json:"created_at"`
+	UpdatedAt       time.Time         `json:"updated_at"`
+	Version         uint64            `json:"version"`
+	URLPath         string            `json:"url_path,omitempty"`
+	URLPaths        map[string]string `json:"url_paths,omitempty"`
 }
 
-func subscriptionDTOFrom(s domain.Subscription) subscriptionDTO {
+func (h *Handler) subscriptionDTOFrom(s domain.Subscription) subscriptionDTO {
 	formats, _ := domain.ParseSubscriptionFormats(s.Formats, false)
 	if formats == nil {
 		formats = []string{}
 	}
+	urlPath, urlPaths := h.svc.SubscriptionLinks(s)
 	return subscriptionDTO{
 		ID: string(s.ID), TenantID: string(s.TenantID), UserID: string(s.UserID), AccessProfileID: string(s.AccessProfileID),
 		TokenPrefix: s.TokenPrefix, Status: string(s.Status), Formats: formats, ExpiresAt: s.ExpiresAt,
 		LastFetchedAt: s.LastFetchedAt, FetchCount: s.FetchCount, RotatedAt: s.RotatedAt,
 		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, Version: uint64(s.Version),
+		URLPath: urlPath, URLPaths: urlPaths,
 	}
 }
 
@@ -75,7 +79,7 @@ func (h *Handler) handleListSubscriptions(w http.ResponseWriter, r *http.Request
 	}
 	items := make([]subscriptionDTO, 0, len(page.Items))
 	for _, sub := range page.Items {
-		items = append(items, subscriptionDTOFrom(sub))
+		items = append(items, h.subscriptionDTOFrom(sub))
 	}
 	writeJSON(w, http.StatusOK, listResponse[subscriptionDTO]{Items: items, NextCursor: page.NextCursor})
 }
@@ -95,7 +99,7 @@ func (h *Handler) handleCreateSubscription(w http.ResponseWriter, r *http.Reques
 	}
 	w.Header().Set("Location", "/api/v1/subscriptions/"+string(result.Subscription.ID))
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"subscription": subscriptionDTOFrom(result.Subscription),
+		"subscription": h.subscriptionDTOFrom(result.Subscription),
 		"token":        result.Token,
 		"url_path":     result.URLPath,
 		"url_paths":    result.URLPaths,
@@ -114,7 +118,7 @@ func (h *Handler) handleGetSubscription(w http.ResponseWriter, r *http.Request) 
 		h.writeProblem(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, subscriptionDTOFrom(sub))
+	writeJSON(w, http.StatusOK, h.subscriptionDTOFrom(sub))
 }
 
 type updateSubscriptionRequest struct {
@@ -154,7 +158,7 @@ func (h *Handler) handleUpdateSubscription(w http.ResponseWriter, r *http.Reques
 		h.writeProblem(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, subscriptionDTOFrom(sub))
+	writeJSON(w, http.StatusOK, h.subscriptionDTOFrom(sub))
 }
 
 func (h *Handler) handleRevokeSubscription(w http.ResponseWriter, r *http.Request) {
@@ -199,7 +203,7 @@ func (h *Handler) handleRotateSubscription(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"subscription": subscriptionDTOFrom(result.Subscription),
+		"subscription": h.subscriptionDTOFrom(result.Subscription),
 		"token":        result.Token,
 		"url_path":     result.URLPath,
 		"url_paths":    result.URLPaths,

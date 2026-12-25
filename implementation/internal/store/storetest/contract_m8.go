@@ -29,7 +29,7 @@ func testM8Contracts(t *testing.T, env *Env) {
 	newSub := func(id domain.ID, userID domain.ID, profileID domain.ID, prefix, hash string, created time.Time, formats string) domain.Subscription {
 		return domain.Subscription{
 			ID: id, TenantID: tenant.ID, UserID: userID, AccessProfileID: profileID,
-			TokenPrefix: prefix, TokenHash: hash, Status: domain.SubscriptionActive,
+			TokenPrefix: prefix, TokenHash: hash, TokenCiphertext: []byte("cipher-" + prefix), Status: domain.SubscriptionActive,
 			Formats: formats, CreatedAt: created, UpdatedAt: created, Version: 1,
 		}
 	}
@@ -47,6 +47,7 @@ func testM8Contracts(t *testing.T, env *Env) {
 	got, err := subs.Get(ctx, scope, subID)
 	reqNoErr(t, err, "get subscription")
 	reqEqual(t, got.TokenPrefix, "a1b2c3d4", "token prefix")
+	reqEqual(t, string(got.TokenCiphertext), "cipher-a1b2c3d4", "token ciphertext round-trip")
 	reqEqual(t, got.Version, domain.Version(1), "initial version")
 	reqEqual(t, got.FetchCount, int64(0), "initial fetch count")
 	_, err = subs.Get(ctx, otherScope, subID)
@@ -86,9 +87,10 @@ func testM8Contracts(t *testing.T, env *Env) {
 	// Rotation replaces token hash atomically and keeps expiry unless supplied.
 	expiry := now.Add(24 * time.Hour)
 	expected := fetched.Version
-	rotated, err := subs.Rotate(ctx, scope, subID, "0badf00d", tokenHash("12"), now.Add(3*time.Minute), &expiry, &expected)
+	rotated, err := subs.Rotate(ctx, scope, subID, "0badf00d", tokenHash("12"), []byte("cipher-rotated"), now.Add(3*time.Minute), &expiry, &expected)
 	reqNoErr(t, err, "rotate subscription")
 	reqEqual(t, rotated.TokenPrefix, "0badf00d", "rotated prefix")
+	reqEqual(t, string(rotated.TokenCiphertext), "cipher-rotated", "rotated token ciphertext")
 	reqEqual(t, rotated.FetchCount, int64(0), "rotation resets fetch count")
 	if rotated.RotatedAt == nil || !rotated.RotatedAt.Equal(now.Add(3*time.Minute)) {
 		t.Fatalf("rotated_at=%v", rotated.RotatedAt)
@@ -101,7 +103,7 @@ func testM8Contracts(t *testing.T, env *Env) {
 	_, err = subs.GetByTokenHash(ctx, tokenHash("12"))
 	reqNoErr(t, err, "new token hash resolves")
 	staleVersion := expected
-	_, err = subs.Rotate(ctx, scope, subID, "11111111", tokenHash("34"), now.Add(4*time.Minute), nil, &staleVersion)
+	_, err = subs.Rotate(ctx, scope, subID, "11111111", tokenHash("34"), []byte("cipher-stale"), now.Add(4*time.Minute), nil, &staleVersion)
 	reqCode(t, err, domain.ProblemConflict, "stale rotate version")
 
 	// List filters and keyset ordering.

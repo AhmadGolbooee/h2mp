@@ -1,13 +1,13 @@
-# H2MP 1.0.0-m13.7 Release Candidate Notes - Migration Metadata Consistency Fix
+# H2MP 1.0.0-m13.8 Release Candidate Notes - Subscription Link Visibility Fix
 
 ## Release identifier and status
 
-- **Version:** `1.0.0-m13.7`
-- **Channel:** `standalone` (`h2mp-1.0.0-m13.7-linux-amd64`) and `agent`
-  (`h2mp-agent-1.0.0-m13.7-linux-amd64`), Linux `amd64`.
-- **Schema:** 13.
+- **Version:** `1.0.0-m13.8`
+- **Channel:** `standalone` (`h2mp-1.0.0-m13.8-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m13.8-linux-amd64`), Linux `amd64`.
+- **Schema:** 14.
 - **Status:** campaign-signed release candidate published on GitHub as a
-  **pre-release** (`v1.0.0-m13.7`). It is not a production-signed GA release.
+  **pre-release** (`v1.0.0-m13.8`). It is not a production-signed GA release.
 - **Signing:** signed with a disposable campaign Ed25519 key outside the
   repository. The production signing-key ceremony and out-of-band trust-root
   distribution remain owner-controlled steps (`release-ceremony.md`).
@@ -17,6 +17,13 @@
   signed Agent updates, notification channels and remote node backups, and
   reliability/security fixes from the independent acceptance campaign.
   Published tags before this release remain unchanged.
+
+## What changed in 1.0.0-m13.8 (persistent subscription links)
+
+- **Subscription links are always available in the Web Panel:** migration `0014_subscription_token_ciphertext` adds an encrypted `token_ciphertext` column. Create and rotate now store the full subscription token envelope-encrypted under the master key with record-bound AAD; `GET /api/v1/subscriptions/{id}` and list return persistent `url_path`/`url_paths` for authenticated administrators, and the subscription detail page shows copyable default, Xray, sing-box-full and Mihomo URLs at all times.
+- **Legacy subscriptions:** existing rows created before migration 0014 keep an empty ciphertext and show a clear warning; one click on **Rotate & show new links** generates and persistently stores fresh links (the old public link stops working immediately). The VPS test subscriptions were rotated once during upgrade acceptance.
+- **Security properties preserved:** plaintext token is never stored; `token_hash` and ciphertext are never returned in API responses; public delivery still uses the keyed HMAC lookup and generic redacted 404 fail-closed behavior; master-key rotation rewraps subscription token ciphertexts too.
+- **Preserves 1.0.0-m13.7 / m13.6:** migration metadata consistency, native subscriptions, Hysteria feature parity, Web Panel Updates/Notification channels/Node backups, and pinned Hysteria Core v2.14.1.
 
 ## What changed in 1.0.0-m13.7 (migration metadata consistency)
 
@@ -153,7 +160,8 @@
   obfs, and H2MP-managed `inet h2mp` rules applied/observed successfully.
   Diagnostics passed except the deliberately **unverified** provider-firewall
   check.
-- **Tests:** `go vet ./...`, `go test ./...`, `npm run build`, and Vitest
+- **Tests:** `go vet ./...`, `go test ./...`, 
+pm run build`, and Vitest
   25/25 passed; new core/renderer/wizard regression tests cover obfs rendering,
   validation, redaction/placeholder preservation and loopback TLS rebasing.
 
@@ -238,7 +246,8 @@
   rerun skips completed stages, re-authenticates with the rotated password
   without repeating rotation, and allows the panel to keep port 8080 occupied.
   `--upgrade` forces the upgrade path on a completed install.
-- **Prerequisites and precedence:** `nftables` is checked in stage 0 with a
+- **Prerequisites and precedence:** 
+ftables` is checked in stage 0 with a
   distro install hint before any mutation; `h2mp-server.service` ExecStart no
   longer hard-codes `--listen`; explicit argv flags win over
   `server-flags.env` (even at default values) and environment variables fill
@@ -296,7 +305,8 @@
   Remote Node add `--mode agent` and use the agent bundle. The new helper
   embeds the new migrations and records the resulting schema version in
   `/var/lib/h2mp/install.json`.
-- **Prerequisites:** install `nftables` before installation on a clean host
+- **Prerequisites:** install 
+ftables` before installation on a clean host
   (`apt-get install -y nftables` or `dnf install -y nftables`). The wizard and
   helper fail fast with a clear hint if it is missing.
 - Release signing in this candidate uses a disposable campaign Ed25519 key

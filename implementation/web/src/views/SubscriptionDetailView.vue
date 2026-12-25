@@ -29,9 +29,28 @@ const editError = ref('')
 const secretOpen = ref(false)
 const secretValue = ref('')
 const secretUrl = ref('')
+const secretPaths = ref<Record<string, string>>({})
+const nativeFormats = ['xray', 'singbox-full', 'mihomo'] as const
+const nativeLabels: Record<string, string> = { xray: 'Xray JSON (complete)', 'singbox-full': 'sing-box JSON (complete)', mihomo: 'Mihomo YAML (complete)' }
+
+function absoluteUrl(path: string) { return typeof window !== 'undefined' && window.location ? window.location.origin + path : path }
+function copyText(value: string, label: string) {
+  navigator.clipboard?.writeText(value).then(() => ui.success(`${label} copied`)).catch(() => ui.info('Copy unavailable'))
+}
+function copyNativeUrls() {
+  const lines = nativeFormats.filter((f) => secretPaths.value[f]).map((f) => `${nativeLabels[f]}: ${absoluteUrl(secretPaths.value[f])}`)
+  if (lines.length === 0) return
+  copyText(lines.join('\n'), 'Native subscription URLs')
+}
 
 const qrUrl = computed(() => `/api/v1/subscriptions/${id.value}/render/qr?format=uri&t=${encodeURIComponent(sub.value?.updated_at || '')}`)
 const tokenPrefix = computed(() => sub.value?.token_prefix || '')
+const storedPaths = computed<Record<string, string>>(() => sub.value?.url_paths || {})
+const storedDefaultUrl = computed(() => sub.value?.url_path ? absoluteUrl(sub.value.url_path) : '')
+function copyAllStoredLinks() {
+  const lines = [storedDefaultUrl.value, ...nativeFormats.filter((f) => storedPaths.value[f]).map((f) => `${nativeLabels[f]}: ${absoluteUrl(storedPaths.value[f])}`)].filter(Boolean)
+  copyText(lines.join('\n'), 'Subscription links')
+}
 
 async function load() {
   loading.value = true; error.value = ''
@@ -81,7 +100,9 @@ async function rotate() {
   if (!ok) return
   try {
     const result = await api.post<any>(`/subscriptions/${sub.value.id}/rotate`, {}, { headers: { 'If-Match': `"${sub.value.version}"` } })
-    secretValue.value = result.token || ''; secretUrl.value = result.url_path || ''; secretOpen.value = true; await load()
+    secretValue.value = result.token || ''; secretUrl.value = result.url_path || ''; secretPaths.value = result.url_paths || {}; secretOpen.value = true
+    await load()
+    if (sub.value) { sub.value.url_path = result.url_path || sub.value.url_path; sub.value.url_paths = result.url_paths || sub.value.url_paths }
   } catch (err) { ui.error('Rotate failed', errorMessage(err)) }
 }
 async function revoke() {
@@ -102,7 +123,7 @@ onMounted(load)
       <div class="row">
         <router-link to="/subscriptions" class="btn">Back to subscriptions</router-link>
         <button v-if="auth.can('subscription:write') && sub?.status === 'active'" type="button" class="btn" @click="openEdit">Edit formats/expiry</button>
-        <button v-if="auth.can('subscription:write') && sub?.status === 'active'" type="button" class="btn" @click="rotate">Rotate token</button>
+        <button v-if="auth.can('subscription:write') && sub?.status === 'active'" type="button" class="btn" @click="rotate">Rotate &amp; show new links</button>
         <button v-if="auth.can('subscription:write') && sub?.status === 'active'" type="button" class="btn btn-danger" @click="revoke">Revoke</button>
       </div>
     </div>
@@ -124,7 +145,8 @@ onMounted(load)
             <dt>Created / updated</dt><dd>{{ formatDateTime(sub.created_at) }} / {{ formatDateTime(sub.updated_at) }}</dd>
             <dt>Version</dt><dd>{{ sub.version }}</dd>
           </dl>
-          <div class="alert-banner mt-3">The full token/HMAC is never stored or displayed. Only the non-secret prefix is shown; rotate to issue a new one-time token.</div>
+          <div v-if="storedDefaultUrl" class="alert-banner success mt-3">Subscription URLs are stored encrypted and shown below for administrators at any time.</div>
+          <div v-else class="alert-banner warning mt-3">This legacy subscription has no stored link. Click <strong>Rotate &amp; show new links</strong> once to generate persistent Xray/sing-box/Mihomo links (the old public link stops working immediately).</div>
         </div></div>
         <div class="card"><div class="card-header"><h2>QR code</h2><span class="small muted">Generated locally by the server</span></div><div class="card-body center">
           <img :src="qrUrl" alt="Subscription URI QR code" width="256" height="256" class="qr-image" />
@@ -133,9 +155,26 @@ onMounted(load)
       </div>
 
       <div class="card mt-4">
+        <div class="card-header"><h2>Subscription URLs</h2><div v-if="storedDefaultUrl" class="row"><button type="button" class="btn btn-sm" @click="copyAllStoredLinks">Copy all links</button></div></div>
+        <div class="card-body">
+          <template v-if="storedDefaultUrl">
+            <div class="form-field"><label>Default URL</label><div class="row"><input class="input mono" readonly :value="storedDefaultUrl" /><button type="button" class="btn btn-sm" @click="copyText(storedDefaultUrl, 'Default URL')">Copy</button></div></div>
+            <div v-for="f in nativeFormats" :key="f" v-show="storedPaths[f]" class="form-field">
+              <label>{{ nativeLabels[f] }} <span class="tag">{{ f }}</span></label>
+              <div class="row">
+                <input class="input mono" readonly :value="absoluteUrl(storedPaths[f] || '')" />
+                <button type="button" class="btn btn-sm" @click="copyText(absoluteUrl(storedPaths[f] || ''), nativeLabels[f])">Copy</button>
+              </div>
+            </div>
+          </template>
+          <div v-else class="small muted">No stored URL for this legacy subscription. Use Rotate &amp; show new links to create and persist links.</div>
+        </div>
+      </div>
+
+      <div class="card mt-4">
         <div class="card-header"><h2>Render preview</h2><div class="row"><select v-model="renderFormat" class="select select-sm" @change="loadRender"><option v-for="f in sub.formats" :key="f" :value="f">{{ f }}</option></select><button type="button" class="btn btn-sm" :disabled="renderLoading || !renderText" @click="copyRender">Copy</button><button type="button" class="btn btn-sm" :disabled="!renderText" @click="downloadRender">Download</button></div></div>
         <div class="card-body"><pre class="code-block">{{ renderLoading ? 'Rendering…' : (renderText || 'Format not enabled or configuration not renderable.') }}</pre></div>
-        <div class="card-body small muted">Rendering uses the same server renderer as public delivery and enforces status, user expiry, quota, gaps, instance links and credential recoverability. It never emits insecure TLS flags. Full subscription URLs are only displayed once at create/rotate time; this preview requires an authenticated admin session.</div>
+        <div class="card-body small muted">Rendering uses the same server renderer as public delivery and enforces status, user expiry, quota, gaps, instance links and credential recoverability. It never emits insecure TLS flags. Full subscription URLs are stored encrypted and shown in the Subscription URLs card above for authenticated administrators.</div>
       </div>
 
       <div class="card mt-4">
@@ -158,10 +197,20 @@ onMounted(load)
       <template #footer><button type="button" class="btn" @click="editOpen = false">Cancel</button><button type="button" class="btn btn-primary" :disabled="editForm.formats.length === 0" @click="saveEdit">Save changes</button></template>
     </AppModal>
 
-    <AppModal :open="secretOpen" title="Rotated subscription token (shown once)" size="sm" @close="secretOpen = false">
-      <div class="alert-banner warning mb-3">Store this token securely now. It cannot be retrieved later.</div>
-      <dl class="kv-list"><dt>Token</dt><dd class="mono">{{ secretValue }}</dd><dt>Path</dt><dd class="mono">{{ secretUrl }}</dd></dl>
-      <template #footer><button type="button" class="btn" @click="copySecret">Copy</button><button type="button" class="btn btn-primary" @click="secretOpen = false; secretValue = ''; secretUrl = ''">Done</button></template>
+    <AppModal :open="secretOpen" title="New subscription links generated" size="lg" @close="secretOpen = false">
+      <div class="alert-banner success mb-3">These links are stored encrypted and remain available on this page for administrators. The previous public link is now invalid.</div>
+      <dl class="kv-list"><dt>Token</dt><dd class="mono">{{ secretValue }}</dd><dt>Default path</dt><dd class="mono">{{ secretUrl }}</dd></dl>
+      <div v-if="nativeFormats.some((f) => secretPaths[f])" class="stack-sm mt-3">
+        <div class="row-between"><strong>Native subscription URLs</strong><button type="button" class="btn btn-sm" @click="copyNativeUrls">Copy all native URLs</button></div>
+        <div v-for="f in nativeFormats" :key="f" v-show="secretPaths[f]" class="form-field">
+          <label>{{ nativeLabels[f] }} <span class="tag">{{ f }}</span></label>
+          <div class="row">
+            <input class="input mono" readonly :value="absoluteUrl(secretPaths[f] || '')" />
+            <button type="button" class="btn btn-sm" @click="copyText(absoluteUrl(secretPaths[f] || ''), nativeLabels[f])">Copy</button>
+          </div>
+        </div>
+      </div>
+      <template #footer><button type="button" class="btn" @click="copySecret">Copy token</button><button type="button" class="btn btn-primary" @click="secretOpen = false; secretValue = ''; secretUrl = ''; secretPaths = {}">Done</button></template>
     </AppModal>
   </div>
 </template>

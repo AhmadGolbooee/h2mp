@@ -128,6 +128,10 @@ func subscriptionFormatsOrProfile(profileFormats string, requested []string) (st
 	return domain.SubscriptionFormatsJSON(domain.DefaultSubscriptionFormats(), true)
 }
 
+func subscriptionTokenAAD(tenantID, subscriptionID domain.ID) []byte {
+	return SecretAAD(tenantID, subscriptionID, "subscription_token")
+}
+
 func subscriptionURLPaths(token, formatsJSON string) map[string]string {
 	formats, err := domain.ParseSubscriptionFormats(formatsJSON, false)
 	if err != nil {
@@ -138,6 +142,22 @@ func subscriptionURLPaths(token, formatsJSON string) map[string]string {
 		paths[format] = subscriptionURLPrefix + token + "/" + format
 	}
 	return paths
+}
+
+// SubscriptionLinks decrypts the recoverable token ciphertext (if present) and
+// returns the default path plus per-format paths for authenticated admin views.
+// Legacy rows created before encrypted token storage return empty links until
+// they are rotated.
+func (s *Service) SubscriptionLinks(sub domain.Subscription) (string, map[string]string) {
+	if len(sub.TokenCiphertext) == 0 {
+		return "", nil
+	}
+	plain, err := s.DecryptSecret(sub.TokenCiphertext, subscriptionTokenAAD(sub.TenantID, sub.ID))
+	if err != nil || len(plain) == 0 || len(plain) > 256 {
+		return "", nil
+	}
+	token := string(plain)
+	return subscriptionURLPrefix + token, subscriptionURLPaths(token, sub.Formats)
 }
 
 func normalizeSubscriptionExpiry(expiresAt *time.Time, now time.Time) (*time.Time, error) {
@@ -177,6 +197,10 @@ func (s *Service) CreateSubscription(ctx context.Context, principal *Principal, 
 	if err != nil {
 		return result, err
 	}
+	tokenCiphertext, err := s.EncryptSecret([]byte(token), subscriptionTokenAAD(scope.TenantID, subID))
+	if err != nil {
+		return result, domain.NewError(domain.ProblemInternalError, "subscription token encryption failed")
+	}
 	err = s.store.WithTx(ctx, func(tx store.Store) error {
 		user, err := tx.Users().Get(ctx, scope, userID)
 		if err != nil {
@@ -200,8 +224,9 @@ func (s *Service) CreateSubscription(ctx context.Context, principal *Principal, 
 		}
 		sub := domain.Subscription{
 			ID: subID, TenantID: scope.TenantID, UserID: userID, AccessProfileID: profile.ID,
-			TokenPrefix: prefix, TokenHash: s.subscriptionTokenHash(token), Status: domain.SubscriptionActive,
-			Formats: formats, ExpiresAt: expiresAt, CreatedAt: now, UpdatedAt: now, Version: 1,
+			TokenPrefix: prefix, TokenHash: s.subscriptionTokenHash(token), TokenCiphertext: tokenCiphertext,
+			Status: domain.SubscriptionActive, Formats: formats, ExpiresAt: expiresAt,
+			CreatedAt: now, UpdatedAt: now, Version: 1,
 		}
 		if err := sub.Validate(); err != nil {
 			return err
@@ -435,6 +460,10 @@ func (s *Service) RotateSubscription(ctx context.Context, principal *Principal, 
 	if err != nil {
 		return result, err
 	}
+	tokenCiphertext, err := s.EncryptSecret([]byte(token), subscriptionTokenAAD(scope.TenantID, id))
+	if err != nil {
+		return result, domain.NewError(domain.ProblemInternalError, "subscription token encryption failed")
+	}
 	err = s.store.WithTx(ctx, func(tx store.Store) error {
 		sub, err := tx.Subscriptions().Get(ctx, scope, id)
 		if err != nil {
@@ -457,7 +486,7 @@ func (s *Service) RotateSubscription(ctx context.Context, principal *Principal, 
 			expires = normalized
 		}
 		expected := sub.Version
-		updated, err := tx.Subscriptions().Rotate(ctx, scope, id, prefix, s.subscriptionTokenHash(token), now, expires, &expected)
+		updated, err := tx.Subscriptions().Rotate(ctx, scope, id, prefix, s.subscriptionTokenHash(token), tokenCiphertext, now, expires, &expected)
 		if err != nil {
 			return err
 		}

@@ -27,7 +27,7 @@ type SubscriptionRepository interface {
 	GetActiveByUser(ctx context.Context, scope domain.TenantScope, userID domain.ID) (domain.Subscription, error)
 	List(ctx context.Context, scope domain.TenantScope, filter SubscriptionFilter) ([]domain.Subscription, error)
 	Update(ctx context.Context, scope domain.TenantScope, subscription domain.Subscription) error
-	Rotate(ctx context.Context, scope domain.TenantScope, id domain.ID, tokenPrefix, tokenHash string, now time.Time, expiresAt *time.Time, expectedVersion *domain.Version) (domain.Subscription, error)
+	Rotate(ctx context.Context, scope domain.TenantScope, id domain.ID, tokenPrefix, tokenHash string, tokenCiphertext []byte, now time.Time, expiresAt *time.Time, expectedVersion *domain.Version) (domain.Subscription, error)
 	IncrementFetch(ctx context.Context, scope domain.TenantScope, id domain.ID, now time.Time) error
 }
 

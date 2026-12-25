@@ -111,6 +111,7 @@ export interface Subscription {
   id: string; user_id: string; access_profile_id: string; token_prefix: string; status: string; formats: string[]
   expires_at?: string | null; last_fetched_at?: string | null; fetch_count: number; rotated_at?: string | null
   created_at: string; updated_at: string; version: number
+  url_path?: string; url_paths?: Record<string, string>
 }
 export interface SubscriptionSecret { subscription: Subscription; token?: string; url_path?: string; secret_shown?: boolean }
 export interface SubscriptionPlan {

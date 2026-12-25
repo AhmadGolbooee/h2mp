@@ -13,9 +13,16 @@ import (
 
 type subscriptionRepo struct{ s *Store }
 
+func subscriptionCiphertextBytes(b []byte) []byte {
+	if len(b) == 0 {
+		return []byte{}
+	}
+	return b
+}
+
 func (s *Store) Subscriptions() store.SubscriptionRepository { return subscriptionRepo{s: s} }
 
-const subscriptionColumns = `id, tenant_id, user_id, access_profile_id, token_prefix, token_hash, status, formats,
+const subscriptionColumns = `id, tenant_id, user_id, access_profile_id, token_prefix, token_hash, token_ciphertext, status, formats,
 	expires_at, last_fetched_at, fetch_count, rotated_at, created_at, updated_at, version`
 
 func scanSubscription(row interface{ Scan(...any) error }) (domain.Subscription, error) {
@@ -23,7 +30,7 @@ func scanSubscription(row interface{ Scan(...any) error }) (domain.Subscription,
 	var status string
 	var expires, lastFetched, rotated sql.NullTime
 	var version int64
-	if err := row.Scan(&s.ID, &s.TenantID, &s.UserID, &s.AccessProfileID, &s.TokenPrefix, &s.TokenHash,
+	if err := row.Scan(&s.ID, &s.TenantID, &s.UserID, &s.AccessProfileID, &s.TokenPrefix, &s.TokenHash, &s.TokenCiphertext,
 		&status, &s.Formats, &expires, &lastFetched, &s.FetchCount, &rotated, &s.CreatedAt, &s.UpdatedAt, &version); err != nil {
 		return s, store.MapError(err)
 	}
@@ -51,11 +58,11 @@ func (r subscriptionRepo) Create(ctx context.Context, scope domain.TenantScope, 
 		return err
 	}
 	_, err := r.s.q().ExecContext(ctx, `INSERT INTO subscriptions
-		(id, tenant_id, user_id, access_profile_id, token_prefix, token_hash, status, formats,
+		(id, tenant_id, user_id, access_profile_id, token_prefix, token_hash, token_ciphertext, status, formats,
 		 expires_at, last_fetched_at, fetch_count, rotated_at, created_at, updated_at, version)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15)`,
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16)`,
 		string(subscription.ID), string(subscription.TenantID), string(subscription.UserID), string(subscription.AccessProfileID),
-		subscription.TokenPrefix, subscription.TokenHash, string(subscription.Status), subscription.Formats,
+		subscription.TokenPrefix, subscription.TokenHash, subscriptionCiphertextBytes(subscription.TokenCiphertext), string(subscription.Status), subscription.Formats,
 		pgTimePtr(subscription.ExpiresAt), pgTimePtr(subscription.LastFetchedAt), subscription.FetchCount,
 		pgTimePtr(subscription.RotatedAt), subscription.CreatedAt.UTC(), subscription.UpdatedAt.UTC(), int64(subscription.Version))
 	if err != nil {
@@ -162,9 +169,9 @@ func (r subscriptionRepo) Update(ctx context.Context, scope domain.TenantScope, 
 	if err := subscription.Validate(); err != nil {
 		return err
 	}
-	res, err := r.s.q().ExecContext(ctx, `UPDATE subscriptions SET formats=$1::jsonb, status=$2, expires_at=$3, updated_at=$4, version=version+1
-		WHERE tenant_id=$5 AND id=$6 AND version=$7`,
-		subscription.Formats, string(subscription.Status), pgTimePtr(subscription.ExpiresAt),
+	res, err := r.s.q().ExecContext(ctx, `UPDATE subscriptions SET formats=$1::jsonb, status=$2, expires_at=$3, token_ciphertext=$4, updated_at=$5, version=version+1
+		WHERE tenant_id=$6 AND id=$7 AND version=$8`,
+		subscription.Formats, string(subscription.Status), pgTimePtr(subscription.ExpiresAt), subscriptionCiphertextBytes(subscription.TokenCiphertext),
 		subscription.UpdatedAt.UTC(), string(scope.TenantID), string(subscription.ID), int64(subscription.Version))
 	if err != nil {
 		return store.MapError(err)
@@ -179,17 +186,17 @@ func (r subscriptionRepo) Update(ctx context.Context, scope domain.TenantScope, 
 	return nil
 }
 
-func (r subscriptionRepo) Rotate(ctx context.Context, scope domain.TenantScope, id domain.ID, tokenPrefix, tokenHash string, now time.Time, expiresAt *time.Time, expectedVersion *domain.Version) (domain.Subscription, error) {
+func (r subscriptionRepo) Rotate(ctx context.Context, scope domain.TenantScope, id domain.ID, tokenPrefix, tokenHash string, tokenCiphertext []byte, now time.Time, expiresAt *time.Time, expectedVersion *domain.Version) (domain.Subscription, error) {
 	if err := scope.Validate(); err != nil {
 		return domain.Subscription{}, err
 	}
 	if expectedVersion == nil {
 		return domain.Subscription{}, domain.ValidationError("version", "expected subscription version is required")
 	}
-	res, err := r.s.q().ExecContext(ctx, `UPDATE subscriptions SET token_prefix=$1, token_hash=$2, rotated_at=$3,
-		expires_at=$4, last_fetched_at=NULL, fetch_count=0, updated_at=$5, version=version+1
-		WHERE tenant_id=$6 AND id=$7 AND version=$8 AND status='active'`,
-		tokenPrefix, tokenHash, now.UTC(), pgTimePtr(expiresAt), now.UTC(),
+	res, err := r.s.q().ExecContext(ctx, `UPDATE subscriptions SET token_prefix=$1, token_hash=$2, token_ciphertext=$3, rotated_at=$4,
+		expires_at=$5, last_fetched_at=NULL, fetch_count=0, updated_at=$6, version=version+1
+		WHERE tenant_id=$7 AND id=$8 AND version=$9 AND status='active'`,
+		tokenPrefix, tokenHash, subscriptionCiphertextBytes(tokenCiphertext), now.UTC(), pgTimePtr(expiresAt), now.UTC(),
 		string(scope.TenantID), string(id), int64(*expectedVersion))
 	if err != nil {
 		if store.IsUniqueViolation(err) {

@@ -212,7 +212,7 @@ func TestM8CLIInitLocalBootstrapSecretFDFirst(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open init database: %v", err)
 	}
-	if v, err := st.SchemaVersion(ctx); err != nil || v != 13 {
+	if v, err := st.SchemaVersion(ctx); err != nil || v != 14 {
 		_ = st.Close()
 		t.Fatalf("init schema version=%d err=%v", v, err)
 	}
@@ -414,8 +414,9 @@ func TestM8CLIWorkflowsAgainstRealAPI(t *testing.T) {
 		t.Fatalf("subscription render qr code=%d stderr=%s", qrCode, qrStderr.String())
 	}
 	code, stdout, stderr = runCLI("--output", "json", "subscription", "list", "--user-id", userID)
-	if code != 0 || !strings.Contains(stdout, subID) || strings.Contains(stdout, subToken) {
-		t.Fatalf("subscription list code=%d stdout=%s stderr=%s", code, stdout, stderr)
+	if code != 0 || !strings.Contains(stdout, subID) || !strings.Contains(stdout, "/sub/v1/") ||
+		!strings.Contains(stdout, `"url_paths"`) || strings.Contains(stdout, `"token_hash"`) {
+		t.Fatalf("subscription list persistent links code=%d stdout=%s stderr=%s", code, stdout, stderr)
 	}
 	code, stdout, stderr = runCLI("--output", "json", "subscription", "rotate", "--id", subID)
 	if code != 0 || !strings.Contains(stdout, "h2mp_sub_") {

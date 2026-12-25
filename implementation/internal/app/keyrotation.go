@@ -24,6 +24,7 @@ type KeyRotationReport struct {
 	UserCredentialSecret int64 `json:"user_credential_secrets"`
 	NotificationSecrets  int64 `json:"notification_channel_secrets"`
 	RemoteBackupKeys     int64 `json:"remote_backup_keys"`
+	SubscriptionTokens   int64 `json:"subscription_tokens"`
 	InstanceConfigs      int64 `json:"instance_configs"`
 	Total                int64 `json:"total"`
 }
@@ -276,6 +277,33 @@ func (s *Service) rotateMasterDataTx(ctx context.Context, tx store.Store, newMas
 			}
 			report.RemoteBackupKeys++
 		}
+		// Recoverable encrypted subscription tokens (Web Panel links).
+		subs, err := tx.Subscriptions().List(ctx, scope, store.SubscriptionFilter{Limit: subscriptionRotationBatchLimit})
+		if err != nil {
+			return report, err
+		}
+		if len(subs) >= subscriptionRotationBatchLimit {
+			return report, domain.NewError(domain.ProblemConstraintViolation,
+				fmt.Sprintf("subscriptions reached the master-key rotation batch limit (%d); refusing to rotate partially", subscriptionRotationBatchLimit))
+		}
+		for _, sub := range subs {
+			if len(sub.TokenCiphertext) == 0 {
+				continue
+			}
+			aad := subscriptionTokenAAD(sub.TenantID, sub.ID)
+			blob, err := s.rewrapAndVerify(sub.TokenCiphertext, aad, newMaster)
+			if err != nil {
+				return report, fmt.Errorf("rotate subscription token: %w", err)
+			}
+			if apply {
+				sub.TokenCiphertext = blob
+				sub.UpdatedAt = now
+				if err := tx.Subscriptions().Update(ctx, scope, sub); err != nil {
+					return report, err
+				}
+			}
+			report.SubscriptionTokens++
+		}
 		// Encrypted instance configuration revisions.
 		instances, err := tx.Instances().List(ctx, scope, rotationBatchLimit)
 		if err != nil {
@@ -308,7 +336,7 @@ func (s *Service) rotateMasterDataTx(ctx context.Context, tx store.Store, newMas
 		}
 	}
 	report.Total = report.TOTPSecrets + report.CertificateKeys + report.ACMEAccountKeys + report.DNSProviderSecrets +
-		report.UserCredentialSecret + report.NotificationSecrets + report.RemoteBackupKeys + report.InstanceConfigs
+		report.UserCredentialSecret + report.NotificationSecrets + report.RemoteBackupKeys + report.SubscriptionTokens + report.InstanceConfigs
 	return report, nil
 }
 
@@ -317,6 +345,7 @@ func (s *Service) rotateMasterDataTx(ctx context.Context, tx store.Store, newMas
 // store cap), so rotation fails closed instead of leaving secrets wrapped
 // under the old master key.
 const rotationBatchLimit = 500
+const subscriptionRotationBatchLimit = 200
 
 func ensureRotationBatchComplete(resource string, count int) error {
 	if count >= rotationBatchLimit {

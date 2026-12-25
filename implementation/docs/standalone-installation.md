@@ -1,6 +1,6 @@
 # Standalone Installation and Uninstall
 
-Release candidate: **`1.0.0-m13.7`** (Linux amd64; schema 13).
+Release candidate: **`1.0.0-m13.8`** (Linux amd64; schema 14).
 
 The recommended path is the guided `h2mp-wizard` inside the signed bundle.
 The main installation walkthrough is in the root
@@ -31,7 +31,7 @@ A release consists of:
 release public key through a separate trusted channel and pass it explicitly
 with `--public-key`.
 
-The current `1.0.0-m13.7` candidate is signed with a disposable campaign Ed25519
+The current `1.0.0-m13.8` candidate is signed with a disposable campaign Ed25519
 test key; production signing-key generation, custody and ceremony remain
 owner-controlled (`release-ceremony.md`). For build/verification commands see
 `release-artifacts.md`.
@@ -58,8 +58,8 @@ Extract the standalone bundle and run its wizard as root:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y nftables
-tar -xzf h2mp-1.0.0-m13.7-linux-amd64.tar.gz
-cd h2mp-1.0.0-m13.7-linux-amd64
+tar -xzf h2mp-1.0.0-m13.8-linux-amd64.tar.gz
+cd h2mp-1.0.0-m13.8-linux-amd64
 read -rsp 'Cloudflare API token: ' H2MP_CF_TOKEN; echo
 export H2MP_CF_TOKEN
 sudo --preserve-env=H2MP_CF_TOKEN ./bin/h2mp-wizard install \
@@ -135,7 +135,7 @@ chmod 0600 /root/h2mp-admin-secret.txt
   one-time Owner credential. It is never printed to stdout, logs or arguments.
   Non-interactive install without a secret channel fails closed.
 - `--json` keeps stdout as one JSON result object; human progress goes to
-  stderr. The result contains version, commit, schema version (`13`), bootstrap
+  stderr. The result contains version, commit, schema version (`14`), bootstrap
   state, service state, installed Core SHA-256 and manifest SHA-256, never
   secrets.
 - Optional flags: `--admin-username`, `--admin-display-name`, `--admin-email`,
@@ -260,7 +260,7 @@ A default uninstall followed by a reinstall of the same release reuses the
 preserved database/master key/configs without resetting Owner credentials or
 bootstrap state. For full clean-host recovery see `backup-and-recovery.md`.
 
-## 8. Verification status for `1.0.0-m13.7`
+## 8. Verification status for `1.0.0-m13.8`
 
 The `1.0.0-m13.3` baseline real-VM acceptance on disposable Ubuntu 24.04 WSL2
 VMs with real Cloudflare and Let's Encrypt staging passed for P1 standalone,
@@ -269,7 +269,7 @@ nftables preflight failure and real Cloudflare A/AAAA upsert; see
 `research/installer-remediation-evidence/` and
 `research/installer-implementation-report.md` §7.
 
-`1.0.0-m13.7` additionally verified on a live disposable test server: wizard
+`1.0.0-m13.8` additionally verified on a live disposable test server: wizard
 Let's Encrypt production panel certificate, H2MP-managed `inet h2mp` apply/
 observe, public subscription delivery (URI/Clash/sing-box/JSON with Salamander
 obfs) and a direct (no VPN) real sing-box 1.14.11 Hysteria 2 tunnel over UDP

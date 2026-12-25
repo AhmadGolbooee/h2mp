@@ -540,7 +540,7 @@ func TestUpgradeUpdatesInstallationSchemaMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if installation.SchemaVersion != 13 || installation.ProductVersion != "1.0.0-m11" {
+	if installation.SchemaVersion != 14 || installation.ProductVersion != "1.0.0-m11" {
 		t.Fatalf("installation metadata not updated: schema=%d product=%q", installation.SchemaVersion, installation.ProductVersion)
 	}
 }
@@ -556,11 +556,11 @@ func TestUpgradeMigratesSchemaV8ToV9AndPreservesData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("upgrade v8->v9: %+v %v", result, err)
 	}
-	if result.SchemaVersion != 13 {
-		t.Fatalf("upgrade schema=%d want 13", result.SchemaVersion)
+	if result.SchemaVersion != 14 {
+		t.Fatalf("upgrade schema=%d want 14", result.SchemaVersion)
 	}
 	meta, err := loadMetadata(opts.MetadataPath)
-	if err != nil || meta.SchemaVersion != 13 || meta.Version != "1.0.0-m11" {
+	if err != nil || meta.SchemaVersion != 14 || meta.Version != "1.0.0-m11" {
 		t.Fatalf("metadata after v8->v9: %+v %v", meta, err)
 	}
 	if n := sentinel(context.Background()); n != 1 {
@@ -572,7 +572,7 @@ func TestUpgradeMigratesSchemaV8ToV9AndPreservesData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if schema, err := st.SchemaVersion(ctx); err != nil || schema != 13 {
+	if schema, err := st.SchemaVersion(ctx); err != nil || schema != 14 {
 		t.Fatalf("db schema=%d err=%v", schema, err)
 	}
 	var table string

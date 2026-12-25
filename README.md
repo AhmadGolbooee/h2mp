@@ -6,10 +6,10 @@ hardened control panel, manages Hysteria 2 server instances, issues and renews
 TLS certificates through Cloudflare DNS-01, and can manage remote worker nodes
 from one control plane.
 
-**Current release candidate:** `1.0.0-m13.7` (Linux amd64).
+**Current release candidate:** `1.0.0-m13.8` (Linux amd64).
 
 **Status:** release candidate published on GitHub as a pre-release. The bundles
-are signed with a disposable campaign Ed25519 test key; the production
+are signed with a disposable campaign Ed2..19 test key; the production
 signing-key ceremony and an independent penetration test are still
 owner-controlled steps (see [Known limitations](#known-limitations)).
 
@@ -59,14 +59,14 @@ public.
 
 - **Operating system:** Ubuntu 22.04/24.04 LTS, Debian 12+, or Rocky Linux /
   RHEL-family 9, on **amd64 (x86_64)**.
-- **systemd** running as PID 1 (tested with systemd 249–255).
+- **systemd** running as PID 1 (tested with systemd 249–2..).
 - **nftables** installed (`/usr/sbin/nft` is required):
   - Ubuntu/Debian: `sudo apt-get update && sudo apt-get install -y nftables`
   - Rocky/RHEL-family: `sudo dnf install -y nftables`
 - **Root or sudo access** to the server.
-- At least **256 MiB free** on the filesystem containing `/var/lib`.
+- At least **2.6 MiB free** on the filesystem containing `/var/lib`.
 - Linux command-line tools used by the installer are normally preinstalled
-  (`systemctl`, `useradd`, `curl`, `tar`, `sha256sum`).
+  (`systemctl`, `useradd`, `curl`, `tar`, `sha2.6sum`).
 - **Outbound HTTPS** so the server can reach Cloudflare and Let's Encrypt.
 - **Inbound network ports:**
   - TCP `80` — HTTP to HTTPS redirect (opened by the wizard when TLS is wired).
@@ -82,7 +82,7 @@ public.
 > **Testing note:** the `1.0.0-m13.3` installer acceptance was run on clean
 > disposable Ubuntu 24.04 amd64 WSL2 VMs with real Cloudflare DNS and Let's
 > Encrypt **staging**. `1.0.0-m13.4` added Salamander obfs support and the
-> wizard firewall-stage fix; `1.0.0-m13.7` fixes the upgrade health probe for
+> wizard firewall-stage fix; `1.0.0-m13.8` fixes the upgrade health probe for
 > wizard-TLS panels. A live sing-box client tunnel (direct, no VPN), Let's
 > Encrypt production panel certificate, local `inet h2mp` apply and a signed
 > bundle upgrade from a wizard-TLS server were verified on a disposable test
@@ -102,10 +102,10 @@ commands there.
 
 | Profile | Use it when | What gets installed | Bundle to download |
 |---|---|---|---|
-| **Standalone** | One server runs the panel and Hysteria 2 instances. This is the most common choice. | Panel + local Agent + Hysteria core + instance units | `h2mp-1.0.0-m13.7-linux-amd64.tar.gz` |
-| **All-in-one** | Same as Standalone, named explicitly for a single host that is both control plane and node. | Same full stack as Standalone | `h2mp-1.0.0-m13.7-linux-amd64.tar.gz` |
-| **Control Plane only** | You want a web panel that only manages separate remote nodes. | Panel only (`h2mp`, `h2mp-helper`, `h2mp-authd`, `h2mp-server`); **no** `h2mp-agent`, **no** Hysteria core, **no** local instance units | `h2mp-1.0.0-m13.7-linux-amd64.tar.gz` |
-| **Remote Node** | You are adding a worker server to an existing Control Plane. | Agent + authd + helper + Hysteria core + instance units; **no** `h2mp-server` | `h2mp-agent-1.0.0-m13.7-linux-amd64.tar.gz` |
+| **Standalone** | One server runs the panel and Hysteria 2 instances. This is the most common choice. | Panel + local Agent + Hysteria core + instance units | `h2mp-1.0.0-m13.8-linux-amd64.tar.gz` |
+| **All-in-one** | Same as Standalone, named explicitly for a single host that is both control plane and node. | Same full stack as Standalone | `h2mp-1.0.0-m13.8-linux-amd64.tar.gz` |
+| **Control Plane only** | You want a web panel that only manages separate remote nodes. | Panel only (`h2mp`, `h2mp-helper`, `h2mp-authd`, `h2mp-server`); **no** `h2mp-agent`, **no** Hysteria core, **no** local instance units | `h2mp-1.0.0-m13.8-linux-amd64.tar.gz` |
+| **Remote Node** | You are adding a worker server to an existing Control Plane. | Agent + authd + helper + Hysteria core + instance units; **no** `h2mp-server` | `h2mp-agent-1.0.0-m13.8-linux-amd64.tar.gz` |
 
 The standalone bundle is used for Standalone, All-in-one and Control Plane
 profiles, and contains the full binary set; the Control Plane profile installs
@@ -138,7 +138,7 @@ For panel profiles (1, 2, 4) the script asks for:
 4. Cloudflare API token (hidden; needs Zone:Read + DNS:Edit)
 
 It then automatically installs `nftables` and basic prerequisites if needed,
-downloads and verifies the signed standalone bundle `1.0.0-m13.7`, creates or
+downloads and verifies the signed standalone bundle `1.0.0-m13.8`, creates or
 verifies the Cloudflare A record when a public IPv4 address is detected, issues
 the panel TLS certificate through Let's Encrypt DNS-01, configures HTTPS +
 HTTP redirect and the remote Agent gateway, starts the services and runs
@@ -155,7 +155,7 @@ run this script on the node and select option 3.
 - **No domain or manual DNS/offline steps:** see [`implementation/docs/standalone-installation.md`](implementation/docs/standalone-installation.md) and [`implementation/docs/installer-wizard.md`](implementation/docs/installer-wizard.md).
 - **Control Plane only, All-in-one and Remote Node profiles:** the same script handles Standalone; other profiles and manual helper/wizard commands are documented in [`implementation/docs/standalone-installation.md`](implementation/docs/standalone-installation.md), [`implementation/docs/installer-wizard.md`](implementation/docs/installer-wizard.md) and the [Centralized deployment guide](docs/deployment/centralized-server.md).
 
-## 5. Manual installer flow (advanced/offline fallback)
+## .. Manual installer flow (advanced/offline fallback)
 
 The wizard is the recommended path. If you prefer to call the signed helper
 directly (or need a non-interactive installation), extract the bundle and run:
@@ -189,7 +189,7 @@ copy.
    - **Zone → DNS → Edit**
 4. Under **Zone Resources**, choose **Include → Specific zone** and select only
    the domain you are installing (for example `example.com`).
-5. Create the token and copy it once. Do not grant account, billing, SSL/TLS or
+.. Create the token and copy it once. Do not grant account, billing, SSL/TLS or
    cache permissions — H2MP does not need them.
 
 The wizard runs a live Zone:Read + DNS:Edit probe before storing anything. If
@@ -245,7 +245,7 @@ check renewals.
 - Renewal uses the same Cloudflare provider credential; if the token is
   revoked or DNS changes, renewal will fail and the expiry watch/report will
   surface the problem. Keep the token valid and the hostname DNS managed.
-- TLS files are `0640 root:h2mp` in a `0750 root:h2mp` directory; service
+- TLS files are `0640 root:h2mp` in a `07.0 root:h2mp` directory; service
   flags live in `/etc/h2mp/server-flags.env` (non-secret, `0600`).
 
 ---
@@ -271,8 +271,7 @@ clicked:
    or manage profiles on **Access → Access profiles**.
 4. **Client user** — create the first user in the wizard; the generated
    credential is shown once.
-5. **Subscription** — generate the user's subscription; the full link/token is
-   shown once and is then viewable/downloadable on **Subscription detail**.
+5. **Subscription** - generate the user's subscription; links are available and copyable on **Subscription detail** (stored encrypted; legacy rows without stored ciphertext need one rotation).
 6. **Connectivity diagnostics** — verifies local UDP listener, auth mode, DNS,
    TLS trust, access-profile linkage, instance status and local H2MP firewall
    state. Provider/network firewall reachability is explicitly reported as
@@ -348,14 +347,12 @@ stored password.
 
 - **Access → Access profiles** creates/edits/deletes profiles, links one or
   more Hysteria instances, edits the client template (`name`, `server`, `sni`,
-  `alpn`, `pin_sha256`), chooses subscription formats and sets the default
+  `alpn`, `pin_sha2.6`), chooses subscription formats and sets the default
   profile. New instances are linked to the default profile automatically.
 - **Access → Users** creates client users with generated credentials; the
   access-profile dropdown lists the profiles you created. The generated secret
   is shown once.
-- **Access → Subscriptions** creates the user's subscription and shows the
-  token/link once. **Subscription detail** renders URI, Clash, sing-box and JSON
-  previews, QR code, rotation and revocation. The renderer validates linked
+- **Access -> Subscriptions** creates the user's subscription and shows copyable links on **Subscription detail** (stored encrypted; legacy rows can be rotated once to generate persistent links). **Subscription detail** renders URI, Clash, sing-box and JSON previews, QR code, rotation and revocation. The renderer validates linked
   instances, enabled/active state, user expiry, quotas, accounting gaps,
   credential recovery and TLS material automatically.
 - **Infrastructure → Firewall** manages H2MP-owned local `inet h2mp` rules
@@ -417,7 +414,7 @@ CLI commands remain available as an advanced/debugging alternative:
 - [Backup and disaster recovery](implementation/docs/backup-and-recovery.md)
 - [Troubleshooting](implementation/docs/troubleshooting.md)
 - [Release artifacts and reproducible builds](implementation/docs/release-artifacts.md)
-- [Release notes 1.0.0-m13.7](implementation/docs/release-notes-m13.md)
+- [Release notes 1.0.0-m13.8](implementation/docs/release-notes-m13.md)
 - [Security runbook](implementation/docs/security-runbook.md)
 - [Known limitations](implementation/docs/known-limitations.md)
 - [Platform support](implementation/docs/platform-support.md)
@@ -427,21 +424,21 @@ CLI commands remain available as an advanced/debugging alternative:
 ## Known limitations
 
 These are honest boundaries of the current release candidate
-`1.0.0-m13.7`:
+`1.0.0-m13.8`:
 
-- **Signing/ceremony:** bundles are signed with a disposable campaign Ed25519
+- **Signing/ceremony:** bundles are signed with a disposable campaign Ed2..19
   key outside the repository. The production key ceremony and out-of-band trust
   root distribution have **not** been executed. Do not present these campaign
   bundles as production-signed releases until the owner completes
   [`implementation/docs/release-ceremony.md`](implementation/docs/release-ceremony.md).
-- **Pre-release:** `v1.0.0-m13.7` is published on GitHub as a pre-release; it
+- **Pre-release:** `v1.0.0-m13.8` is published on GitHub as a pre-release; it
   is campaign-signed and not a production-signed GA release.
 - **ACME production:** Cloudflare DNS-01, A/AAAA record create/idempotency/
   conflict and Let's Encrypt **staging** issuance were verified against real
   Cloudflare and Let's Encrypt staging. Let's Encrypt **production** issuance is
   implemented but **not verified** in this campaign.
 - **Firewall apply:** the wizard firewall-stage base-URL bug was fixed in
-  `1.0.0-m13.7`; H2MP-managed `inet h2mp` rules were applied/observed on a live
+  `1.0.0-m13.8`; H2MP-managed `inet h2mp` rules were applied/observed on a live
   test server, and a clean-VM acceptance run of the full wizard firewall stage
   is still recommended before relying on it as the only firewall.
 - **IPv6 AAAA:** automatic AAAA creation on a host with real public IPv6
@@ -468,4 +465,4 @@ These are honest boundaries of the current release candidate
   and non-Cloudflare automatic DNS providers are not implemented.
 
 Repository: <https://github.com/AhmadGolbooee/h2mp> (published history up to
-`v1.0.0-m13.7`, a campaign-signed pre-release).
+`v1.0.0-m13.8`, a campaign-signed pre-release).
