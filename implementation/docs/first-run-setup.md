@@ -1,6 +1,6 @@
 # First-Run Setup
 
-This page assumes the signed release `1.0.0-m13.6` was installed with
+This page assumes the signed release `1.0.0-m13.7` was installed with
 `h2mp-wizard install` (recommended) or `h2mp-helper install` (manual flow). The
 root README contains the complete copy-paste walkthrough; this page summarizes
 first login, initial configuration and verification.

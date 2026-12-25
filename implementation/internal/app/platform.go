@@ -1419,7 +1419,10 @@ func (s *Service) SystemInfo(ctx context.Context, principal *Principal) (SystemI
 		view.Profile = string(installation.Profile)
 		view.SchemaVersion = installation.SchemaVersion
 		view.Timezone = installation.Timezone
-	} else if sv, err := s.store.SchemaVersion(ctx); err == nil {
+	}
+	// Report the live migrated schema rather than potentially stale stored
+	// installation metadata (for example after an out-of-band migration).
+	if sv, err := s.store.SchemaVersion(ctx); err == nil {
 		view.SchemaVersion = sv
 	}
 	if versions, err := s.store.CoreVersions().List(ctx); err == nil {

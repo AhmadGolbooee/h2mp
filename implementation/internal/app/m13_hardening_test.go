@@ -312,6 +312,27 @@ func TestM13MasterKeyRotationRewrapsSecretsAndFailsClosed(t *testing.T) {
 	}
 }
 
+func TestM13SystemInfoReportsLiveSchemaVersion(t *testing.T) {
+	e := newTestEnv(t)
+	boot := e.bootstrap()
+	installation, err := e.st.Installation().Get(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	installation.SchemaVersion = 5
+	installation.UpdatedAt = e.clock.Now().UTC()
+	if err := e.st.Installation().Update(e.ctx, installation); err != nil {
+		t.Fatal(err)
+	}
+	info, err := e.svc.SystemInfo(e.ctx, &app.Principal{TenantID: boot.TenantID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.SchemaVersion != 13 {
+		t.Fatalf("system info schema_version=%d, want live schema 13", info.SchemaVersion)
+	}
+}
+
 func TestM13CertRenewJobIsSeededAndExecutable(t *testing.T) {
 	e := newTestEnv(t)
 	boot := e.bootstrap()

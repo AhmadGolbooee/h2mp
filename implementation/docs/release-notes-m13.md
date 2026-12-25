@@ -1,13 +1,13 @@
-# H2MP 1.0.0-m13.6 Release Candidate Notes - Native Subscriptions, Complete Web Panel Management and Reliability Audit
+# H2MP 1.0.0-m13.7 Release Candidate Notes - Migration Metadata Consistency Fix
 
 ## Release identifier and status
 
-- **Version:** `1.0.0-m13.6`
-- **Channel:** `standalone` (`h2mp-1.0.0-m13.6-linux-amd64`) and `agent`
-  (`h2mp-agent-1.0.0-m13.6-linux-amd64`), Linux `amd64`.
+- **Version:** `1.0.0-m13.7`
+- **Channel:** `standalone` (`h2mp-1.0.0-m13.7-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m13.7-linux-amd64`), Linux `amd64`.
 - **Schema:** 13.
 - **Status:** campaign-signed release candidate published on GitHub as a
-  **pre-release** (`v1.0.0-m13.6`). It is not a production-signed GA release.
+  **pre-release** (`v1.0.0-m13.7`). It is not a production-signed GA release.
 - **Signing:** signed with a disposable campaign Ed25519 key outside the
   repository. The production signing-key ceremony and out-of-band trust-root
   distribution remain owner-controlled steps (`release-ceremony.md`).
@@ -18,6 +18,27 @@
   reliability/security fixes from the independent acceptance campaign.
   Published tags before this release remain unchanged.
 
+## What changed in 1.0.0-m13.7 (migration metadata consistency)
+
+- **Installation schema metadata updated on migration/upgrade:** `migrateDatabase`
+  now synchronizes the persisted `installation` row (`schema_version` and
+  `product_version`) after a successful schema migration, so helper upgrades no
+  longer leave the database installation row at the pre-upgrade schema (observed
+  as `/api/v1/system/info` reporting schema 12 after upgrading to schema 13 while
+  `/api/v1/system/health` correctly reported 13).
+- **System info reports live schema:** `GET /api/v1/system/info` now prefers the
+  live migrated store schema version and falls back to stored installation
+  metadata only if the live lookup fails, keeping Web Panel/API diagnostics
+  consistent after upgrades or out-of-band migrations.
+- **Regression tests:** upgrade fixture now asserts `installation.schema_version`
+  and `product_version` are updated to the migrated/installed release, and a
+  service test asserts `SystemInfo` reports the live schema even when stored
+  installation metadata is stale.
+- **Everything else from 1.0.0-m13.6 preserved:** native subscription formats
+  (`xray`, `singbox-full`, `mihomo`) with curated variants, Salamander/Gecko
+  obfs and BBR/Brutal bandwidth parity, Web Panel Updates/Notification
+  channels/Node backups pages, master-key rotation completeness fix, and pinned
+  Hysteria Core v2.14.1.
 ## What changed in 1.0.0-m13.6
 
 - **Complete native client subscriptions (schema 13, migration `0013_native_subscription_formats`):**

@@ -406,6 +406,24 @@ func migrateDatabase(ctx context.Context, opts Options, ids serviceIDs, version 
 		_ = st.Close()
 		return 0, fmt.Errorf("migrate database: %w", err)
 	}
+	// Keep the persisted installation row aligned with the migrated schema so
+	// API/Web Panel metadata does not report the pre-upgrade schema version.
+	if installation, getErr := st.Installation().Get(ctx); getErr == nil {
+		if installation.SchemaVersion != schema || (strings.TrimSpace(version) != "" && installation.ProductVersion != version) {
+			installation.SchemaVersion = schema
+			if strings.TrimSpace(version) != "" {
+				installation.ProductVersion = version
+			}
+			installation.UpdatedAt = time.Now().UTC()
+			if updateErr := st.Installation().Update(ctx, installation); updateErr != nil {
+				_ = st.Close()
+				return 0, fmt.Errorf("update installation metadata: %w", updateErr)
+			}
+		}
+	} else if !domain.IsCode(getErr, domain.ProblemNotFound) {
+		_ = st.Close()
+		return 0, fmt.Errorf("read installation metadata: %w", getErr)
+	}
 	if err := st.Close(); err != nil {
 		return 0, err
 	}

@@ -129,3 +129,6 @@ backups, and the master-key rotation completeness fix. It was built
 reproducibly from a clean commit with the existing campaign Ed25519 key and
 published as a GitHub pre-release. The production signing-key ceremony remains
 an owner-controlled step.
+## 8. 1.0.0-m13.7 campaign release note
+
+The `1.0.0-m13.7` candidate supersedes `1.0.0-m13.6` with a migration metadata consistency fix (persisted installation schema/product version synchronized on upgrade and `/api/v1/system/info` reporting live schema). All m13.6 native subscription, Hysteria feature parity, Web Panel and reliability changes are preserved. Built reproducibly from a clean commit with the campaign Ed25519 key and published as a GitHub pre-release.

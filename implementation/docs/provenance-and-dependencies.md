@@ -154,7 +154,7 @@ No GPL-3.0/unlicensed Phase 2 code was copied.
   `b7025ca7532d0affe81c5fbe6815815dd65cee341c491d9b572aec80e4d309a3`,
   fingerprint `SHA256:ee3236d336f03518e2299a0b43eb9351a24ece9925c23be2cb10f88833f9d206`);
   production signing key ceremony remains G-D10/M13 and is not claimed.
-- **Status update (1.0.0-m13.6, 2026-12-25):** the current release candidate
+- **Status update (1.0.0-m13.7, 2026-12-25):** the current release candidate
   supports Linux amd64 on Ubuntu 22.04/24.04, Debian 12+ and RHEL-family 9
   (WSL2 executable matrix; bare-metal/independent VM/arm64 remain NOT
   VERIFIED), includes the guided installer in both signed bundles, and verified

@@ -209,3 +209,8 @@ binaries, tar.gz and private keys are not committed. Full logs live under
 - **Signing:** campaign Ed25519 key outside the repository; public key and
   manifest signature included in the release assets as in prior candidates.
 - **Published as:** campaign-signed GitHub pre-release `v1.0.0-m13.6`.
+## 1.0.0-m13.7 release candidate (2026-12-26)
+
+- **Version:** `1.0.0-m13.7` (schema 13)
+- **Fix:** migration/upgrade synchronizes persisted installation schema/version metadata; `/api/v1/system/info` reports live schema. Supersedes 1.0.0-m13.6 which shipped with the same functional feature set.
+- **Channels:** standalone `h2mp-1.0.0-m13.7-linux-amd64` and agent `h2mp-agent-1.0.0-m13.7-linux-amd64`.

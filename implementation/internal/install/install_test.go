@@ -16,6 +16,7 @@ import (
 	"h2mp.local/h2mp/internal/backup"
 	"h2mp.local/h2mp/internal/core"
 	"h2mp.local/h2mp/internal/crypto"
+	"h2mp.local/h2mp/internal/domain"
 	"h2mp.local/h2mp/internal/release"
 	"h2mp.local/h2mp/internal/store"
 	"h2mp.local/h2mp/internal/store/sqlite"
@@ -495,6 +496,52 @@ func TestUpgradeSuccessPreservesDataAndPreUpgradeBackup(t *testing.T) {
 	meta, err := loadMetadata(opts.MetadataPath)
 	if err != nil || meta.Version != "1.0.0-m11" || meta.Commit != "newcommit" {
 		t.Fatalf("new metadata not written: %+v %v", meta, err)
+	}
+}
+
+func TestUpgradeUpdatesInstallationSchemaMetadata(t *testing.T) {
+	origStart, origStop := startServicesForInstall, stopServicesForInstall
+	t.Cleanup(func() { startServicesForInstall, stopServicesForInstall = origStart, origStop })
+	stopServicesForInstall = func(Options) error { return nil }
+	opts, pubPath, _ := prepareUpgradeFixture(t, false, "1.0.0-m11")
+	opts.PublicKeyPath = pubPath
+	opts.BundleDir = filepath.Join(filepath.Dir(opts.ConfigRoot), "bundle")
+	ctx := context.Background()
+	st, err := sqlite.Open(ctx, opts.DBPath, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	installationID, idErr := domain.NewID()
+	if idErr != nil {
+		_ = st.Close()
+		t.Fatal(idErr)
+	}
+	seed := domain.Installation{
+		ID: installationID, Profile: domain.ProfileStandalone, InstanceName: "upgrade-fixture",
+		ProductVersion: "1.0.0-m10", SchemaVersion: 10, Timezone: "UTC", Settings: "{}",
+		CreatedAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
+		UpdatedAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
+	}
+	if err := st.Installation().Create(ctx, seed); err != nil {
+		_ = st.Close()
+		t.Fatal(err)
+	}
+	_ = st.Close()
+	result, err := Upgrade(ctx, opts)
+	if err != nil {
+		t.Fatalf("upgrade: %+v %v", result, err)
+	}
+	st, err = sqlite.Open(ctx, opts.DBPath, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	installation, err := st.Installation().Get(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if installation.SchemaVersion != 13 || installation.ProductVersion != "1.0.0-m11" {
+		t.Fatalf("installation metadata not updated: schema=%d product=%q", installation.SchemaVersion, installation.ProductVersion)
 	}
 }
 

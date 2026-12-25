@@ -126,7 +126,7 @@ were never installed by the M11 installer.
   platforms fail closed (see `platform-support.md`). Physical/bare-metal hosts,
   independent hypervisor VMs and arm64 remain NOT VERIFIED.
 - Production signing key ceremony/custody remains G-D10/M13; the
-  `1.0.0-m13.6` candidate uses a disposable Ed25519 key that is never committed.
+  `1.0.0-m13.7` candidate uses a disposable Ed25519 key that is never committed.
 - Public ACME/panel TLS limits in `platform-support.md` and
   `known-limitations.md` apply: real Cloudflare + Let's Encrypt staging were
   verified; Let's Encrypt production is NOT VERIFIED.
@@ -146,7 +146,7 @@ were never installed by the M11 installer.
   embeds its own migrations; the new server auto-migrates on startup but the
   old helper can leave `install.json` schema metadata at the old value.
   Running the new bundle helper records the new schema (13 for the
-  `1.0.0-m13.6` line) and installs the new helper for future upgrades. This is
+  `1.0.0-m13.7` line) and installs the new helper for future upgrades. This is
   documented as a known limitation in `known-limitations.md`.
 - Explicit rollback remains restore-based (`upgrade --rollback --backup ...
   --snapshot-dir ... --confirm`); migrations are forward-only. Failure-path
