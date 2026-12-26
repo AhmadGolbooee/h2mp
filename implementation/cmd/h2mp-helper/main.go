@@ -124,6 +124,8 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	socketMode := fs.String("socket-mode", "0600", "socket mode (0600 or 0660)")
 	socketGID := fs.String("socket-gid", "", "numeric socket group GID (optional)")
 	socketGroup := fs.String("socket-group", "", "socket group name (optional)")
+	socketDirGID := fs.String("socket-dir-gid", "", "numeric group GID for a newly created socket directory (optional)")
+	socketDirGroup := fs.String("socket-dir-group", "", "group name for a newly created socket directory (optional)")
 	allowedUID := fs.Uint("allowed-uid", 0, "allowed peer UID")
 	allowedGID := fs.String("allowed-gid", "", "numeric allowed peer GID (optional)")
 	allowedUser := fs.String("allowed-user", "", "allowed peer user name (optional)")
@@ -205,6 +207,23 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		}
 		socketGIDValue = &value
 	}
+	socketDirGIDValue := (*int)(nil)
+	if *socketDirGID != "" {
+		value, err := strconv.Atoi(*socketDirGID)
+		if err != nil || value < 0 {
+			_, _ = fmt.Fprintln(stderr, "error: socket-dir-gid must be non-negative")
+			return 2
+		}
+		socketDirGIDValue = &value
+	}
+	if *socketDirGroup != "" {
+		value, err := resolveGroup(*socketDirGroup)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "error: lookup socket directory group: %v\n", err)
+			return 2
+		}
+		socketDirGIDValue = &value
+	}
 	fileGIDValue := (*int)(nil)
 	if *fileGID != "" {
 		value, err := strconv.Atoi(*fileGID)
@@ -258,6 +277,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	}
 	cfg.SocketPath = *socketPath
 	cfg.SocketMode = os.FileMode(mode)
+	cfg.SocketDirGID = socketDirGIDValue
 	cfg.SocketGID = socketGIDValue
 	cfg.AllowedUID = resolvedUID
 	if resolvedGID != nil {

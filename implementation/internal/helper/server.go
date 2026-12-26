@@ -23,6 +23,7 @@ import (
 type Config struct {
 	SocketPath         string
 	SocketDirMode      os.FileMode
+	SocketDirGID       *int
 	SocketMode         os.FileMode
 	SocketGID          *int
 	AllowedUID         uint32
@@ -211,7 +212,13 @@ func NewServer(cfg Config) (*Server, error) {
 	if err := ensureSecureDirectory(fwDir, 0o700); err != nil {
 		return nil, err
 	}
-	if err := ensureSocketDirectory(filepath.Dir(cfg.SocketPath), cfg.SocketDirMode, cfg.SocketGID); err != nil {
+	dirGID := cfg.SocketDirGID
+	if dirGID == nil {
+		// Backward compatible default for standalone/test configs that only
+		// set a socket group: use it when the helper has to create the dir.
+		dirGID = cfg.SocketGID
+	}
+	if err := ensureSocketDirectory(filepath.Dir(cfg.SocketPath), cfg.SocketDirMode, dirGID); err != nil {
 		return nil, err
 	}
 	logger := cfg.Logger
@@ -258,13 +265,17 @@ func ensureSocketDirectory(path string, mode os.FileMode, gid *int) error {
 		if err := os.Chmod(path, mode); err != nil {
 			return fmt.Errorf("helper: set socket directory mode: %w", err)
 		}
+		// Shared runtime directories such as /run/h2mp are owned by the CP
+		// unit (h2mp:h2mp). Only set a group when creating a missing directory;
+		// never retag an existing shared directory with the helper socket's
+		// narrower group, which would make it untraversable by h2mp-authd.
+		if gid != nil {
+			if err := os.Chown(path, -1, *gid); err != nil {
+				return fmt.Errorf("helper: set socket directory group: %w", err)
+			}
+		}
 	} else {
 		return fmt.Errorf("helper: stat socket directory: %w", err)
-	}
-	if gid != nil {
-		if err := os.Chown(path, -1, *gid); err != nil {
-			return fmt.Errorf("helper: set socket directory group: %w", err)
-		}
 	}
 	return nil
 }

@@ -10,7 +10,10 @@ mutations. M4+ Agent/operations functionality is not implemented.
 - Unprivileged peer: `h2mp-server`/future Agent UID/GID; peer identity is read
   with `SO_PEERCRED`.
 - Transport: Unix stream socket, default `/run/h2mp/helper.sock`; socket dir
-  root-owned `0750`, socket `0600` or group-restricted `0660`.
+  `0750`, socket `0600` or group-restricted `0660`. The helper unit passes
+  `--socket-dir-group h2mp` for newly created shared runtime dirs and never
+  retags an existing `/run/h2mp` directory, preserving authd's access to
+  `/run/h2mp/authd.sock`.
 - No shell, no `sh -c`, no arbitrary executable/path/URL/unit/argv. Fixed binary
   paths: `/usr/bin/systemctl` and `/usr/sbin/nft`.
 - Helper mutations fail closed if the helper is unavailable; the server never
