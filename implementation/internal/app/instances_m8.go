@@ -32,6 +32,9 @@ func (s *Service) ValidateInstanceConfigAgainst(ctx context.Context, principal *
 	if err := s.resolveObfsPassword(ctx, scope, id, &input); err != nil {
 		return nil, err
 	}
+	if err := s.resolveECHKeyPEM(ctx, scope, id, &input); err != nil {
+		return nil, err
+	}
 	normalized, err := normalizeHTTPForValidation(input)
 	if err != nil {
 		return nil, err

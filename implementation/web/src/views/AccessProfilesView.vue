@@ -196,7 +196,7 @@ onMounted(load)
         <div class="form-field full">
           <label for="ap-template">Client template (JSON object)</label>
           <textarea id="ap-template" v-model="form.templateText" class="textarea mono" rows="7" />
-          <span class="form-help">Allowed keys: name, server, sni, alpn, pin_sha256, bandwidth_up_mbps, bandwidth_down_mbps. For self-signed instance certificates, add pin_sha256 with the instance certificate SHA-256 fingerprint. Bandwidth hints are optional explicit client upload/download Mbps values; Brutal variants are only emitted when both are set and the server does not ignore client bandwidth.</span>
+          <span class="form-help">Allowed keys: name, server, sni, alpn, pin_sha256, bandwidth_up_mbps, bandwidth_down_mbps. For self-signed instance certificates, add pin_sha256 with the instance certificate SHA-256 fingerprint. Bandwidth hints are optional explicit client upload/download Mbps values; Cartesian native variants emit BBR standard/conservative/aggressive, Xray-only Reno, and Brutal only when both hints are set and the server does not ignore client bandwidth. Active applied hopping profiles add hopping combinations with exact range/interval; Gecko/Salamander and ECH are matched to server settings. Open a subscription detail page for full non-secret variant diagnostics and exact-representation warnings.</span>
         </div>
         <div class="form-field">
           <label for="ap-bw-up">Client upload hint (Mbps, optional)</label>

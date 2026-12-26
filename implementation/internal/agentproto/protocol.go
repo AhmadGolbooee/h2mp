@@ -266,6 +266,7 @@ type DesiredStateResponse struct {
 	ConfigYAML   string             `json:"config_yaml"`
 	Certificate  DesiredCertificate `json:"certificate"`
 	ClientCAPEM  string             `json:"client_ca_pem,omitempty"`
+	ECHKeyPEM    string             `json:"ech_key_pem,omitempty"`
 }
 
 // AccountingTarget is one instance whose loopback Core stats endpoint the

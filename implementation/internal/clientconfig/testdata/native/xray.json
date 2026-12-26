@@ -1,322 +1,2785 @@
-{
-  "burstObservatory": {
-    "pingConfig": {
-      "destination": "https://www.gstatic.com/generate_204",
-      "httpMethod": "HEAD",
-      "interval": "1m",
-      "sampling": 10,
-      "timeout": "5s"
-    },
-    "subjectSelector": [
-      "Default-edge-1 - "
-    ]
-  },
-  "dns": {
-    "queryStrategy": "UseIP",
-    "servers": [
-      "https+local://1.1.1.1/dns-query",
-      "https+local://8.8.8.8/dns-query",
-      "localhost"
-    ]
-  },
-  "inbounds": [
-    {
-      "listen": "127.0.0.1",
-      "port": 10808,
-      "protocol": "socks",
-      "settings": {
-        "auth": "noauth",
-        "udp": true
-      },
-      "tag": "mixed-in"
-    }
-  ],
-  "log": {
-    "loglevel": "warning"
-  },
-  "outbounds": [
-    {
-      "protocol": "hysteria",
-      "settings": {
-        "address": "203.0.113.10",
-        "port": 443,
-        "version": 2
-      },
-      "streamSettings": {
-        "finalmask": {
-          "quicParams": {
-            "bbrProfile": "standard",
-            "congestion": "bbr"
-          },
-          "udp": [
-            {
-              "settings": {
-                "packetSize": "512-1200",
-                "password": "obfs-secret-2026"
-              },
-              "type": "salamander"
-            }
-          ]
+[
+  {
+    "dns": {
+      "queryStrategy": "UseIP",
+      "servers": [
+        {
+          "address": "https://1.1.1.1/dns-query",
+          "tag": "remote-dns"
         },
-        "hysteriaSettings": {
-          "auth": "alice:s3cret-pass",
-          "version": 2
-        },
-        "method": "hysteria",
-        "security": "tls",
-        "tlsSettings": {
-          "alpn": [
-            "h3"
+        {
+          "address": "1.1.1.1",
+          "domains": [
+            "full:203.0.113.10"
           ],
-          "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "serverName": "vpn.example.com"
+          "skipFallback": true
         }
-      },
-      "tag": "Default-edge-1 - BBR standard"
+      ]
     },
-    {
-      "protocol": "hysteria",
-      "settings": {
-        "address": "203.0.113.10",
-        "port": 443,
-        "version": 2
-      },
-      "streamSettings": {
-        "finalmask": {
-          "quicParams": {
-            "bbrProfile": "conservative",
-            "congestion": "bbr"
-          },
-          "udp": [
-            {
-              "settings": {
-                "packetSize": "512-1200",
-                "password": "obfs-secret-2026"
-              },
-              "type": "salamander"
-            }
-          ]
-        },
-        "hysteriaSettings": {
-          "auth": "alice:s3cret-pass",
-          "version": 2
-        },
-        "method": "hysteria",
-        "security": "tls",
-        "tlsSettings": {
-          "alpn": [
-            "h3"
-          ],
-          "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "serverName": "vpn.example.com"
-        }
-      },
-      "tag": "Default-edge-1 - BBR conservative"
-    },
-    {
-      "protocol": "hysteria",
-      "settings": {
-        "address": "203.0.113.10",
-        "port": 443,
-        "version": 2
-      },
-      "streamSettings": {
-        "finalmask": {
-          "quicParams": {
-            "bbrProfile": "aggressive",
-            "congestion": "bbr"
-          },
-          "udp": [
-            {
-              "settings": {
-                "packetSize": "512-1200",
-                "password": "obfs-secret-2026"
-              },
-              "type": "salamander"
-            }
-          ]
-        },
-        "hysteriaSettings": {
-          "auth": "alice:s3cret-pass",
-          "version": 2
-        },
-        "method": "hysteria",
-        "security": "tls",
-        "tlsSettings": {
-          "alpn": [
-            "h3"
-          ],
-          "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "serverName": "vpn.example.com"
-        }
-      },
-      "tag": "Default-edge-1 - BBR aggressive"
-    },
-    {
-      "protocol": "hysteria",
-      "settings": {
-        "address": "203.0.113.10",
-        "port": 443,
-        "version": 2
-      },
-      "streamSettings": {
-        "finalmask": {
-          "quicParams": {
-            "congestion": "reno"
-          },
-          "udp": [
-            {
-              "settings": {
-                "packetSize": "512-1200",
-                "password": "obfs-secret-2026"
-              },
-              "type": "salamander"
-            }
-          ]
-        },
-        "hysteriaSettings": {
-          "auth": "alice:s3cret-pass",
-          "version": 2
-        },
-        "method": "hysteria",
-        "security": "tls",
-        "tlsSettings": {
-          "alpn": [
-            "h3"
-          ],
-          "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "serverName": "vpn.example.com"
-        }
-      },
-      "tag": "Default-edge-1 - Reno fallback"
-    },
-    {
-      "protocol": "hysteria",
-      "settings": {
-        "address": "203.0.113.10",
-        "port": 443,
-        "version": 2
-      },
-      "streamSettings": {
-        "finalmask": {
-          "quicParams": {
-            "brutalDown": "200 mbps",
-            "brutalUp": "50 mbps",
-            "congestion": "brutal"
-          },
-          "udp": [
-            {
-              "settings": {
-                "packetSize": "512-1200",
-                "password": "obfs-secret-2026"
-              },
-              "type": "salamander"
-            }
-          ]
-        },
-        "hysteriaSettings": {
-          "auth": "alice:s3cret-pass",
-          "version": 2
-        },
-        "method": "hysteria",
-        "security": "tls",
-        "tlsSettings": {
-          "alpn": [
-            "h3"
-          ],
-          "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "serverName": "vpn.example.com"
-        }
-      },
-      "tag": "Default-edge-1 - Brutal explicit bandwidth"
-    },
-    {
-      "protocol": "hysteria",
-      "settings": {
-        "address": "203.0.113.10",
-        "port": 443,
-        "version": 2
-      },
-      "streamSettings": {
-        "finalmask": {
-          "quicParams": {
-            "bbrProfile": "standard",
-            "congestion": "bbr"
-          },
-          "udp": [
-            {
-              "settings": {
-                "interval": "30",
-                "mode": "intervalremote",
-                "remotePorts": "20000-20010"
-              },
-              "type": "udphop"
-            },
-            {
-              "settings": {
-                "packetSize": "512-1200",
-                "password": "obfs-secret-2026"
-              },
-              "type": "salamander"
-            }
-          ]
-        },
-        "hysteriaSettings": {
-          "auth": "alice:s3cret-pass",
-          "version": 2
-        },
-        "method": "hysteria",
-        "security": "tls",
-        "tlsSettings": {
-          "alpn": [
-            "h3"
-          ],
-          "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "serverName": "vpn.example.com"
-        }
-      },
-      "tag": "Default-edge-1 - Port hopping BBR standard"
-    },
-    {
-      "protocol": "freedom",
-      "settings": {},
-      "tag": "direct"
-    }
-  ],
-  "routing": {
-    "balancers": [
+    "inbounds": [
       {
-        "fallbackTag": "Default-edge-1 - BBR standard",
-        "selector": [
-          "Default-edge-1 - "
-        ],
-        "strategy": {
-          "type": "leastPing"
+        "listen": "127.0.0.1",
+        "port": 10808,
+        "protocol": "mixed",
+        "settings": {
+          "auth": "noauth",
+          "udp": true
         },
-        "tag": "h2mp-auto"
+        "sniffing": {
+          "destOverride": [
+            "http",
+            "tls"
+          ],
+          "enabled": true,
+          "routeOnly": true
+        },
+        "tag": "mixed-in"
+      },
+      {
+        "listen": "127.0.0.1",
+        "port": 10853,
+        "protocol": "dokodemo-door",
+        "settings": {
+          "address": "1.1.1.1",
+          "network": "tcp,udp",
+          "port": 53
+        },
+        "tag": "dns-in"
       }
     ],
-    "domainStrategy": "IPIfNonMatch",
-    "rules": [
+    "log": {
+      "loglevel": "warning"
+    },
+    "outbounds": [
       {
-        "ip": [
-          "127.0.0.0/8",
-          "10.0.0.0/8",
-          "172.16.0.0/12",
-          "192.168.0.0/16",
-          "169.254.0.0/16",
-          "::1/128",
-          "fc00::/7",
-          "fe80::/10"
-        ],
-        "outboundTag": "direct",
-        "type": "field"
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "bbrProfile": "standard",
+              "congestion": "bbr"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "proxy"
       },
       {
-        "balancerTag": "h2mp-auto",
-        "network": "tcp,udp",
-        "type": "field"
+        "protocol": "dns",
+        "settings": {
+          "rules": [
+            {
+              "action": "hijack"
+            }
+          ]
+        },
+        "tag": "dns-out"
+      },
+      {
+        "protocol": "freedom",
+        "settings": {
+          "domainStrategy": "UseIP"
+        },
+        "tag": "direct"
+      },
+      {
+        "protocol": "blackhole",
+        "settings": {
+          "response": {
+            "type": "http"
+          }
+        },
+        "tag": "block"
       }
-    ]
+    ],
+    "policy": {
+      "levels": {
+        "0": {
+          "connIdle": 300,
+          "downlinkOnly": 1,
+          "handshake": 4,
+          "uplinkOnly": 1
+        }
+      },
+      "system": {
+        "statsOutboundDownlink": true,
+        "statsOutboundUplink": true
+      }
+    },
+    "remarks": "Default-edge-1 - BBR standard",
+    "routing": {
+      "domainStrategy": "IPIfNonMatch",
+      "rules": [
+        {
+          "inboundTag": [
+            "mixed-in"
+          ],
+          "outboundTag": "dns-out",
+          "port": 53,
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns-in"
+          ],
+          "outboundTag": "dns-out",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "remote-dns"
+          ],
+          "outboundTag": "proxy",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "ip": [
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "::1/128",
+            "fc00::/7",
+            "fe80::/10"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "network": "tcp,udp",
+          "outboundTag": "proxy",
+          "type": "field"
+        }
+      ]
+    },
+    "stats": {},
+    "version": {
+      "min": "26.2.6"
+    }
+  },
+  {
+    "dns": {
+      "queryStrategy": "UseIP",
+      "servers": [
+        {
+          "address": "https://1.1.1.1/dns-query",
+          "tag": "remote-dns"
+        },
+        {
+          "address": "1.1.1.1",
+          "domains": [
+            "full:203.0.113.10"
+          ],
+          "skipFallback": true
+        }
+      ]
+    },
+    "inbounds": [
+      {
+        "listen": "127.0.0.1",
+        "port": 10808,
+        "protocol": "mixed",
+        "settings": {
+          "auth": "noauth",
+          "udp": true
+        },
+        "sniffing": {
+          "destOverride": [
+            "http",
+            "tls"
+          ],
+          "enabled": true,
+          "routeOnly": true
+        },
+        "tag": "mixed-in"
+      },
+      {
+        "listen": "127.0.0.1",
+        "port": 10853,
+        "protocol": "dokodemo-door",
+        "settings": {
+          "address": "1.1.1.1",
+          "network": "tcp,udp",
+          "port": 53
+        },
+        "tag": "dns-in"
+      }
+    ],
+    "log": {
+      "loglevel": "warning"
+    },
+    "outbounds": [
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "bbrProfile": "conservative",
+              "congestion": "bbr"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "proxy"
+      },
+      {
+        "protocol": "dns",
+        "settings": {
+          "rules": [
+            {
+              "action": "hijack"
+            }
+          ]
+        },
+        "tag": "dns-out"
+      },
+      {
+        "protocol": "freedom",
+        "settings": {
+          "domainStrategy": "UseIP"
+        },
+        "tag": "direct"
+      },
+      {
+        "protocol": "blackhole",
+        "settings": {
+          "response": {
+            "type": "http"
+          }
+        },
+        "tag": "block"
+      }
+    ],
+    "policy": {
+      "levels": {
+        "0": {
+          "connIdle": 300,
+          "downlinkOnly": 1,
+          "handshake": 4,
+          "uplinkOnly": 1
+        }
+      },
+      "system": {
+        "statsOutboundDownlink": true,
+        "statsOutboundUplink": true
+      }
+    },
+    "remarks": "Default-edge-1 - BBR conservative",
+    "routing": {
+      "domainStrategy": "IPIfNonMatch",
+      "rules": [
+        {
+          "inboundTag": [
+            "mixed-in"
+          ],
+          "outboundTag": "dns-out",
+          "port": 53,
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns-in"
+          ],
+          "outboundTag": "dns-out",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "remote-dns"
+          ],
+          "outboundTag": "proxy",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "ip": [
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "::1/128",
+            "fc00::/7",
+            "fe80::/10"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "network": "tcp,udp",
+          "outboundTag": "proxy",
+          "type": "field"
+        }
+      ]
+    },
+    "stats": {},
+    "version": {
+      "min": "26.2.6"
+    }
+  },
+  {
+    "dns": {
+      "queryStrategy": "UseIP",
+      "servers": [
+        {
+          "address": "https://1.1.1.1/dns-query",
+          "tag": "remote-dns"
+        },
+        {
+          "address": "1.1.1.1",
+          "domains": [
+            "full:203.0.113.10"
+          ],
+          "skipFallback": true
+        }
+      ]
+    },
+    "inbounds": [
+      {
+        "listen": "127.0.0.1",
+        "port": 10808,
+        "protocol": "mixed",
+        "settings": {
+          "auth": "noauth",
+          "udp": true
+        },
+        "sniffing": {
+          "destOverride": [
+            "http",
+            "tls"
+          ],
+          "enabled": true,
+          "routeOnly": true
+        },
+        "tag": "mixed-in"
+      },
+      {
+        "listen": "127.0.0.1",
+        "port": 10853,
+        "protocol": "dokodemo-door",
+        "settings": {
+          "address": "1.1.1.1",
+          "network": "tcp,udp",
+          "port": 53
+        },
+        "tag": "dns-in"
+      }
+    ],
+    "log": {
+      "loglevel": "warning"
+    },
+    "outbounds": [
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "bbrProfile": "aggressive",
+              "congestion": "bbr"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "proxy"
+      },
+      {
+        "protocol": "dns",
+        "settings": {
+          "rules": [
+            {
+              "action": "hijack"
+            }
+          ]
+        },
+        "tag": "dns-out"
+      },
+      {
+        "protocol": "freedom",
+        "settings": {
+          "domainStrategy": "UseIP"
+        },
+        "tag": "direct"
+      },
+      {
+        "protocol": "blackhole",
+        "settings": {
+          "response": {
+            "type": "http"
+          }
+        },
+        "tag": "block"
+      }
+    ],
+    "policy": {
+      "levels": {
+        "0": {
+          "connIdle": 300,
+          "downlinkOnly": 1,
+          "handshake": 4,
+          "uplinkOnly": 1
+        }
+      },
+      "system": {
+        "statsOutboundDownlink": true,
+        "statsOutboundUplink": true
+      }
+    },
+    "remarks": "Default-edge-1 - BBR aggressive",
+    "routing": {
+      "domainStrategy": "IPIfNonMatch",
+      "rules": [
+        {
+          "inboundTag": [
+            "mixed-in"
+          ],
+          "outboundTag": "dns-out",
+          "port": 53,
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns-in"
+          ],
+          "outboundTag": "dns-out",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "remote-dns"
+          ],
+          "outboundTag": "proxy",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "ip": [
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "::1/128",
+            "fc00::/7",
+            "fe80::/10"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "network": "tcp,udp",
+          "outboundTag": "proxy",
+          "type": "field"
+        }
+      ]
+    },
+    "stats": {},
+    "version": {
+      "min": "26.2.6"
+    }
+  },
+  {
+    "dns": {
+      "queryStrategy": "UseIP",
+      "servers": [
+        {
+          "address": "https://1.1.1.1/dns-query",
+          "tag": "remote-dns"
+        },
+        {
+          "address": "1.1.1.1",
+          "domains": [
+            "full:203.0.113.10"
+          ],
+          "skipFallback": true
+        }
+      ]
+    },
+    "inbounds": [
+      {
+        "listen": "127.0.0.1",
+        "port": 10808,
+        "protocol": "mixed",
+        "settings": {
+          "auth": "noauth",
+          "udp": true
+        },
+        "sniffing": {
+          "destOverride": [
+            "http",
+            "tls"
+          ],
+          "enabled": true,
+          "routeOnly": true
+        },
+        "tag": "mixed-in"
+      },
+      {
+        "listen": "127.0.0.1",
+        "port": 10853,
+        "protocol": "dokodemo-door",
+        "settings": {
+          "address": "1.1.1.1",
+          "network": "tcp,udp",
+          "port": 53
+        },
+        "tag": "dns-in"
+      }
+    ],
+    "log": {
+      "loglevel": "warning"
+    },
+    "outbounds": [
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "congestion": "reno"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "proxy"
+      },
+      {
+        "protocol": "dns",
+        "settings": {
+          "rules": [
+            {
+              "action": "hijack"
+            }
+          ]
+        },
+        "tag": "dns-out"
+      },
+      {
+        "protocol": "freedom",
+        "settings": {
+          "domainStrategy": "UseIP"
+        },
+        "tag": "direct"
+      },
+      {
+        "protocol": "blackhole",
+        "settings": {
+          "response": {
+            "type": "http"
+          }
+        },
+        "tag": "block"
+      }
+    ],
+    "policy": {
+      "levels": {
+        "0": {
+          "connIdle": 300,
+          "downlinkOnly": 1,
+          "handshake": 4,
+          "uplinkOnly": 1
+        }
+      },
+      "system": {
+        "statsOutboundDownlink": true,
+        "statsOutboundUplink": true
+      }
+    },
+    "remarks": "Default-edge-1 - Reno fallback",
+    "routing": {
+      "domainStrategy": "IPIfNonMatch",
+      "rules": [
+        {
+          "inboundTag": [
+            "mixed-in"
+          ],
+          "outboundTag": "dns-out",
+          "port": 53,
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns-in"
+          ],
+          "outboundTag": "dns-out",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "remote-dns"
+          ],
+          "outboundTag": "proxy",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "ip": [
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "::1/128",
+            "fc00::/7",
+            "fe80::/10"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "network": "tcp,udp",
+          "outboundTag": "proxy",
+          "type": "field"
+        }
+      ]
+    },
+    "stats": {},
+    "version": {
+      "min": "26.2.6"
+    }
+  },
+  {
+    "dns": {
+      "queryStrategy": "UseIP",
+      "servers": [
+        {
+          "address": "https://1.1.1.1/dns-query",
+          "tag": "remote-dns"
+        },
+        {
+          "address": "1.1.1.1",
+          "domains": [
+            "full:203.0.113.10"
+          ],
+          "skipFallback": true
+        }
+      ]
+    },
+    "inbounds": [
+      {
+        "listen": "127.0.0.1",
+        "port": 10808,
+        "protocol": "mixed",
+        "settings": {
+          "auth": "noauth",
+          "udp": true
+        },
+        "sniffing": {
+          "destOverride": [
+            "http",
+            "tls"
+          ],
+          "enabled": true,
+          "routeOnly": true
+        },
+        "tag": "mixed-in"
+      },
+      {
+        "listen": "127.0.0.1",
+        "port": 10853,
+        "protocol": "dokodemo-door",
+        "settings": {
+          "address": "1.1.1.1",
+          "network": "tcp,udp",
+          "port": 53
+        },
+        "tag": "dns-in"
+      }
+    ],
+    "log": {
+      "loglevel": "warning"
+    },
+    "outbounds": [
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "brutalDown": "200 mbps",
+              "brutalUp": "50 mbps",
+              "congestion": "brutal"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "proxy"
+      },
+      {
+        "protocol": "dns",
+        "settings": {
+          "rules": [
+            {
+              "action": "hijack"
+            }
+          ]
+        },
+        "tag": "dns-out"
+      },
+      {
+        "protocol": "freedom",
+        "settings": {
+          "domainStrategy": "UseIP"
+        },
+        "tag": "direct"
+      },
+      {
+        "protocol": "blackhole",
+        "settings": {
+          "response": {
+            "type": "http"
+          }
+        },
+        "tag": "block"
+      }
+    ],
+    "policy": {
+      "levels": {
+        "0": {
+          "connIdle": 300,
+          "downlinkOnly": 1,
+          "handshake": 4,
+          "uplinkOnly": 1
+        }
+      },
+      "system": {
+        "statsOutboundDownlink": true,
+        "statsOutboundUplink": true
+      }
+    },
+    "remarks": "Default-edge-1 - Brutal explicit bandwidth",
+    "routing": {
+      "domainStrategy": "IPIfNonMatch",
+      "rules": [
+        {
+          "inboundTag": [
+            "mixed-in"
+          ],
+          "outboundTag": "dns-out",
+          "port": 53,
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns-in"
+          ],
+          "outboundTag": "dns-out",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "remote-dns"
+          ],
+          "outboundTag": "proxy",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "ip": [
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "::1/128",
+            "fc00::/7",
+            "fe80::/10"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "network": "tcp,udp",
+          "outboundTag": "proxy",
+          "type": "field"
+        }
+      ]
+    },
+    "stats": {},
+    "version": {
+      "min": "26.2.6"
+    }
+  },
+  {
+    "dns": {
+      "queryStrategy": "UseIP",
+      "servers": [
+        {
+          "address": "https://1.1.1.1/dns-query",
+          "tag": "remote-dns"
+        },
+        {
+          "address": "1.1.1.1",
+          "domains": [
+            "full:203.0.113.10"
+          ],
+          "skipFallback": true
+        }
+      ]
+    },
+    "inbounds": [
+      {
+        "listen": "127.0.0.1",
+        "port": 10808,
+        "protocol": "mixed",
+        "settings": {
+          "auth": "noauth",
+          "udp": true
+        },
+        "sniffing": {
+          "destOverride": [
+            "http",
+            "tls"
+          ],
+          "enabled": true,
+          "routeOnly": true
+        },
+        "tag": "mixed-in"
+      },
+      {
+        "listen": "127.0.0.1",
+        "port": 10853,
+        "protocol": "dokodemo-door",
+        "settings": {
+          "address": "1.1.1.1",
+          "network": "tcp,udp",
+          "port": 53
+        },
+        "tag": "dns-in"
+      }
+    ],
+    "log": {
+      "loglevel": "warning"
+    },
+    "outbounds": [
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "bbrProfile": "standard",
+              "congestion": "bbr"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "interval": "30",
+                  "mode": "intervalremote",
+                  "remotePorts": "20000-20010"
+                },
+                "type": "udphop"
+              },
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "proxy"
+      },
+      {
+        "protocol": "dns",
+        "settings": {
+          "rules": [
+            {
+              "action": "hijack"
+            }
+          ]
+        },
+        "tag": "dns-out"
+      },
+      {
+        "protocol": "freedom",
+        "settings": {
+          "domainStrategy": "UseIP"
+        },
+        "tag": "direct"
+      },
+      {
+        "protocol": "blackhole",
+        "settings": {
+          "response": {
+            "type": "http"
+          }
+        },
+        "tag": "block"
+      }
+    ],
+    "policy": {
+      "levels": {
+        "0": {
+          "connIdle": 300,
+          "downlinkOnly": 1,
+          "handshake": 4,
+          "uplinkOnly": 1
+        }
+      },
+      "system": {
+        "statsOutboundDownlink": true,
+        "statsOutboundUplink": true
+      }
+    },
+    "remarks": "Default-edge-1 - Port hopping BBR standard",
+    "routing": {
+      "domainStrategy": "IPIfNonMatch",
+      "rules": [
+        {
+          "inboundTag": [
+            "mixed-in"
+          ],
+          "outboundTag": "dns-out",
+          "port": 53,
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns-in"
+          ],
+          "outboundTag": "dns-out",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "remote-dns"
+          ],
+          "outboundTag": "proxy",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "ip": [
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "::1/128",
+            "fc00::/7",
+            "fe80::/10"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "network": "tcp,udp",
+          "outboundTag": "proxy",
+          "type": "field"
+        }
+      ]
+    },
+    "stats": {},
+    "version": {
+      "min": "26.2.6"
+    }
+  },
+  {
+    "dns": {
+      "queryStrategy": "UseIP",
+      "servers": [
+        {
+          "address": "https://1.1.1.1/dns-query",
+          "tag": "remote-dns"
+        },
+        {
+          "address": "1.1.1.1",
+          "domains": [
+            "full:203.0.113.10"
+          ],
+          "skipFallback": true
+        }
+      ]
+    },
+    "inbounds": [
+      {
+        "listen": "127.0.0.1",
+        "port": 10808,
+        "protocol": "mixed",
+        "settings": {
+          "auth": "noauth",
+          "udp": true
+        },
+        "sniffing": {
+          "destOverride": [
+            "http",
+            "tls"
+          ],
+          "enabled": true,
+          "routeOnly": true
+        },
+        "tag": "mixed-in"
+      },
+      {
+        "listen": "127.0.0.1",
+        "port": 10853,
+        "protocol": "dokodemo-door",
+        "settings": {
+          "address": "1.1.1.1",
+          "network": "tcp,udp",
+          "port": 53
+        },
+        "tag": "dns-in"
+      }
+    ],
+    "log": {
+      "loglevel": "warning"
+    },
+    "outbounds": [
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "bbrProfile": "conservative",
+              "congestion": "bbr"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "interval": "30",
+                  "mode": "intervalremote",
+                  "remotePorts": "20000-20010"
+                },
+                "type": "udphop"
+              },
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "proxy"
+      },
+      {
+        "protocol": "dns",
+        "settings": {
+          "rules": [
+            {
+              "action": "hijack"
+            }
+          ]
+        },
+        "tag": "dns-out"
+      },
+      {
+        "protocol": "freedom",
+        "settings": {
+          "domainStrategy": "UseIP"
+        },
+        "tag": "direct"
+      },
+      {
+        "protocol": "blackhole",
+        "settings": {
+          "response": {
+            "type": "http"
+          }
+        },
+        "tag": "block"
+      }
+    ],
+    "policy": {
+      "levels": {
+        "0": {
+          "connIdle": 300,
+          "downlinkOnly": 1,
+          "handshake": 4,
+          "uplinkOnly": 1
+        }
+      },
+      "system": {
+        "statsOutboundDownlink": true,
+        "statsOutboundUplink": true
+      }
+    },
+    "remarks": "Default-edge-1 - Port hopping BBR conservative",
+    "routing": {
+      "domainStrategy": "IPIfNonMatch",
+      "rules": [
+        {
+          "inboundTag": [
+            "mixed-in"
+          ],
+          "outboundTag": "dns-out",
+          "port": 53,
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns-in"
+          ],
+          "outboundTag": "dns-out",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "remote-dns"
+          ],
+          "outboundTag": "proxy",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "ip": [
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "::1/128",
+            "fc00::/7",
+            "fe80::/10"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "network": "tcp,udp",
+          "outboundTag": "proxy",
+          "type": "field"
+        }
+      ]
+    },
+    "stats": {},
+    "version": {
+      "min": "26.2.6"
+    }
+  },
+  {
+    "dns": {
+      "queryStrategy": "UseIP",
+      "servers": [
+        {
+          "address": "https://1.1.1.1/dns-query",
+          "tag": "remote-dns"
+        },
+        {
+          "address": "1.1.1.1",
+          "domains": [
+            "full:203.0.113.10"
+          ],
+          "skipFallback": true
+        }
+      ]
+    },
+    "inbounds": [
+      {
+        "listen": "127.0.0.1",
+        "port": 10808,
+        "protocol": "mixed",
+        "settings": {
+          "auth": "noauth",
+          "udp": true
+        },
+        "sniffing": {
+          "destOverride": [
+            "http",
+            "tls"
+          ],
+          "enabled": true,
+          "routeOnly": true
+        },
+        "tag": "mixed-in"
+      },
+      {
+        "listen": "127.0.0.1",
+        "port": 10853,
+        "protocol": "dokodemo-door",
+        "settings": {
+          "address": "1.1.1.1",
+          "network": "tcp,udp",
+          "port": 53
+        },
+        "tag": "dns-in"
+      }
+    ],
+    "log": {
+      "loglevel": "warning"
+    },
+    "outbounds": [
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "bbrProfile": "aggressive",
+              "congestion": "bbr"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "interval": "30",
+                  "mode": "intervalremote",
+                  "remotePorts": "20000-20010"
+                },
+                "type": "udphop"
+              },
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "proxy"
+      },
+      {
+        "protocol": "dns",
+        "settings": {
+          "rules": [
+            {
+              "action": "hijack"
+            }
+          ]
+        },
+        "tag": "dns-out"
+      },
+      {
+        "protocol": "freedom",
+        "settings": {
+          "domainStrategy": "UseIP"
+        },
+        "tag": "direct"
+      },
+      {
+        "protocol": "blackhole",
+        "settings": {
+          "response": {
+            "type": "http"
+          }
+        },
+        "tag": "block"
+      }
+    ],
+    "policy": {
+      "levels": {
+        "0": {
+          "connIdle": 300,
+          "downlinkOnly": 1,
+          "handshake": 4,
+          "uplinkOnly": 1
+        }
+      },
+      "system": {
+        "statsOutboundDownlink": true,
+        "statsOutboundUplink": true
+      }
+    },
+    "remarks": "Default-edge-1 - Port hopping BBR aggressive",
+    "routing": {
+      "domainStrategy": "IPIfNonMatch",
+      "rules": [
+        {
+          "inboundTag": [
+            "mixed-in"
+          ],
+          "outboundTag": "dns-out",
+          "port": 53,
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns-in"
+          ],
+          "outboundTag": "dns-out",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "remote-dns"
+          ],
+          "outboundTag": "proxy",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "ip": [
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "::1/128",
+            "fc00::/7",
+            "fe80::/10"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "network": "tcp,udp",
+          "outboundTag": "proxy",
+          "type": "field"
+        }
+      ]
+    },
+    "stats": {},
+    "version": {
+      "min": "26.2.6"
+    }
+  },
+  {
+    "dns": {
+      "queryStrategy": "UseIP",
+      "servers": [
+        {
+          "address": "https://1.1.1.1/dns-query",
+          "tag": "remote-dns"
+        },
+        {
+          "address": "1.1.1.1",
+          "domains": [
+            "full:203.0.113.10"
+          ],
+          "skipFallback": true
+        }
+      ]
+    },
+    "inbounds": [
+      {
+        "listen": "127.0.0.1",
+        "port": 10808,
+        "protocol": "mixed",
+        "settings": {
+          "auth": "noauth",
+          "udp": true
+        },
+        "sniffing": {
+          "destOverride": [
+            "http",
+            "tls"
+          ],
+          "enabled": true,
+          "routeOnly": true
+        },
+        "tag": "mixed-in"
+      },
+      {
+        "listen": "127.0.0.1",
+        "port": 10853,
+        "protocol": "dokodemo-door",
+        "settings": {
+          "address": "1.1.1.1",
+          "network": "tcp,udp",
+          "port": 53
+        },
+        "tag": "dns-in"
+      }
+    ],
+    "log": {
+      "loglevel": "warning"
+    },
+    "outbounds": [
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "congestion": "reno"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "interval": "30",
+                  "mode": "intervalremote",
+                  "remotePorts": "20000-20010"
+                },
+                "type": "udphop"
+              },
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "proxy"
+      },
+      {
+        "protocol": "dns",
+        "settings": {
+          "rules": [
+            {
+              "action": "hijack"
+            }
+          ]
+        },
+        "tag": "dns-out"
+      },
+      {
+        "protocol": "freedom",
+        "settings": {
+          "domainStrategy": "UseIP"
+        },
+        "tag": "direct"
+      },
+      {
+        "protocol": "blackhole",
+        "settings": {
+          "response": {
+            "type": "http"
+          }
+        },
+        "tag": "block"
+      }
+    ],
+    "policy": {
+      "levels": {
+        "0": {
+          "connIdle": 300,
+          "downlinkOnly": 1,
+          "handshake": 4,
+          "uplinkOnly": 1
+        }
+      },
+      "system": {
+        "statsOutboundDownlink": true,
+        "statsOutboundUplink": true
+      }
+    },
+    "remarks": "Default-edge-1 - Port hopping Reno fallback",
+    "routing": {
+      "domainStrategy": "IPIfNonMatch",
+      "rules": [
+        {
+          "inboundTag": [
+            "mixed-in"
+          ],
+          "outboundTag": "dns-out",
+          "port": 53,
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns-in"
+          ],
+          "outboundTag": "dns-out",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "remote-dns"
+          ],
+          "outboundTag": "proxy",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "ip": [
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "::1/128",
+            "fc00::/7",
+            "fe80::/10"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "network": "tcp,udp",
+          "outboundTag": "proxy",
+          "type": "field"
+        }
+      ]
+    },
+    "stats": {},
+    "version": {
+      "min": "26.2.6"
+    }
+  },
+  {
+    "dns": {
+      "queryStrategy": "UseIP",
+      "servers": [
+        {
+          "address": "https://1.1.1.1/dns-query",
+          "tag": "remote-dns"
+        },
+        {
+          "address": "1.1.1.1",
+          "domains": [
+            "full:203.0.113.10"
+          ],
+          "skipFallback": true
+        }
+      ]
+    },
+    "inbounds": [
+      {
+        "listen": "127.0.0.1",
+        "port": 10808,
+        "protocol": "mixed",
+        "settings": {
+          "auth": "noauth",
+          "udp": true
+        },
+        "sniffing": {
+          "destOverride": [
+            "http",
+            "tls"
+          ],
+          "enabled": true,
+          "routeOnly": true
+        },
+        "tag": "mixed-in"
+      },
+      {
+        "listen": "127.0.0.1",
+        "port": 10853,
+        "protocol": "dokodemo-door",
+        "settings": {
+          "address": "1.1.1.1",
+          "network": "tcp,udp",
+          "port": 53
+        },
+        "tag": "dns-in"
+      }
+    ],
+    "log": {
+      "loglevel": "warning"
+    },
+    "outbounds": [
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "brutalDown": "200 mbps",
+              "brutalUp": "50 mbps",
+              "congestion": "brutal"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "interval": "30",
+                  "mode": "intervalremote",
+                  "remotePorts": "20000-20010"
+                },
+                "type": "udphop"
+              },
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "proxy"
+      },
+      {
+        "protocol": "dns",
+        "settings": {
+          "rules": [
+            {
+              "action": "hijack"
+            }
+          ]
+        },
+        "tag": "dns-out"
+      },
+      {
+        "protocol": "freedom",
+        "settings": {
+          "domainStrategy": "UseIP"
+        },
+        "tag": "direct"
+      },
+      {
+        "protocol": "blackhole",
+        "settings": {
+          "response": {
+            "type": "http"
+          }
+        },
+        "tag": "block"
+      }
+    ],
+    "policy": {
+      "levels": {
+        "0": {
+          "connIdle": 300,
+          "downlinkOnly": 1,
+          "handshake": 4,
+          "uplinkOnly": 1
+        }
+      },
+      "system": {
+        "statsOutboundDownlink": true,
+        "statsOutboundUplink": true
+      }
+    },
+    "remarks": "Default-edge-1 - Port hopping Brutal explicit bandwidth",
+    "routing": {
+      "domainStrategy": "IPIfNonMatch",
+      "rules": [
+        {
+          "inboundTag": [
+            "mixed-in"
+          ],
+          "outboundTag": "dns-out",
+          "port": 53,
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns-in"
+          ],
+          "outboundTag": "dns-out",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "remote-dns"
+          ],
+          "outboundTag": "proxy",
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "ip": [
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "::1/128",
+            "fc00::/7",
+            "fe80::/10"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "network": "tcp,udp",
+          "outboundTag": "proxy",
+          "type": "field"
+        }
+      ]
+    },
+    "stats": {},
+    "version": {
+      "min": "26.2.6"
+    }
+  },
+  {
+    "dns": {
+      "queryStrategy": "UseIP",
+      "servers": [
+        {
+          "address": "https://1.1.1.1/dns-query",
+          "tag": "remote-dns"
+        },
+        {
+          "address": "1.1.1.1",
+          "domains": [
+            "full:203.0.113.10"
+          ],
+          "skipFallback": true
+        }
+      ]
+    },
+    "inbounds": [
+      {
+        "listen": "127.0.0.1",
+        "port": 10808,
+        "protocol": "mixed",
+        "settings": {
+          "auth": "noauth",
+          "udp": true
+        },
+        "sniffing": {
+          "destOverride": [
+            "http",
+            "tls"
+          ],
+          "enabled": true,
+          "routeOnly": true
+        },
+        "tag": "mixed-in"
+      },
+      {
+        "listen": "127.0.0.1",
+        "port": 10853,
+        "protocol": "dokodemo-door",
+        "settings": {
+          "address": "1.1.1.1",
+          "network": "tcp,udp",
+          "port": 53
+        },
+        "tag": "dns-in"
+      }
+    ],
+    "log": {
+      "loglevel": "warning"
+    },
+    "observatory": {
+      "enableConcurrency": true,
+      "probeInterval": "30s",
+      "probeUrl": "https://www.gstatic.com/generate_204",
+      "subjectSelector": [
+        "Default-edge-1 - "
+      ]
+    },
+    "outbounds": [
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "bbrProfile": "standard",
+              "congestion": "bbr"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "Default-edge-1 - BBR standard"
+      },
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "bbrProfile": "conservative",
+              "congestion": "bbr"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "Default-edge-1 - BBR conservative"
+      },
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "bbrProfile": "aggressive",
+              "congestion": "bbr"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "Default-edge-1 - BBR aggressive"
+      },
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "congestion": "reno"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "Default-edge-1 - Reno fallback"
+      },
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "brutalDown": "200 mbps",
+              "brutalUp": "50 mbps",
+              "congestion": "brutal"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "Default-edge-1 - Brutal explicit bandwidth"
+      },
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "bbrProfile": "standard",
+              "congestion": "bbr"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "interval": "30",
+                  "mode": "intervalremote",
+                  "remotePorts": "20000-20010"
+                },
+                "type": "udphop"
+              },
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "Default-edge-1 - Port hopping BBR standard"
+      },
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "bbrProfile": "conservative",
+              "congestion": "bbr"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "interval": "30",
+                  "mode": "intervalremote",
+                  "remotePorts": "20000-20010"
+                },
+                "type": "udphop"
+              },
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "Default-edge-1 - Port hopping BBR conservative"
+      },
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "bbrProfile": "aggressive",
+              "congestion": "bbr"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "interval": "30",
+                  "mode": "intervalremote",
+                  "remotePorts": "20000-20010"
+                },
+                "type": "udphop"
+              },
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "Default-edge-1 - Port hopping BBR aggressive"
+      },
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "congestion": "reno"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "interval": "30",
+                  "mode": "intervalremote",
+                  "remotePorts": "20000-20010"
+                },
+                "type": "udphop"
+              },
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "Default-edge-1 - Port hopping Reno fallback"
+      },
+      {
+        "protocol": "hysteria",
+        "settings": {
+          "address": "203.0.113.10",
+          "port": 443,
+          "version": 2
+        },
+        "streamSettings": {
+          "finalmask": {
+            "quicParams": {
+              "brutalDown": "200 mbps",
+              "brutalUp": "50 mbps",
+              "congestion": "brutal"
+            },
+            "udp": [
+              {
+                "settings": {
+                  "interval": "30",
+                  "mode": "intervalremote",
+                  "remotePorts": "20000-20010"
+                },
+                "type": "udphop"
+              },
+              {
+                "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              }
+            ]
+          },
+          "hysteriaSettings": {
+            "auth": "alice:s3cret-pass",
+            "version": 2
+          },
+          "method": "hysteria",
+          "security": "tls",
+          "sockopt": {
+            "domainStrategy": "UseIP",
+            "happyEyeballs": {
+              "interleave": 2,
+              "maxConcurrentTry": 4,
+              "prioritizeIPv6": false,
+              "tryDelayMs": 250
+            },
+            "tcpFastOpen": true
+          },
+          "tlsSettings": {
+            "alpn": [
+              "h3"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "serverName": "vpn.example.com"
+          }
+        },
+        "tag": "Default-edge-1 - Port hopping Brutal explicit bandwidth"
+      },
+      {
+        "protocol": "dns",
+        "settings": {
+          "rules": [
+            {
+              "action": "hijack"
+            }
+          ]
+        },
+        "tag": "dns-out"
+      },
+      {
+        "protocol": "freedom",
+        "settings": {
+          "domainStrategy": "UseIP"
+        },
+        "tag": "direct"
+      },
+      {
+        "protocol": "blackhole",
+        "settings": {
+          "response": {
+            "type": "http"
+          }
+        },
+        "tag": "block"
+      }
+    ],
+    "policy": {
+      "levels": {
+        "0": {
+          "connIdle": 300,
+          "downlinkOnly": 1,
+          "handshake": 4,
+          "uplinkOnly": 1
+        }
+      },
+      "system": {
+        "statsOutboundDownlink": true,
+        "statsOutboundUplink": true
+      }
+    },
+    "remarks": "H2MP Best Ping",
+    "routing": {
+      "balancers": [
+        {
+          "fallbackTag": "Default-edge-1 - BBR standard",
+          "selector": [
+            "Default-edge-1 - "
+          ],
+          "strategy": {
+            "type": "leastPing"
+          },
+          "tag": "h2mp-auto"
+        }
+      ],
+      "domainStrategy": "IPIfNonMatch",
+      "rules": [
+        {
+          "inboundTag": [
+            "mixed-in"
+          ],
+          "outboundTag": "dns-out",
+          "port": 53,
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns-in"
+          ],
+          "outboundTag": "dns-out",
+          "type": "field"
+        },
+        {
+          "balancerTag": "h2mp-auto",
+          "inboundTag": [
+            "remote-dns"
+          ],
+          "type": "field"
+        },
+        {
+          "inboundTag": [
+            "dns"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "ip": [
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "::1/128",
+            "fc00::/7",
+            "fe80::/10"
+          ],
+          "outboundTag": "direct",
+          "type": "field"
+        },
+        {
+          "balancerTag": "h2mp-auto",
+          "network": "tcp,udp",
+          "type": "field"
+        }
+      ]
+    },
+    "stats": {},
+    "version": {
+      "min": "26.2.6"
+    }
   }
-}
+]

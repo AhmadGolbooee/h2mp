@@ -144,6 +144,7 @@ func TestM5CoreHelperFileModesAndBinaryVerify(t *testing.T) {
 	callOK(helper.OpCoreCertWrite, map[string]any{"instance": "node-1", "name": "fullchain.pem", "content": "CERT\n", "sha256": digest("CERT\n")})
 	callOK(helper.OpCoreCertWrite, map[string]any{"instance": "node-1", "name": "client-ca.pem", "content": "CA\n", "sha256": digest("CA\n")})
 	callOK(helper.OpCoreCertWrite, map[string]any{"instance": "node-1", "name": "privkey.pem", "content": "KEY\n", "sha256": digest("KEY\n")})
+	callOK(helper.OpCoreCertWrite, map[string]any{"instance": "node-1", "name": "ech-keys.pem", "content": "ECHKEYS\n", "sha256": digest("ECHKEYS\n")})
 	expectStat := func(rel string, mode os.FileMode, uid, gid uint32) {
 		t.Helper()
 		info, err := os.Lstat(filepath.Join(helperCfg.RootDir, rel))
@@ -161,6 +162,7 @@ func TestM5CoreHelperFileModesAndBinaryVerify(t *testing.T) {
 	expectStat("instances/node-1/tls/fullchain.pem", 0o640, 0, coreUID)
 	expectStat("instances/node-1/tls/client-ca.pem", 0o640, 0, coreUID)
 	expectStat("instances/node-1/tls/privkey.pem", 0o600, coreUID, coreUID)
+	expectStat("instances/node-1/tls/ech-keys.pem", 0o600, coreUID, coreUID)
 	callErr(helper.OpCoreConfigWrite, map[string]any{"instance": "node-1", "content": "x", "sha256": digest("y")}, helper.CodeInvalidParams)
 	callErr(helper.OpCoreCertWrite, map[string]any{"instance": "node-1", "name": "../escape", "content": "x", "sha256": digest("x")}, helper.CodeInvalidParams)
 	callErr(helper.OpCoreConfigWrite, map[string]any{"instance": "../bad", "content": "x", "sha256": digest("x")}, helper.CodeInvalidParams)

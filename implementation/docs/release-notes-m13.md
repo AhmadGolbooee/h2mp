@@ -355,3 +355,8 @@ revocation, PostgreSQL production profile, remote node backup/restore/update
 waves, PostgreSQL logical backup/restore and PITR) remains as verified in M12
 and is re-exercised in M13/M13.2 evidence. Published tags `v1.0.0-m11` and
 `v1.0.0-m11.1` were not modified.
+
+### 1.0.0-m13.9 release candidate (2026-12-26)
+- **Version:** `1.0.0-m13.9` (schema 14; no new migration required)
+- **Features:** per-Core Cartesian Hysteria2 client variants for Xray, sing-box and Mihomo (BBR standard/conservative/aggressive, Xray-only Reno, conditional explicit Brutal, active-profile hopping combinations with exact range/interval), stable unique identities, machine-readable exclusions/reasons, correct format-specific TLS pin/CA mapping and fail-closed sing-box/mTLS handling; server-side ECH key generation/import/validation, deterministic YAML `ech.keyPath`, encrypted desired-state/Agent/Helper delivery (`ech-keys.pem` 0600) and server-matched client ECH emission; Web Panel subscription variant diagnostics with Core/format/effective settings/compatibility/experimental/exclusion/exact-representation warnings; deprecated/inert fragment alias labelling for Hysteria2 QUIC/UDP (Gecko remains the only protocol-native experimental QUIC handshake fragmentation option; Starifly/Exclave documented as external TLS-over-TCP-only tools).
+- **Channels:** standalone `h2mp-1.0.0-m13.9-linux-amd64` and agent `h2mp-agent-1.0.0-m13.9-linux-amd64`; campaign-signed GitHub pre-release.

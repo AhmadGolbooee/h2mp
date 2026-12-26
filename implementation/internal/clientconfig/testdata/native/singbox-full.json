@@ -1,21 +1,36 @@
 {
   "dns": {
-    "final": "dns-remote",
+    "independent_cache": true,
+    "rules": [
+      {
+        "clash_mode": "Direct",
+        "server": "dns-direct"
+      },
+      {
+        "clash_mode": "Global",
+        "server": "dns-remote"
+      }
+    ],
     "servers": [
       {
         "detour": "select",
-        "server": "1.1.1.1",
+        "server": "8.8.8.8",
         "tag": "dns-remote",
         "type": "https"
       },
       {
-        "tag": "dns-local",
-        "type": "local"
+        "server": "8.8.8.8",
+        "tag": "dns-direct",
+        "type": "udp"
       }
     ],
-    "strategy": "prefer_ipv4"
+    "strategy": "ipv4_only"
   },
   "experimental": {
+    "cache_file": {
+      "enabled": true,
+      "store_fakeip": true
+    },
     "clash_api": {
       "default_mode": "Rule",
       "external_controller": "127.0.0.1:9090"
@@ -23,20 +38,40 @@
   },
   "inbounds": [
     {
+      "address": [
+        "172.19.0.1/28"
+      ],
+      "auto_route": true,
+      "mtu": 9000,
+      "stack": "mixed",
+      "strict_route": true,
+      "tag": "tun-in",
+      "type": "tun"
+    },
+    {
       "listen": "127.0.0.1",
       "listen_port": 2080,
-      "set_system_proxy": false,
       "tag": "mixed-in",
       "type": "mixed"
     }
   ],
   "log": {
+    "disabled": false,
     "level": "warn",
-    "timestamp": false
+    "timestamp": true
+  },
+  "ntp": {
+    "domain_resolver": "dns-direct",
+    "enabled": true,
+    "interval": "30m",
+    "server": "time.cloudflare.com",
+    "server_port": 123,
+    "write_to_system": false
   },
   "outbounds": [
     {
       "bbr_profile": "standard",
+      "domain_resolver": "dns-direct",
       "obfs": {
         "max_packet_size": 1200,
         "min_packet_size": 512,
@@ -47,6 +82,7 @@
       "server": "203.0.113.10",
       "server_port": 443,
       "tag": "Default-edge-1 - BBR standard",
+      "tcp_fast_open": true,
       "tls": {
         "alpn": [
           "h3"
@@ -56,12 +92,14 @@
         ],
         "enabled": true,
         "insecure": false,
+        "record_fragment": false,
         "server_name": "vpn.example.com"
       },
       "type": "hysteria2"
     },
     {
       "bbr_profile": "conservative",
+      "domain_resolver": "dns-direct",
       "obfs": {
         "max_packet_size": 1200,
         "min_packet_size": 512,
@@ -72,6 +110,7 @@
       "server": "203.0.113.10",
       "server_port": 443,
       "tag": "Default-edge-1 - BBR conservative",
+      "tcp_fast_open": true,
       "tls": {
         "alpn": [
           "h3"
@@ -81,12 +120,14 @@
         ],
         "enabled": true,
         "insecure": false,
+        "record_fragment": false,
         "server_name": "vpn.example.com"
       },
       "type": "hysteria2"
     },
     {
       "bbr_profile": "aggressive",
+      "domain_resolver": "dns-direct",
       "obfs": {
         "max_packet_size": 1200,
         "min_packet_size": 512,
@@ -97,6 +138,7 @@
       "server": "203.0.113.10",
       "server_port": 443,
       "tag": "Default-edge-1 - BBR aggressive",
+      "tcp_fast_open": true,
       "tls": {
         "alpn": [
           "h3"
@@ -106,11 +148,13 @@
         ],
         "enabled": true,
         "insecure": false,
+        "record_fragment": false,
         "server_name": "vpn.example.com"
       },
       "type": "hysteria2"
     },
     {
+      "domain_resolver": "dns-direct",
       "down_mbps": 200,
       "obfs": {
         "max_packet_size": 1200,
@@ -122,6 +166,7 @@
       "server": "203.0.113.10",
       "server_port": 443,
       "tag": "Default-edge-1 - Brutal explicit bandwidth",
+      "tcp_fast_open": true,
       "tls": {
         "alpn": [
           "h3"
@@ -131,6 +176,7 @@
         ],
         "enabled": true,
         "insecure": false,
+        "record_fragment": false,
         "server_name": "vpn.example.com"
       },
       "type": "hysteria2",
@@ -138,6 +184,7 @@
     },
     {
       "bbr_profile": "standard",
+      "domain_resolver": "dns-direct",
       "hop_interval": "30s",
       "obfs": {
         "max_packet_size": 1200,
@@ -151,6 +198,7 @@
         "20000:20010"
       ],
       "tag": "Default-edge-1 - Port hopping BBR standard",
+      "tcp_fast_open": true,
       "tls": {
         "alpn": [
           "h3"
@@ -160,27 +208,108 @@
         ],
         "enabled": true,
         "insecure": false,
+        "record_fragment": false,
         "server_name": "vpn.example.com"
       },
       "type": "hysteria2"
     },
     {
-      "idle_timeout": "30m",
-      "interval": "3m",
-      "outbounds": [
-        "Default-edge-1 - BBR standard",
-        "Default-edge-1 - BBR conservative",
-        "Default-edge-1 - BBR aggressive",
-        "Default-edge-1 - Brutal explicit bandwidth",
-        "Default-edge-1 - Port hopping BBR standard"
+      "bbr_profile": "conservative",
+      "domain_resolver": "dns-direct",
+      "hop_interval": "30s",
+      "obfs": {
+        "max_packet_size": 1200,
+        "min_packet_size": 512,
+        "password": "obfs-secret-2026",
+        "type": "gecko"
+      },
+      "password": "alice:s3cret-pass",
+      "server": "203.0.113.10",
+      "server_ports": [
+        "20000:20010"
       ],
-      "tag": "auto",
-      "tolerance": 50,
-      "type": "urltest",
-      "url": "https://www.gstatic.com/generate_204"
+      "tag": "Default-edge-1 - Port hopping BBR conservative",
+      "tcp_fast_open": true,
+      "tls": {
+        "alpn": [
+          "h3"
+        ],
+        "certificate_public_key_sha256": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        ],
+        "enabled": true,
+        "insecure": false,
+        "record_fragment": false,
+        "server_name": "vpn.example.com"
+      },
+      "type": "hysteria2"
+    },
+    {
+      "bbr_profile": "aggressive",
+      "domain_resolver": "dns-direct",
+      "hop_interval": "30s",
+      "obfs": {
+        "max_packet_size": 1200,
+        "min_packet_size": 512,
+        "password": "obfs-secret-2026",
+        "type": "gecko"
+      },
+      "password": "alice:s3cret-pass",
+      "server": "203.0.113.10",
+      "server_ports": [
+        "20000:20010"
+      ],
+      "tag": "Default-edge-1 - Port hopping BBR aggressive",
+      "tcp_fast_open": true,
+      "tls": {
+        "alpn": [
+          "h3"
+        ],
+        "certificate_public_key_sha256": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        ],
+        "enabled": true,
+        "insecure": false,
+        "record_fragment": false,
+        "server_name": "vpn.example.com"
+      },
+      "type": "hysteria2"
+    },
+    {
+      "domain_resolver": "dns-direct",
+      "down_mbps": 200,
+      "hop_interval": "30s",
+      "obfs": {
+        "max_packet_size": 1200,
+        "min_packet_size": 512,
+        "password": "obfs-secret-2026",
+        "type": "gecko"
+      },
+      "password": "alice:s3cret-pass",
+      "server": "203.0.113.10",
+      "server_ports": [
+        "20000:20010"
+      ],
+      "tag": "Default-edge-1 - Port hopping Brutal explicit bandwidth",
+      "tcp_fast_open": true,
+      "tls": {
+        "alpn": [
+          "h3"
+        ],
+        "certificate_public_key_sha256": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        ],
+        "enabled": true,
+        "insecure": false,
+        "record_fragment": false,
+        "server_name": "vpn.example.com"
+      },
+      "type": "hysteria2",
+      "up_mbps": 50
     },
     {
       "default": "auto",
+      "interrupt_exist_connections": false,
       "outbounds": [
         "auto",
         "Default-edge-1 - BBR standard",
@@ -188,31 +317,64 @@
         "Default-edge-1 - BBR aggressive",
         "Default-edge-1 - Brutal explicit bandwidth",
         "Default-edge-1 - Port hopping BBR standard",
+        "Default-edge-1 - Port hopping BBR conservative",
+        "Default-edge-1 - Port hopping BBR aggressive",
+        "Default-edge-1 - Port hopping Brutal explicit bandwidth",
         "direct"
       ],
       "tag": "select",
       "type": "selector"
     },
     {
+      "interrupt_exist_connections": false,
+      "interval": "30s",
+      "outbounds": [
+        "Default-edge-1 - BBR standard",
+        "Default-edge-1 - BBR conservative",
+        "Default-edge-1 - BBR aggressive",
+        "Default-edge-1 - Brutal explicit bandwidth",
+        "Default-edge-1 - Port hopping BBR standard",
+        "Default-edge-1 - Port hopping BBR conservative",
+        "Default-edge-1 - Port hopping BBR aggressive",
+        "Default-edge-1 - Port hopping Brutal explicit bandwidth"
+      ],
+      "tag": "auto",
+      "tolerance": 50,
+      "type": "urltest",
+      "url": "https://www.gstatic.com/generate_204"
+    },
+    {
+      "domain_resolver": "dns-direct",
       "tag": "direct",
       "type": "direct"
     }
   ],
   "route": {
     "auto_detect_interface": true,
-    "default_domain_resolver": "dns-local",
     "final": "select",
     "rules": [
       {
+        "action": "hijack-dns",
+        "ip_cidr": "172.19.0.2"
+      },
+      {
         "action": "sniff"
+      },
+      {
+        "action": "hijack-dns",
+        "protocol": "dns"
       },
       {
         "ip_is_private": true,
         "outbound": "direct"
       },
       {
-        "action": "hijack-dns",
-        "protocol": "dns"
+        "clash_mode": "Direct",
+        "outbound": "direct"
+      },
+      {
+        "clash_mode": "Global",
+        "outbound": "select"
       }
     ]
   }

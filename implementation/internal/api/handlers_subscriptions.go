@@ -211,6 +211,20 @@ func (h *Handler) handleRotateSubscription(w http.ResponseWriter, r *http.Reques
 	})
 }
 
+func (h *Handler) handleSubscriptionDiagnostics(w http.ResponseWriter, r *http.Request) {
+	id, err := parsePathID(r)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	view, err := h.svc.SubscriptionVariantDiagnostics(r.Context(), principalFromContext(r.Context()), id)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
 func (h *Handler) handleRenderSubscription(w http.ResponseWriter, r *http.Request) {
 	id, err := parsePathID(r)
 	if err != nil {

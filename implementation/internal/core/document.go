@@ -44,6 +44,9 @@ func GenerateConfigDocumentWithOptions(input ConfigInput, instanceName string, n
 	if err := ValidateConfigInput(&input); err != nil {
 		return out, err
 	}
+	if input.TLS.ECH != nil && input.TLS.ECH.Enabled && input.TLS.ECH.KeyPEM == "[REDACTED]" {
+		return out, errors.New("core: ech key placeholder is unresolved")
+	}
 	if statsSecret == "" {
 		secretBytes := make([]byte, MaxStatsSecretHexBytes)
 		if _, err := io.ReadFull(rand.Reader, secretBytes); err != nil {
@@ -125,7 +128,13 @@ func DesiredStateFromDocument(instanceID, instanceName string, generation int64,
 		},
 		ClientCAPEM: doc.Input.TLS.ClientCAPEM,
 	}
-	if len(out.ClientCAPEM) > MaxClientCAPEMBytes || len(out.Certificate.KeyPEM) > 16*1024 || len(out.ConfigYAML) > MaxConfigYAMLBytes {
+	if doc.Input.TLS.ECH != nil && doc.Input.TLS.ECH.Enabled {
+		if err := ValidateECHKeyPEM(doc.Input.TLS.ECH.KeyPEM); err != nil {
+			return out, errors.New("core: desired state ECH key invalid")
+		}
+		out.ECHKeyPEM = doc.Input.TLS.ECH.KeyPEM
+	}
+	if len(out.ClientCAPEM) > MaxClientCAPEMBytes || len(out.Certificate.KeyPEM) > 16*1024 || len(out.ConfigYAML) > MaxConfigYAMLBytes || len(out.ECHKeyPEM) > echMaxKeyPEMBytes {
 		return out, fmt.Errorf("core: desired state exceeds bounds")
 	}
 	return out, nil

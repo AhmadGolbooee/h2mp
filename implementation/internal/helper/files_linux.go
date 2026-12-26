@@ -230,7 +230,7 @@ func (s *Server) writeCoreFile(ctx context.Context, op string, params coreWriteP
 		case "fullchain.pem", "client-ca.pem":
 			mode = 0o640
 			uid = nil
-		case "privkey.pem":
+		case "privkey.pem", "ech-keys.pem":
 			mode = 0o600
 			uid = s.cfg.CoreUID
 		default:

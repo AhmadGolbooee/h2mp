@@ -134,6 +134,35 @@ export interface SubscriptionUsage {
   remaining_bytes?: number | null; has_quota: boolean; quota_period?: string; quota_action?: string
   quotas: SubscriptionQuotaUsage[]; expires_at?: string | null; window_start?: string | null; window_end?: string | null
 }
+export interface VariantWarning { code: string; message: string }
+export interface VariantReason { code: string; message: string }
+export interface VariantExclusion { core: string; format: string; key: string; kind: string; reason: VariantReason }
+export interface VariantEffective {
+  core: string; format: string; congestion: string; bbr_profile?: string
+  brutal?: { up_mbps: number; down_mbps: number }
+  hopping: { enabled: boolean; port_range?: string; mode?: string; interval_seconds?: number; min_interval_seconds?: number; max_interval_seconds?: number }
+  obfs: { type: string; password_configured: boolean; experimental?: boolean; min_packet_size?: number; max_packet_size?: number }
+  tls: { verification: string; pin_configured: boolean; pin_kind: string; insecure: boolean; alpn: string[]; sni?: string }
+  ech: { enabled: boolean; source: string; config_list_configured: boolean }
+}
+export interface VariantDescriptor {
+  id: string; tag: string; name: string; core: string; format: string; instance_id: string; instance_name: string
+  variant_key: string; kind: string; effective: VariantEffective
+  compatibility: { status: string; experimental: boolean; limitations: string[] }
+  warnings: VariantWarning[]
+}
+export interface CoreVariantDiagnostics {
+  core: string; format: string; variants: VariantDescriptor[]; excluded: VariantExclusion[]
+  warnings: VariantWarning[]; limitations: string[]
+}
+export interface FormatDiagnostic {
+  format: string; label: string; exact_representation: boolean; deprecated: boolean; inert_for_hysteria2?: boolean
+  warnings: VariantWarning[]
+}
+export interface SubscriptionDiagnostics {
+  subscription_id: string; formats: string[]
+  diagnostics: { cores: CoreVariantDiagnostics[]; formats: FormatDiagnostic[]; notes: string[] }
+}
 export interface SubscriptionPlan {
   id: string; name: string; description: string; access_profile_id: string; formats: string[]; expires_in_days?: number | null
   quotas: Array<{ period: string; limit_bytes: number; reset_anchor: string; action: string; enabled: boolean }>; created_at: string; updated_at: string; version: number

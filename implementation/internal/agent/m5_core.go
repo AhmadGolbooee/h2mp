@@ -116,6 +116,11 @@ func (rt *Runtime) writeDesiredFiles(ctx context.Context, taskID string, attempt
 			return oc
 		}
 	}
+	if desired.ECHKeyPEM != "" {
+		if oc := write(helper.OpCoreCertWrite, "ech-keys.pem", desired.ECHKeyPEM, certBase+"ech-keys.pem", "0600"); !oc.success() {
+			return oc
+		}
+	}
 	if includeConfig {
 		if oc := write(helper.OpCoreConfigWrite, "", desired.ConfigYAML, "instances/"+desired.InstanceName+"/config.yaml", "0640"); !oc.success() {
 			return oc
@@ -192,6 +197,14 @@ func (rt *Runtime) validateDesiredState(resp agentproto.DesiredStateResponse, in
 	if resp.ClientCAPEM != "" {
 		if err := core.ValidateClientCAPEM(resp.ClientCAPEM); err != nil {
 			return err
+		}
+	}
+	if resp.ECHKeyPEM != "" {
+		if err := core.ValidateECHKeyPEM(resp.ECHKeyPEM); err != nil {
+			return err
+		}
+		if !strings.Contains(resp.ConfigYAML, "ech:\n") {
+			return errors.New("desired state ECH key without ECH server config")
 		}
 	}
 	return nil

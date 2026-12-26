@@ -146,6 +146,40 @@ func (s *Service) resolveObfsPassword(ctx context.Context, scope domain.TenantSc
 	return nil
 }
 
+func (s *Service) previousECHKeyPEM(ctx context.Context, scope domain.TenantScope, instanceID domain.ID) (string, error) {
+	revs, err := s.store.Configurations().ListByInstance(ctx, scope, instanceID)
+	if err != nil {
+		return "", err
+	}
+	for _, rev := range revs {
+		doc, dErr := s.decryptConfigDocument(ctx, scope, rev)
+		if dErr != nil {
+			return "", dErr
+		}
+		if doc.Input.TLS.ECH != nil && doc.Input.TLS.ECH.Enabled && doc.Input.TLS.ECH.KeyPEM != "" && doc.Input.TLS.ECH.KeyPEM != "[REDACTED]" {
+			return doc.Input.TLS.ECH.KeyPEM, nil
+		}
+	}
+	return "", nil
+}
+
+// resolveECHKeyPEM replaces the redacted placeholder returned by the API with
+// the stored ECH private key before validation/storage.
+func (s *Service) resolveECHKeyPEM(ctx context.Context, scope domain.TenantScope, instanceID domain.ID, input *core.ConfigInput) error {
+	if input == nil || input.TLS.ECH == nil || input.TLS.ECH.KeyPEM != "[REDACTED]" {
+		return nil
+	}
+	prev, err := s.previousECHKeyPEM(ctx, scope, instanceID)
+	if err != nil {
+		return err
+	}
+	if prev == "" {
+		return domain.ValidationError("tls.ech.key_pem", "previous ECH key is unavailable; provide a new ECH key or disable ECH")
+	}
+	input.TLS.ECH.KeyPEM = prev
+	return nil
+}
+
 func normalizeHTTPForValidation(input core.ConfigInput) (core.ConfigInput, error) {
 	authType := strings.ToLower(strings.TrimSpace(input.Auth.Type))
 	if authType != "http" && authType != "https" {

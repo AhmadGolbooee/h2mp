@@ -31,7 +31,10 @@ const (
 	SubscriptionFormatMihomo      = "mihomo"
 	// Fragment delivery aliases for the two JSON client formats. They are
 	// resolved at render time to the base format with TLS/TCP fragmentation
-	// enabled and are not persisted in subscription format lists.
+	// fields enabled for backward compatibility only and are not persisted in
+	// subscription format lists. Hysteria2 runs over QUIC/UDP, so these
+	// TCP/TLS fragmentation fields are inert and the aliases are deprecated
+	// and never recommended or auto-selected.
 	SubscriptionFormatXrayFragment        = "xray-fragment"
 	SubscriptionFormatSingBoxFullFragment = "singbox-full-fragment"
 )

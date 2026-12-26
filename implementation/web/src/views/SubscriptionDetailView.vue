@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '@/api/client'
-import type { AuditEvent, Subscription, SubscriptionUsage } from '@/api/types'
+import type { AuditEvent, Subscription, SubscriptionDiagnostics, SubscriptionUsage } from '@/api/types'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
@@ -22,6 +22,8 @@ const renderText = ref('')
 const renderLoading = ref(false)
 const audit = ref<AuditEvent[]>([])
 const usage = ref<SubscriptionUsage | null>(null)
+const diagnostics = ref<SubscriptionDiagnostics | null>(null)
+const diagnosticsError = ref('')
 const usageUrl = computed(() => (sub.value?.url_path ? absoluteUrl(`${sub.value.url_path}/usage`) : ''))
 
 const editOpen = ref(false)
@@ -35,9 +37,9 @@ const secretPaths = ref<Record<string, string>>({})
 const nativeFormats = ['xray', 'xray-fragment', 'singbox-full', 'singbox-full-fragment', 'mihomo'] as const
 const nativeLabels: Record<string, string> = {
   xray: 'Xray JSON — Normal',
-  'xray-fragment': 'Xray JSON — Fragment',
+  'xray-fragment': 'Xray JSON — Fragment (deprecated, inert for Hysteria2 QUIC)',
   'singbox-full': 'sing-box JSON — Normal',
-  'singbox-full-fragment': 'sing-box JSON — Fragment',
+  'singbox-full-fragment': 'sing-box JSON — Fragment (deprecated, inert for Hysteria2 QUIC)',
   mihomo: 'Mihomo YAML (complete)',
 }
 
@@ -67,6 +69,7 @@ async function load() {
     if (sub.value.formats.includes(renderFormat.value) === false && sub.value.formats.length) renderFormat.value = sub.value.formats[0]
     await loadRender()
     try { usage.value = await api.get<SubscriptionUsage>(`/subscriptions/${id.value}/usage`) } catch { usage.value = null }
+    try { diagnostics.value = await api.get<SubscriptionDiagnostics>(`/subscriptions/${id.value}/diagnostics`); diagnosticsError.value = '' } catch (err) { diagnostics.value = null; diagnosticsError.value = errorMessage(err) }
     if (auth.can('audit:read')) {
       try { audit.value = (await api.get<{ items: AuditEvent[] }>('/audit-events', { query: { resource_type: 'subscription', resource_id: id.value, limit: 50 } })).items || [] } catch { audit.value = [] }
     }
@@ -121,6 +124,22 @@ async function revoke() {
   try { await api.delete(`/subscriptions/${sub.value.id}`); ui.success('Subscription revoked'); await load() } catch (err) { ui.error('Revoke failed', errorMessage(err)) }
 }
 function copySecret() { navigator.clipboard?.writeText(secretValue.value).then(() => ui.success('Token copied')).catch(() => ui.info('Copy unavailable')) }
+function effectiveSummary(e: any): string {
+  const parts: string[] = []
+  if (e.congestion === 'bbr') parts.push(`BBR ${e.bbr_profile || 'standard'}`)
+  else if (e.congestion === 'reno') parts.push('Reno')
+  else if (e.congestion === 'brutal') parts.push(`Brutal ${e.brutal?.up_mbps || 0}/${e.brutal?.down_mbps || 0} Mbps`)
+  if (e.hopping?.enabled) {
+    const iv = e.hopping.mode === 'random' ? `${e.hopping.min_interval_seconds}-${e.hopping.max_interval_seconds}s` : `${e.hopping.interval_seconds || 0}s`
+    parts.push(`hop ${e.hopping.port_range} @ ${iv}`)
+  }
+  if (e.obfs?.type && e.obfs.type !== 'none') {
+    parts.push(e.obfs.type === 'gecko' ? `gecko ${e.obfs.min_packet_size}-${e.obfs.max_packet_size}` : e.obfs.type)
+  }
+  parts.push(`TLS ${e.tls?.verification}${e.tls?.pin_kind && e.tls.pin_kind !== 'none' ? ` (${e.tls.pin_kind})` : ''}`)
+  if (e.ech?.enabled) parts.push('ECH server-matched')
+  return parts.join(' · ')
+}
 
 onMounted(load)
 </script>
@@ -204,6 +223,70 @@ onMounted(load)
       </div>
 
       <div class="card mt-4">
+        <div class="card-header"><h2>Variant diagnostics</h2><span class="small muted">Non-secret Cartesian variants, compatibility and exclusions</span></div>
+        <div class="card-body">
+          <div v-if="diagnosticsError" class="alert-banner danger mb-3">{{ diagnosticsError }}</div>
+          <template v-if="diagnostics">
+            <div class="alert-banner warning mb-3">
+              Hysteria2 is QUIC/UDP. Xray <span class="mono">finalmask.tcp.fragment</span> and sing-box <span class="mono">tls.fragment/record_fragment</span> are TCP/TLS-only and inert for Hysteria2; <span class="mono">xray-fragment</span> / <span class="mono">singbox-full-fragment</span> are deprecated compatibility aliases and are never recommended. Gecko is the only protocol-native QUIC handshake fragmentation/padding option (experimental, server-matched). Starifly/Exclave are external Android GUI TLS-over-TCP-only fragmentation features and are not embeddable in subscriptions.
+            </div>
+            <div class="table-wrap mb-4">
+              <table class="table">
+                <thead><tr><th>Format</th><th>Exact representation</th><th>Status</th><th>Warnings</th></tr></thead>
+                <tbody>
+                  <tr v-for="fd in diagnostics.diagnostics.formats" :key="fd.format">
+                    <td><span class="tag">{{ fd.format }}</span><div class="small muted">{{ fd.label }}</div></td>
+                    <td><AppBadge :tone="fd.exact_representation ? 'success' : 'warning'" :label="fd.exact_representation ? 'exact' : 'limited'" /></td>
+                    <td><AppBadge v-if="fd.deprecated" tone="danger" label="deprecated" /><AppBadge v-if="fd.inert_for_hysteria2" tone="warning" label="inert for Hysteria2" /><span v-if="!fd.deprecated && !fd.inert_for_hysteria2" class="small muted">—</span></td>
+                    <td><div v-for="w in fd.warnings" :key="w.code" class="small"><span class="mono">{{ w.code }}</span>: {{ w.message }}</div></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div v-for="core in diagnostics.diagnostics.cores" :key="core.core" class="card mb-3">
+              <div class="card-header"><h2>{{ core.core }} <span class="tag">{{ core.format }}</span></h2><span class="small muted">{{ core.variants.length }} variant(s) · {{ core.excluded.length }} excluded</span></div>
+              <div class="card-body">
+                <div v-if="core.warnings.length" class="stack-sm mb-2">
+                  <div v-for="w in core.warnings" :key="w.code" class="small warning-text"><strong>{{ w.code }}:</strong> {{ w.message }}</div>
+                </div>
+                <div class="table-wrap mb-3">
+                  <table class="table">
+                    <thead><tr><th>Variant</th><th>Effective settings</th><th>Compatibility</th><th>Warnings</th></tr></thead>
+                    <tbody>
+                      <tr v-for="v in core.variants" :key="v.id">
+                        <td><div class="strong">{{ v.tag }}</div><div class="small muted mono">{{ v.id }}</div></td>
+                        <td class="small">{{ effectiveSummary(v.effective) }}</td>
+                        <td><AppBadge :tone="v.compatibility.experimental ? 'warning' : 'success'" :label="v.compatibility.status" /><div v-for="l in v.compatibility.limitations" :key="l" class="small muted">{{ l }}</div></td>
+                        <td><div v-for="w in v.warnings" :key="w.code" class="small"><span class="mono">{{ w.code }}</span>: {{ w.message }}</div><span v-if="v.warnings.length === 0" class="small muted">—</span></td>
+                      </tr>
+                      <tr v-if="core.variants.length === 0"><td colspan="4" class="table-empty">No variants available for this core.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <details v-if="core.excluded.length" open>
+                  <summary class="small strong">Conditional-unavailable / excluded combinations ({{ core.excluded.length }})</summary>
+                  <div class="table-wrap mt-2"><table class="table">
+                    <thead><tr><th>Key</th><th>Kind</th><th>Reason code</th><th>Explanation</th></tr></thead>
+                    <tbody>
+                      <tr v-for="(ex, idx) in core.excluded" :key="`${idx}-${ex.key}-${ex.reason.code}`">
+                        <td class="mono small">{{ ex.key }}</td><td class="small">{{ ex.kind }}</td>
+                        <td class="mono small">{{ ex.reason.code }}</td><td class="small">{{ ex.reason.message }}</td>
+                      </tr>
+                    </tbody>
+                  </table></div>
+                </details>
+                <div v-if="core.limitations.length" class="small muted mt-2"><strong>Core limitations:</strong> {{ core.limitations.join(' ') }}</div>
+              </div>
+            </div>
+            <ul class="small muted">
+              <li v-for="note in diagnostics.diagnostics.notes" :key="note">{{ note }}</li>
+            </ul>
+          </template>
+          <div v-else-if="!diagnosticsError" class="small muted">Loading variant diagnostics…</div>
+        </div>
+      </div>
+
+      <div class="card mt-4">
         <div class="card-header"><h2>Render preview</h2><div class="row"><select v-model="renderFormat" class="select select-sm" @change="loadRender"><option v-for="f in sub.formats" :key="f" :value="f">{{ f }}</option></select><button type="button" class="btn btn-sm" :disabled="renderLoading || !renderText" @click="copyRender">Copy</button><button type="button" class="btn btn-sm" :disabled="!renderText" @click="downloadRender">Download</button></div></div>
         <div class="card-body"><pre class="code-block">{{ renderLoading ? 'Rendering…' : (renderText || 'Format not enabled or configuration not renderable.') }}</pre></div>
         <div class="card-body small muted">Rendering uses the same server renderer as public delivery and enforces status, user expiry, quota, gaps, instance links and credential recoverability. It never emits insecure TLS flags. Full subscription URLs are stored encrypted and shown in the Subscription URLs card above for authenticated administrators.</div>
@@ -222,7 +305,7 @@ onMounted(load)
     <AppModal :open="editOpen" title="Edit subscription" size="md" @close="editOpen = false">
       <div v-if="editError" class="alert-banner danger mb-3">{{ editError }}</div>
       <div class="stack-sm">
-        <div class="form-field"><label>Enabled formats</label><div class="row"><label v-for="f in ['uri','clash','singbox','json','xray','singbox-full','mihomo']" :key="f" class="checkbox-row"><input v-model="editForm.formats" type="checkbox" :value="f" />{{ f }}</label></div><span class="form-help">Native formats: xray (complete Xray JSON — Normal + Fragment), singbox-full (complete sing-box JSON — Normal + Fragment), mihomo (complete Mihomo YAML). Enabling xray or singbox-full automatically exposes both normal and fragment links. Legacy formats remain available for compatibility.</span></div>
+        <div class="form-field"><label>Enabled formats</label><div class="row"><label v-for="f in ['uri','clash','singbox','json','xray','singbox-full','mihomo']" :key="f" class="checkbox-row"><input v-model="editForm.formats" type="checkbox" :value="f" />{{ f }}</label></div><span class="form-help">Native formats: xray (complete Xray JSON with Cartesian BBR/Reno/Brutal/hopping variants), singbox-full (complete sing-box JSON), mihomo (complete Mihomo YAML). Legacy formats remain for compatibility with limited exact representation. Fragment aliases (xray-fragment / singbox-full-fragment) are deprecated and inert for Hysteria2 QUIC; they are not recommended or auto-selected.</span></div>
         <div class="form-field"><label for="edit-exp">Expiry</label><input id="edit-exp" v-model="editForm.expires_at" type="datetime-local" class="input" :disabled="editForm.clear_expires_at" /></div>
         <label class="checkbox-row"><input v-model="editForm.clear_expires_at" type="checkbox" /> Clear independent expiry</label>
       </div>
@@ -249,4 +332,5 @@ onMounted(load)
 
 <style scoped>
 .qr-image { max-width: 100%; height: auto; border: 1px solid var(--color-border); border-radius: 10px; background: #fff; padding: 10px; }
+.warning-text { color: var(--color-warning, #92400e); }
 </style>

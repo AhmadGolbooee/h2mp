@@ -23,6 +23,8 @@ const error = ref('')
 const busy = ref(false)
 const configForm = ref({
   listen: ':443', sni_guard: 'strict', sans: '', auth_type: 'http', password: '',
+  ech_enabled: false, ech_public_name: '', ech_config_id: -1, ech_max_name_length: 0,
+  ech_aeads: 'aes-128-gcm', ech_key_pem: '', ech_key_configured: false,
   obfs_type: '', obfs_password: '', obfs_min_packet_size: 512, obfs_max_packet_size: 1200,
   congestion_type: 'bbr', congestion_bbr_profile: 'standard',
   bandwidth_up_mbps: 0, bandwidth_down_mbps: 0, bandwidth_disable_loss_compensation: false,
@@ -40,7 +42,20 @@ const latestRevision = computed(() => revisions.value[0] || null)
 const configJson = computed(() => {
   const sans = configForm.value.sans.split(',').map((s) => s.trim()).filter(Boolean)
   const auth = configForm.value.auth_type === 'http' ? { type: 'http' } : { type: 'password', password: configForm.value.password }
-  const out: any = { listen: configForm.value.listen.trim(), tls: { sni_guard: configForm.value.sni_guard, sans }, auth, traffic_stats_port: Number(configForm.value.traffic_stats_port) }
+  const tls: any = { sni_guard: configForm.value.sni_guard, sans }
+  if (configForm.value.ech_enabled) {
+    const aeads = configForm.value.ech_aeads.split(',').map((s) => s.trim()).filter(Boolean)
+    tls.ech = {
+      enabled: true,
+      public_name: configForm.value.ech_public_name.trim(),
+      max_name_length: Number(configForm.value.ech_max_name_length) || 0,
+      aeads,
+    }
+    if (Number(configForm.value.ech_config_id) >= 0) tls.ech.config_id = Number(configForm.value.ech_config_id)
+    if (configForm.value.ech_key_pem.trim()) tls.ech.key_pem = configForm.value.ech_key_pem.trim()
+    else if (configForm.value.ech_key_configured) tls.ech.key_pem = '[REDACTED]'
+  }
+  const out: any = { listen: configForm.value.listen.trim(), tls, auth, traffic_stats_port: Number(configForm.value.traffic_stats_port) }
   if (configForm.value.obfs_type === 'salamander') {
     out.obfs = { type: 'salamander', password: configForm.value.obfs_password || '[REDACTED]' }
   } else if (configForm.value.obfs_type === 'gecko') {
@@ -77,6 +92,11 @@ async function load() {
       configForm.value = {
         listen: input.listen || ':443', sni_guard: input.tls?.sni_guard || 'strict', sans: (input.tls?.sans || []).join(', '),
         auth_type: input.auth?.type === 'http' ? 'http' : 'password', password: '',
+        ech_enabled: !!input.tls?.ech?.enabled, ech_public_name: input.tls?.ech?.public_name || '',
+        ech_config_id: typeof input.tls?.ech?.config_id === 'number' ? input.tls.ech.config_id : -1,
+        ech_max_name_length: input.tls?.ech?.max_name_length || 0,
+        ech_aeads: (input.tls?.ech?.aeads || ['aes-128-gcm']).join(','),
+        ech_key_pem: '', ech_key_configured: !!input.tls?.ech?.key_configured,
         obfs_type: input.obfs?.type || '', obfs_password: '',
         obfs_min_packet_size: input.obfs?.min_packet_size || 512, obfs_max_packet_size: input.obfs?.max_packet_size || 1200,
         congestion_type: input.congestion?.type || 'bbr', congestion_bbr_profile: input.congestion?.bbr_profile || 'standard',
@@ -183,6 +203,14 @@ onMounted(async () => { await load(); await loadDiagnostics() })
               <div class="form-field"><label for="ic-stats">Traffic stats port</label><input id="ic-stats" v-model.number="configForm.traffic_stats_port" type="number" min="1024" max="65535" class="input" /></div>
               <div class="form-field"><label for="ic-sni">SNI guard</label><select id="ic-sni" v-model="configForm.sni_guard" class="select"><option value="strict">strict</option><option value="dns-san">dns-san</option></select></div>
               <div class="form-field"><label for="ic-sans">TLS SANs (comma separated)</label><input id="ic-sans" v-model="configForm.sans" class="input" /></div>
+              <div class="form-field"><label for="ic-ech">Encrypted Client Hello (ECH)</label><label class="checkbox-row"><input id="ic-ech" v-model="configForm.ech_enabled" type="checkbox" />Enable ECH (server key + matching client ECHConfigList)</label><span class="form-help">Native Xray/sing-box/Mihomo subscription variants emit the matching ECH config only when server ECH is enabled. ECH works with Hysteria2 QUIC; it is not fragmentation.</span></div>
+              <template v-if="configForm.ech_enabled">
+                <div class="form-field"><label for="ic-ech-public">ECH public name (outer SNI)</label><input id="ic-ech-public" v-model="configForm.ech_public_name" class="input" placeholder="public.example.com" /><span class="form-help">Required when generating a new ECH key; the plaintext outer SNI visible on the network.</span></div>
+                <div class="form-field"><label for="ic-ech-id">ECH config ID (-1 = random, 0-255)</label><input id="ic-ech-id" v-model.number="configForm.ech_config_id" type="number" min="-1" max="255" class="input" /></div>
+                <div class="form-field"><label for="ic-ech-max">ECH max name length hint (0-255)</label><input id="ic-ech-max" v-model.number="configForm.ech_max_name_length" type="number" min="0" max="255" class="input" /></div>
+                <div class="form-field"><label for="ic-ech-aeads">ECH AEADs (comma separated)</label><input id="ic-ech-aeads" v-model="configForm.ech_aeads" class="input" placeholder="aes-128-gcm" /><span class="form-help">aes-128-gcm, aes-256-gcm or chacha20-poly1305.</span></div>
+                <div class="form-field full"><label for="ic-ech-key">ECH key PEM (write-only, optional)</label><textarea id="ic-ech-key" v-model="configForm.ech_key_pem" class="textarea mono" rows="4" placeholder="Leave empty to generate a new ECH key (create) or keep the stored key (existing config)" autocomplete="off" /><span class="form-help">Contains private ECH KEYS material; never shown again after saving. For an existing ECH-enabled instance, leave empty to keep the stored key.</span></div>
+              </template>
               <div class="form-field"><label for="ic-auth">Auth mode</label><select id="ic-auth" v-model="configForm.auth_type" class="select"><option value="http">HTTP auth callback (platform managed)</option><option value="password">Static password</option></select></div>
               <div v-if="configForm.auth_type === 'password'" class="form-field"><label for="ic-pass">Static password</label><input id="ic-pass" v-model="configForm.password" type="password" class="input" autocomplete="new-password" placeholder="Required when saving password auth" /></div>
               <div class="form-field"><label for="ic-obfs">QUIC obfuscation (obfs)</label><select id="ic-obfs" v-model="configForm.obfs_type" class="select"><option value="">None</option><option value="salamander">Salamander</option><option value="gecko">Gecko (experimental)</option></select><span class="form-help">Salamander hides Hysteria 2 from ISP DPI; Gecko additionally fragments/pads QUIC handshake packets. All subscription variants match the server obfuscation.</span></div>

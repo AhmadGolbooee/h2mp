@@ -54,7 +54,16 @@ func TestNativeFixtures(t *testing.T) {
 		if contentType != wantType {
 			t.Fatalf("%s content type=%q want %q", tc.format, contentType, wantType)
 		}
-		fixture, err := os.ReadFile(filepath.Join(dir, tc.file))
+		fixturePath := filepath.Join(dir, tc.file)
+		if os.Getenv("H2MP_UPDATE_NATIVE_FIXTURES") == "1" {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(fixturePath, body, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		fixture, err := os.ReadFile(fixturePath)
 		if err != nil {
 			t.Fatalf("read fixture %s: %v", tc.file, err)
 		}
@@ -104,7 +113,11 @@ func TestNativeRenderCuratedVariantsAndSafety(t *testing.T) {
 	if strings.Contains(string(xrayBody), `"protocol": "hysteria2"`) || strings.Contains(string(xrayBody), `"protocol":"hysteria2"`) {
 		t.Fatalf("xray must use protocol hysteria with version 2, not hysteria2:\n%s", xrayBody)
 	}
-	xray := decodeNativeJSON(t, xrayBody)
+	var xrayDocs []map[string]any
+	if err := json.Unmarshal(xrayBody, &xrayDocs); err != nil || len(xrayDocs) < 2 {
+		t.Fatalf("xray JSON must be an array of complete configs: %v\n%s", err, xrayBody)
+	}
+	xray := xrayDocs[len(xrayDocs)-1]
 	outbounds := xray["outbounds"].([]any)
 	var hysteriaTags []string
 	for _, raw := range outbounds {
@@ -170,8 +183,8 @@ func TestNativeRenderCuratedVariantsAndSafety(t *testing.T) {
 	if balancer["fallbackTag"] != hysteriaTags[0] || balancer["strategy"].(map[string]any)["type"] != "leastPing" {
 		t.Fatalf("xray balancer=%+v", balancer)
 	}
-	if _, ok := xray["burstObservatory"]; !ok {
-		t.Fatalf("xray missing burstObservatory")
+	if _, ok := xray["observatory"]; !ok {
+		t.Fatalf("xray missing observatory")
 	}
 	if _, ok := xray["dns"]; !ok {
 		t.Fatalf("xray missing dns")

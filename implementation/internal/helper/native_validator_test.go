@@ -2,6 +2,8 @@ package helper
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,6 +11,7 @@ import (
 	"testing"
 
 	"h2mp.local/h2mp/internal/clientconfig"
+	"h2mp.local/h2mp/internal/core"
 	"h2mp.local/h2mp/internal/domain"
 )
 
@@ -52,6 +55,10 @@ func TestNativeConfigsWithActualCoreValidators(t *testing.T) {
 		return nil
 	}
 	dir := t.TempDir()
+	_, echList, err := core.GenerateECHKeyMaterial("public.example.com", nil, 0, []string{"aes-128-gcm"})
+	if err != nil {
+		t.Fatalf("generate ECH config for validator scenario: %v", err)
+	}
 	scenarios := map[string]func(*clientconfig.Input){
 		"gecko-hopping-brutal": func(in *clientconfig.Input) {},
 		"no-obfs-no-hop-no-bw": func(in *clientconfig.Input) {
@@ -64,20 +71,55 @@ func TestNativeConfigsWithActualCoreValidators(t *testing.T) {
 			in.Instances[0].HopIntervalSeconds = 0
 			in.Instances[0].HopMinInterval, in.Instances[0].HopMaxInterval = 15, 45
 		},
+		"ech-gecko-hopping-brutal": func(in *clientconfig.Input) {
+			in.Instances[0].ECHConfigList = echList
+		},
+		"ignore-bandwidth-trusted-cert": func(in *clientconfig.Input) {
+			in.Instances[0].IgnoreClientBandwidth = true
+			in.Instances[0].CertificateTrusted = true
+		},
+	}
+	checkXray := func(path string) error {
+		// The Xray format is an array of complete per-variant configs plus
+		// an aggregate config; validate every document with the actual core.
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		var docs []map[string]any
+		if err := json.Unmarshal(raw, &docs); err != nil {
+			return err
+		}
+		if len(docs) == 0 {
+			return fmt.Errorf("empty Xray config array")
+		}
+		for i := range docs {
+			docPath := strings.TrimSuffix(path, ".json") + fmt.Sprintf(".%d.json", i)
+			docRaw, _ := json.Marshal(docs[i])
+			if err := os.WriteFile(docPath, docRaw, 0o600); err != nil {
+				return err
+			}
+			if err := run(xrayBin, "run", "-test", "-c", docPath); err != nil {
+				return fmt.Errorf("document %d: %w", i, err)
+			}
+		}
+		return nil
+	}
+	checkSingBox := func(path string) error {
+		return run(singboxBin, "check", "-c", path)
 	}
 	for name, mutate := range scenarios {
 		for _, tc := range []struct {
-			format string
-			ext    string
-			check  func(path string) error
+			scenario string
+			format   string
+			ext      string
+			check    func(path string) error
 		}{
-			{domain.SubscriptionFormatXray, ".json", func(path string) error {
-				return run(xrayBin, "run", "-test", "-c", path)
-			}},
-			{domain.SubscriptionFormatSingBoxFull, ".json", func(path string) error {
-				return run(singboxBin, "check", "-c", path)
-			}},
-			{domain.SubscriptionFormatMihomo, ".yaml", func(path string) error {
+			{name, domain.SubscriptionFormatXray, ".json", checkXray},
+			{name, domain.SubscriptionFormatXrayFragment, ".json", checkXray},
+			{name, domain.SubscriptionFormatSingBoxFull, ".json", checkSingBox},
+			{name, domain.SubscriptionFormatSingBoxFullFragment, ".json", checkSingBox},
+			{name, domain.SubscriptionFormatMihomo, ".yaml", func(path string) error {
 				cfgDir := filepath.Join(dir, "mihomo-"+name)
 				if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 					return err
@@ -91,12 +133,12 @@ func TestNativeConfigsWithActualCoreValidators(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s/%s render: %v", name, tc.format, err)
 			}
-			path := filepath.Join(dir, name+"-"+tc.format+tc.ext)
+			path := filepath.Join(dir, tc.scenario+"-"+tc.format+tc.ext)
 			if err := os.WriteFile(path, body, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := tc.check(path); err != nil {
-				t.Fatalf("%s/%s validator failed: %v\nconfig:\n%s", name, tc.format, err, body)
+				t.Fatalf("%s/%s validator failed: %v\nconfig:\n%s", tc.scenario, tc.format, err, body)
 			}
 		}
 	}

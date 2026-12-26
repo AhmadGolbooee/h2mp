@@ -54,6 +54,7 @@ func (f *m5FakeCP) DesiredState(_ context.Context, _ string, instanceID string, 
 type m5FakeHelper struct {
 	mu            sync.Mutex
 	calls         []string
+	writes        []string
 	failRestarts  int
 	restartCalls  int
 	statusState   string
@@ -80,8 +81,9 @@ func (f *m5FakeHelper) Call(_ context.Context, id, op string, params any) (helpe
 		content, _ := p["content"].(string)
 		instance, _ := p["instance"].(string)
 		name, _ := p["name"].(string)
+		f.writes = append(f.writes, name)
 		mode := "0640"
-		if name == "privkey.pem" {
+		if name == "privkey.pem" || name == "ech-keys.pem" {
 			mode = "0600"
 		}
 		if f.writeMismatch {
@@ -264,6 +266,43 @@ func TestCoreConfigApplyPreconditionAndRollbackOutcomes(t *testing.T) {
 	out = rt.executeCoreTask(context.Background(), assignment, canonicalFresh)
 	if !out.success() || !strings.Contains(string(out.Result), `"applied":true`) || !strings.Contains(string(out.Result), `"restarted":true`) {
 		t.Fatalf("successful apply outcome: %+v result=%s", out, out.Result)
+	}
+}
+
+func TestWriteDesiredFilesWritesECHKeyWithPrivateMode(t *testing.T) {
+	input := core.ConfigInput{
+		Listen: "127.0.0.1:24443",
+		TLS:    core.TLSInput{SNIGuard: "strict", SANs: []string{"localhost"}, ECH: &core.ECHInput{Enabled: true, PublicName: "public.example.com"}},
+		Auth:   core.AuthInput{Type: "password", Password: "strong-password-1"}, TrafficStatsPort: 19031,
+	}
+	doc, err := core.GenerateConfigDocument(input, "node-1", time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("generate ECH document: %v", err)
+	}
+	desired, err := core.DesiredStateFromDocument(testID(t), "node-1", 1, doc, "h2mp-instance@node-1.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fh := &m5FakeHelper{}
+	rt := newM5RuntimeForTest(t, &m5FakeCP{}, func(string, time.Duration) (HelperCaller, error) { return fh, nil })
+	step := 0
+	out := rt.writeDesiredFiles(context.Background(), "task-ech", 1, &step, desired, true)
+	if !out.success() {
+		t.Fatalf("write desired ECH files failed: %+v", out)
+	}
+	foundECH := false
+	for _, name := range fh.writes {
+		if name == "ech-keys.pem" {
+			foundECH = true
+		}
+	}
+	if !foundECH {
+		t.Fatalf("ECH key file was not written: %v", fh.writes)
+	}
+	// Invalid ECH key material fails desired-state validation closed.
+	desired.ECHKeyPEM = "not-an-ech-key"
+	if err := rt.validateDesiredState(desired, desired.InstanceID, 1); err == nil {
+		t.Fatal("invalid desired-state ECH key accepted")
 	}
 }
 

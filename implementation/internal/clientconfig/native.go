@@ -24,28 +24,20 @@ type nativeEntry struct {
 	Server  renderedServer
 	Variant nativeVariant
 	Tag     string
+	ID      string
 }
 
-func nativeVariants(s renderedServer, core string) []nativeVariant {
-	variants := []nativeVariant{
-		{Key: "bbr-standard", Label: "BBR standard", Kind: "bbr", BBRProfile: "standard"},
-		{Key: "bbr-conservative", Label: "BBR conservative", Kind: "bbr", BBRProfile: "conservative"},
-		{Key: "bbr-aggressive", Label: "BBR aggressive", Kind: "bbr", BBRProfile: "aggressive"},
+func nativeVariantID(format string, server renderedServer, variantKey string) string {
+	instanceKey := server.ID
+	if instanceKey == "" {
+		instanceKey = server.Name
 	}
-	if core == "xray" {
-		variants = append(variants, nativeVariant{Key: "reno", Label: "Reno fallback", Kind: "reno"})
-	}
-	if !s.IgnoreClientBandwidth && s.BandwidthUpMbps > 0 && s.BandwidthDownMbps > 0 {
-		variants = append(variants, nativeVariant{Key: "brutal", Label: "Brutal explicit bandwidth", Kind: "brutal"})
-	}
-	if s.hasHop() {
-		variants = append(variants, nativeVariant{Key: "hopping", Label: "Port hopping BBR standard", Kind: "bbr", BBRProfile: "standard", Hop: true})
-	}
-	return variants
+	return format + ":" + instanceKey + ":" + variantKey
 }
 
 func buildNativeEntries(servers []renderedServer, core string) []nativeEntry {
 	used := map[string]bool{}
+	format := formatForCore(core)
 	entries := make([]nativeEntry, 0, len(servers)*4)
 	for _, server := range servers {
 		for _, variant := range nativeVariants(server, core) {
@@ -61,7 +53,10 @@ func buildNativeEntries(servers []renderedServer, core string) []nativeEntry {
 				}
 			}
 			used[tag] = true
-			entries = append(entries, nativeEntry{Server: server, Variant: variant, Tag: tag})
+			entries = append(entries, nativeEntry{
+				Server: server, Variant: variant, Tag: tag,
+				ID: nativeVariantID(format, server, variant.Key),
+			})
 		}
 	}
 	return entries
@@ -163,6 +158,9 @@ func xrayOutbound(entry nativeEntry, tag string, fragment bool) map[string]any {
 	}
 	if s.Pin != "" {
 		tls["pinnedPeerCertSha256"] = s.Pin
+	}
+	if s.ECHConfigList != "" {
+		tls["echConfigList"] = s.ECHConfigList
 	}
 	host := strings.Trim(s.Host, "[]")
 	outbound := map[string]any{
@@ -337,7 +335,7 @@ func singBoxServerPort(s renderedServer) any {
 	return fmt.Sprintf("%d:%d", s.HopPortStart, s.HopPortEnd)
 }
 
-func singBoxOutbound(entry nativeEntry, fragment bool) map[string]any {
+func singBoxOutbound(entry nativeEntry, fragment bool) (map[string]any, error) {
 	s := entry.Server
 	v := entry.Variant
 	tls := map[string]any{
@@ -347,8 +345,18 @@ func singBoxOutbound(entry nativeEntry, fragment bool) map[string]any {
 		"insecure":        false,
 		"alpn":            append([]string(nil), s.ALPN...),
 	}
-	if s.Pin != "" && s.Pin == s.CertFingerprint && s.CertPublicKeySHA256 != "" {
+	if s.Pin != "" {
+		if !singBoxPinSupported(s) {
+			return nil, fmt.Errorf("sing-box cannot map whole-certificate pin to SPKI SHA-256 for instance %s", s.Name)
+		}
 		tls["certificate_public_key_sha256"] = []string{s.CertPublicKeySHA256}
+	}
+	if s.ECHConfigList != "" {
+		lines, err := echConfigPEMLines(s.ECHConfigList)
+		if err != nil {
+			return nil, fmt.Errorf("sing-box ECH config list invalid for instance %s", s.Name)
+		}
+		tls["ech"] = map[string]any{"enabled": true, "config": lines}
 	}
 	outbound := map[string]any{
 		"type": "hysteria2", "tag": entry.Tag,
@@ -382,7 +390,7 @@ func singBoxOutbound(entry nativeEntry, fragment bool) map[string]any {
 		outbound["up_mbps"] = s.BandwidthUpMbps
 		outbound["down_mbps"] = s.BandwidthDownMbps
 	}
-	return outbound
+	return outbound, nil
 }
 
 func renderSingBoxFull(servers []renderedServer, fragment bool) ([]byte, error) {
@@ -393,7 +401,11 @@ func renderSingBoxFull(servers []renderedServer, fragment bool) ([]byte, error) 
 	tags := nativeTags(entries)
 	outbounds := make([]any, 0, len(entries)+3)
 	for _, entry := range entries {
-		outbounds = append(outbounds, singBoxOutbound(entry, fragment))
+		ob, err := singBoxOutbound(entry, fragment)
+		if err != nil {
+			return nil, err
+		}
+		outbounds = append(outbounds, ob)
 	}
 	selectorOptions := append([]string{"auto"}, tags...)
 	selectorOptions = append(selectorOptions, "direct")
@@ -511,6 +523,11 @@ func writeMihomoProxy(b *strings.Builder, entry nativeEntry) {
 	b.WriteString("    skip-cert-verify: false\n")
 	if s.Pin != "" {
 		b.WriteString("    fingerprint: " + yamlString(s.Pin) + "\n")
+	}
+	if s.ECHConfigList != "" {
+		b.WriteString("    ech-opts:\n")
+		b.WriteString("      enable: true\n")
+		b.WriteString("      config: " + yamlString(s.ECHConfigList) + "\n")
 	}
 	b.WriteString("    alpn:\n")
 	for _, a := range s.ALPN {

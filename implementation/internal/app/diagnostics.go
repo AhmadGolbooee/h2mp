@@ -139,6 +139,19 @@ func (s *Service) InstanceDiagnostics(ctx context.Context, principal *Principal,
 	} else {
 		out.Checks = append(out.Checks, DiagnosticCheck{ID: "obfs", Status: "warn", Title: "QUIC obfuscation", Detail: "No QUIC obfuscation is configured; ISP/DPI networks that block or throttle QUIC/HTTP3 may prevent connections.", Action: "Optionally enable Salamander or Gecko in the instance Config editor, save a revision and Apply."})
 	}
+	if doc.Input.TLS.ECH != nil && doc.Input.TLS.ECH.Enabled {
+		detail := "ECH is enabled with server-side key material; native Xray/sing-box/Mihomo subscription variants emit the matching ECHConfigList."
+		if doc.Input.TLS.ECH.PublicName != "" {
+			detail = fmt.Sprintf("ECH is enabled (public name %s); native Xray/sing-box/Mihomo subscription variants emit the matching ECHConfigList.", doc.Input.TLS.ECH.PublicName)
+		}
+		out.Checks = append(out.Checks, DiagnosticCheck{ID: "ech", Status: "pass", Title: "Encrypted Client Hello", Detail: detail})
+	} else {
+		out.Checks = append(out.Checks, DiagnosticCheck{ID: "ech", Status: "warn", Title: "Encrypted Client Hello", Detail: "ECH is not configured; subscription variants omit ECH rather than guessing a config."})
+	}
+	out.Checks = append(out.Checks, DiagnosticCheck{
+		ID: "quic_handshake_shaping", Status: "pass", Title: "QUIC handshake shaping / fragmentation",
+		Detail: "Hysteria2 runs over QUIC/UDP. Gecko is the only protocol-native handshake fragmentation/padding option (experimental, matched server/client). Xray finalmask.tcp.fragment and sing-box tls.fragment/record_fragment are TCP/TLS-only and inert for Hysteria2; Starifly/Exclave GUI fragmentation is external TLS-over-TCP-only tooling and is not embeddable.",
+	})
 	if doc.Input.Congestion != nil || doc.Input.Bandwidth != nil || doc.Input.IgnoreClientBandwidth {
 		parts := []string{}
 		if doc.Input.Congestion != nil {
@@ -199,7 +212,7 @@ func (s *Service) InstanceDiagnostics(ctx context.Context, principal *Principal,
 	if out.CertificateTrusted {
 		out.Checks = append(out.Checks, DiagnosticCheck{ID: "tls", Status: "pass", Title: "TLS certificate", Detail: fmt.Sprintf("Trusted certificate in use (source: %s); subscription clients verify TLS without pinning.", out.CertificateSource)})
 	} else {
-		out.Checks = append(out.Checks, DiagnosticCheck{ID: "tls", Status: "warn", Title: "TLS certificate", Detail: "Instance uses a self-signed certificate. URI, Xray, Mihomo and native sing-box subscriptions are pinned automatically; legacy Clash/sing-box fragments require a trusted certificate.", Action: "Issue/import a trusted certificate covering the instance hostname, or save a new config revision to auto-select an existing trusted certificate, then Apply."})
+		out.Checks = append(out.Checks, DiagnosticCheck{ID: "tls", Status: "warn", Title: "TLS certificate", Detail: "Instance uses a self-signed certificate. URI, Xray, Mihomo and native sing-box subscriptions are pinned automatically with correct format-specific pin types; legacy minimal Clash/sing-box formats omit pins and require a trusted certificate.", Action: "Issue/import a trusted certificate covering the instance hostname, or save a new config revision to auto-select an existing trusted certificate, then Apply."})
 	}
 
 	// Access profile linkage.

@@ -68,9 +68,10 @@ type BandwidthInput struct {
 
 // TLSInput holds managed TLS settings. Certificate/key paths are fixed by H2MP.
 type TLSInput struct {
-	SNIGuard    string   `json:"sni_guard,omitempty"`
-	SANs        []string `json:"sans,omitempty"`
-	ClientCAPEM string   `json:"client_ca_pem,omitempty"`
+	SNIGuard    string    `json:"sni_guard,omitempty"`
+	SANs        []string  `json:"sans,omitempty"`
+	ClientCAPEM string    `json:"client_ca_pem,omitempty"`
+	ECH         *ECHInput `json:"ech,omitempty"`
 }
 
 // AuthInput holds the managed Core authenticator configuration.
@@ -95,6 +96,7 @@ type ConfigPaths struct {
 	CertPath     string
 	KeyPath      string
 	ClientCAPath string
+	ECHKeyPath   string
 }
 
 // PathsForInstance returns the fixed allowlisted paths for instanceName.
@@ -106,7 +108,7 @@ func PathsForInstance(instanceName string) (ConfigPaths, error) {
 	return ConfigPaths{
 		InstanceName: instanceName, ConfigPath: base + "/config.yaml", TLSDir: base + "/tls",
 		CertPath: base + "/tls/fullchain.pem", KeyPath: base + "/tls/privkey.pem",
-		ClientCAPath: base + "/tls/client-ca.pem",
+		ClientCAPath: base + "/tls/client-ca.pem", ECHKeyPath: base + "/tls/ech-keys.pem",
 	}, nil
 }
 
@@ -161,6 +163,9 @@ func ValidateConfigInput(input *ConfigInput) error {
 	}
 	if input.TrafficStatsPort < 1 || input.TrafficStatsPort > 65535 {
 		return errors.New("core: traffic_stats_port must be between 1 and 65535")
+	}
+	if err := normalizeECHInput(input); err != nil {
+		return err
 	}
 	authType := strings.ToLower(strings.TrimSpace(input.Auth.Type))
 	switch authType {
@@ -425,6 +430,16 @@ func RenderYAML(input ConfigInput, statsSecret, instanceName string) (string, er
 	if input.TLS.ClientCAPEM != "" {
 		b.WriteString("  clientCA: " + yamlString(paths.ClientCAPath) + "\n")
 	}
+	if input.TLS.ECH != nil && input.TLS.ECH.Enabled {
+		if input.TLS.ECH.KeyPEM == "" || input.TLS.ECH.KeyPEM == "[REDACTED]" {
+			return "", errors.New("core: ech key material is not finalized")
+		}
+		if err := ValidateECHKeyPEM(input.TLS.ECH.KeyPEM); err != nil {
+			return "", err
+		}
+		b.WriteString("ech:\n")
+		b.WriteString("  keyPath: " + yamlString(paths.ECHKeyPath) + "\n")
+	}
 	b.WriteString("auth:\n")
 	b.WriteString("  type: " + yamlString(input.Auth.Type) + "\n")
 	switch input.Auth.Type {
@@ -538,6 +553,11 @@ func ValidateRenderedInvariants(yamlConfig string) error {
 	if !strings.Contains(yamlConfig, `sniGuard: "strict"`) && !strings.Contains(yamlConfig, `sniGuard: "dns-san"`) {
 		return errors.New("core: rendered config lacks allowed SNI guard")
 	}
+	if strings.Contains(yamlConfig, "\nech:\n") || strings.HasPrefix(yamlConfig, "ech:\n") {
+		if !strings.Contains(yamlConfig, `keyPath: "/etc/h2mp/instances/`) || !strings.Contains(yamlConfig, `/tls/ech-keys.pem"`) {
+			return errors.New("core: rendered ECH keyPath is not allowlisted")
+		}
+	}
 	return nil
 }
 
@@ -639,6 +659,26 @@ func RedactedConfig(input ConfigInput) map[string]any {
 			"down_mbps":                 input.Bandwidth.DownMbps,
 			"disable_loss_compensation": input.Bandwidth.DisableLossCompensation,
 		}
+	}
+	if input.TLS.ECH != nil && input.TLS.ECH.Enabled {
+		ech := map[string]any{
+			"enabled":        true,
+			"key_pem":        "[REDACTED]",
+			"key_configured": input.TLS.ECH.KeyPEM != "" && input.TLS.ECH.KeyPEM != "[REDACTED]",
+		}
+		if input.TLS.ECH.PublicName != "" {
+			ech["public_name"] = input.TLS.ECH.PublicName
+		}
+		if input.TLS.ECH.MaxNameLength != 0 {
+			ech["max_name_length"] = input.TLS.ECH.MaxNameLength
+		}
+		if len(input.TLS.ECH.AEADs) > 0 {
+			ech["aeads"] = append([]string(nil), input.TLS.ECH.AEADs...)
+		}
+		if input.TLS.ECH.ConfigID != nil {
+			ech["config_id"] = *input.TLS.ECH.ConfigID
+		}
+		out["tls"].(map[string]any)["ech"] = ech
 	}
 	out["ignore_client_bandwidth"] = input.IgnoreClientBandwidth
 	return out

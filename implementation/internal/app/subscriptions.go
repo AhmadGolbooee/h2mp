@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"h2mp.local/h2mp/internal/clientconfig"
+	"h2mp.local/h2mp/internal/core"
 	"h2mp.local/h2mp/internal/domain"
 	"h2mp.local/h2mp/internal/store"
 )
@@ -623,6 +624,14 @@ func (s *Service) subscriptionInstancesTx(ctx context.Context, tx store.Store, s
 			Enabled: true, CertificateFingerprint: doc.Certificate.FingerprintSHA256,
 			CertificatePublicKeySHA256: certificatePublicKeySHA256(doc.Certificate.CertPEM),
 			IgnoreClientBandwidth:      doc.Input.IgnoreClientBandwidth,
+			RequiresClientCert:         doc.Input.TLS.ClientCAPEM != "",
+		}
+		if doc.Input.TLS.ECH != nil && doc.Input.TLS.ECH.Enabled {
+			echList, echErr := core.ECHConfigListBase64(doc.Input.TLS.ECH.KeyPEM)
+			if echErr != nil {
+				return nil, domain.ConflictError("instance ECH key material is invalid")
+			}
+			ci.ECHConfigList = echList
 		}
 		if doc.Input.Obfs != nil && doc.Input.Obfs.Type != "" {
 			ci.ObfsType = doc.Input.Obfs.Type
@@ -809,6 +818,62 @@ func (s *Service) renderSubscriptionTx(ctx context.Context, tx store.Store, scop
 		ETag: `"` + hex.EncodeToString(sum[:]) + `"`, UsageHeader: usage.HeaderValue(),
 	}
 	return result, nil
+}
+
+// SubscriptionDiagnosticsView is the non-secret variant/format diagnostics for
+// one subscription. It never contains credentials, obfuscation passwords,
+// ECH private keys or certificate pin material.
+type SubscriptionDiagnosticsView struct {
+	SubscriptionID string                          `json:"subscription_id"`
+	Formats        []string                        `json:"formats"`
+	Diagnostics    clientconfig.VariantDiagnostics `json:"diagnostics"`
+}
+
+// SubscriptionVariantDiagnostics builds the Cartesian variant catalog,
+// exclusions/reasons and exact-representation warnings for a subscription.
+func (s *Service) SubscriptionVariantDiagnostics(ctx context.Context, principal *Principal, id domain.ID) (SubscriptionDiagnosticsView, error) {
+	var view SubscriptionDiagnosticsView
+	if err := s.Authorize(ctx, principal, "subscription:read"); err != nil {
+		return view, err
+	}
+	scope, err := domain.NewTenantScope(principal.TenantID)
+	if err != nil {
+		return view, err
+	}
+	err = s.store.WithTx(ctx, func(tx store.Store) error {
+		sub, err := tx.Subscriptions().Get(ctx, scope, id)
+		if err != nil {
+			return err
+		}
+		formats, err := domain.ParseSubscriptionFormats(sub.Formats, true)
+		if err != nil {
+			return err
+		}
+		profile, err := tx.AccessProfiles().Get(ctx, scope, sub.AccessProfileID)
+		if err != nil {
+			return err
+		}
+		tmpl, err := clientconfig.ParseTemplate(profile.ClientTemplate)
+		if err != nil {
+			return domain.ConflictError("access profile client template is invalid")
+		}
+		instances, err := s.subscriptionInstancesTx(ctx, tx, scope, profile.ID, tmpl, "")
+		if err != nil {
+			return err
+		}
+		diag, err := clientconfig.Diagnose(clientconfig.Input{
+			SubscriptionID: string(sub.ID), ProfileName: profile.Name, Template: tmpl,
+			Instances: instances, Format: "",
+		})
+		if err != nil {
+			return domain.ConflictError("subscription variants could not be diagnosed")
+		}
+		view = SubscriptionDiagnosticsView{
+			SubscriptionID: string(sub.ID), Formats: formats, Diagnostics: diag,
+		}
+		return nil
+	})
+	return view, err
 }
 
 // RenderSubscription renders a subscription for an authenticated administrator;

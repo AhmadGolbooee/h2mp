@@ -41,9 +41,15 @@ type Instance struct {
 	// IgnoreClientBandwidth mirrors the server setting: when true, client
 	// bandwidth hints are ignored and Brutal variants are omitted.
 	IgnoreClientBandwidth bool `json:"ignore_client_bandwidth,omitempty"`
+	// RequiresClientCert mirrors server tls.clientCA (mTLS). Subscriptions do
+	// not carry client certificates/keys, so rendering fails closed.
+	RequiresClientCert bool `json:"requires_client_cert,omitempty"`
 	// Base64 SHA-256 of the server certificate's DER SubjectPublicKeyInfo,
 	// used by sing-box native configs for certificate pinning.
 	CertificatePublicKeySHA256 string `json:"certificate_public_key_sha256,omitempty"`
+	// Base64 ECHConfigList derived from the server's matching ECH key. When
+	// set, native client configs emit ECH; when empty, ECH is not emitted.
+	ECHConfigList string `json:"ech_config_list,omitempty"`
 	// Optional active Hysteria 2 UDP port-hopping profile. The server Core
 	// listens on Port; the helper redirects HopPortStart..HopPortEnd to Port.
 	HopPortStart       int `json:"hop_port_start,omitempty"`
@@ -225,6 +231,8 @@ type renderedServer struct {
 	BandwidthDownMbps     int
 	CertFingerprint       string
 	CertPublicKeySHA256   string
+	ECHConfigList         string
+	RequiresClientCert    bool
 
 	HopPortStart int
 	HopPortEnd   int
@@ -248,10 +256,18 @@ func (s renderedServer) portString() string {
 }
 
 func (in Input) servers() ([]renderedServer, error) {
+	return in.buildServers(true)
+}
+
+func (in Input) diagnosticServers() ([]renderedServer, error) {
+	return in.buildServers(false)
+}
+
+func (in Input) buildServers(requireCredential bool) ([]renderedServer, error) {
 	if len(in.Instances) == 0 {
 		return nil, errors.New("subscription has no linked instances")
 	}
-	if in.CredentialSecret == "" {
+	if requireCredential && in.CredentialSecret == "" {
 		return nil, errors.New("subscription has no recoverable proxy credential")
 	}
 	instances := append([]Instance(nil), in.Instances...)
@@ -331,6 +347,10 @@ func (in Input) servers() ([]renderedServer, error) {
 		auth := in.CredentialSecret
 		user := ""
 		secret := in.CredentialSecret
+		if !requireCredential && auth == "" {
+			auth = "[REDACTED]"
+			secret = "[REDACTED]"
+		}
 		if in.CredentialKind == domain.CredentialUserPass {
 			user = in.Username
 			auth = user + ":" + secret
@@ -366,6 +386,12 @@ func (in Input) servers() ([]renderedServer, error) {
 		default:
 			return nil, fmt.Errorf("instance %s has an unsupported obfs type", inst.Name)
 		}
+		echList := strings.TrimSpace(inst.ECHConfigList)
+		if echList != "" {
+			if err := validateECHConfigListBase64(echList); err != nil {
+				return nil, fmt.Errorf("instance %s has an invalid ECH config list", inst.Name)
+			}
+		}
 		out = append(out, renderedServer{
 			ID: inst.ID, Name: name, Host: host, Port: inst.Port, SNI: sni, ALPN: append([]string(nil), alpn...),
 			Pin: pin, Auth: auth, User: user, Secret: secret, AuthKind: in.CredentialKind,
@@ -373,6 +399,7 @@ func (in Input) servers() ([]renderedServer, error) {
 			IgnoreClientBandwidth: inst.IgnoreClientBandwidth,
 			BandwidthUpMbps:       in.Template.BandwidthUpMbps, BandwidthDownMbps: in.Template.BandwidthDownMbps,
 			CertFingerprint: inst.CertificateFingerprint, CertPublicKeySHA256: inst.CertificatePublicKeySHA256,
+			ECHConfigList: echList, RequiresClientCert: inst.RequiresClientCert,
 			HopPortStart: hopStart, HopPortEnd: hopEnd, HopFixed: inst.HopIntervalSeconds,
 			HopMin: inst.HopMinInterval, HopMax: inst.HopMaxInterval,
 		})
@@ -413,6 +440,11 @@ func Render(in Input) ([]byte, string, error) {
 	servers, err := in.servers()
 	if err != nil {
 		return nil, "", err
+	}
+	for _, s := range servers {
+		if s.RequiresClientCert {
+			return nil, "", fmt.Errorf("instance %s requires mTLS client certificates that subscriptions cannot deliver", s.Name)
+		}
 	}
 	format, fragment := domain.NormalizeSubscriptionFormat(in.Format)
 	switch format {

@@ -342,6 +342,8 @@ func (h *Handler) registerRoutes() {
 		Idempotent: true, CacheResponse: false, Documented: true, OperationID: "rotateSubscription", Summary: "Rotate subscription token (old link invalid)", Tags: []string{"subscriptions"}, RequestBody: "RotateSubscriptionRequest", SuccessStatus: http.StatusCreated})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/usage", Handler: h.handleGetSubscriptionUsage, Auth: authAny, Permission: "subscription:read",
 		Documented: true, OperationID: "getSubscriptionUsage", Summary: "Get subscription userinfo usage and quota state", Tags: []string{"subscriptions"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/diagnostics", Handler: h.handleSubscriptionDiagnostics, Auth: authAny, Permission: "subscription:read",
+		Documented: true, OperationID: "getSubscriptionDiagnostics", Summary: "Get non-secret Cartesian variant and format diagnostics for a subscription", Tags: []string{"subscriptions"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/render", Handler: h.handleRenderSubscription, Auth: authAny, Permission: "subscription:read",
 		Documented: true, OperationID: "renderSubscription", Summary: "Render subscription client configuration", Tags: []string{"subscriptions"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/render/qr", Handler: h.handleRenderSubscriptionQR, Auth: authAny, Permission: "subscription:read",

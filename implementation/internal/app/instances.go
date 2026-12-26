@@ -100,6 +100,9 @@ func (s *Service) CreateInstance(ctx context.Context, principal *Principal, inpu
 	if input.Config.Obfs != nil && input.Config.Obfs.Password == "[REDACTED]" {
 		return view, domain.ValidationError("obfs.password", "enter a real obfuscation password")
 	}
+	if input.Config.TLS.ECH != nil && input.Config.TLS.ECH.KeyPEM == "[REDACTED]" {
+		return view, domain.ValidationError("tls.ech.key_pem", "provide a real ECH key or omit key_pem to generate one")
+	}
 	now := s.now()
 	instanceID, err := s.nextID()
 	if err != nil {
@@ -330,6 +333,9 @@ func (s *Service) ValidateInstanceConfig(ctx context.Context, principal *Princip
 	if err := s.resolveObfsPassword(ctx, scope, id, &input); err != nil {
 		return nil, err
 	}
+	if err := s.resolveECHKeyPEM(ctx, scope, id, &input); err != nil {
+		return nil, err
+	}
 	normalized, err := normalizeHTTPForValidation(input)
 	if err != nil {
 		return nil, err
@@ -355,6 +361,9 @@ func (s *Service) CreateConfigRevision(ctx context.Context, principal *Principal
 		return meta, domain.ConflictError("instance is not enabled")
 	}
 	if err := s.resolveObfsPassword(ctx, scope, id, &input); err != nil {
+		return meta, err
+	}
+	if err := s.resolveECHKeyPEM(ctx, scope, id, &input); err != nil {
 		return meta, err
 	}
 	if err := core.ValidateConfigInput(&input); err != nil {
@@ -640,7 +649,7 @@ func (s *Service) CoreCapabilities(version string) (map[string]any, error) {
 			"version": pin.Version, "commit": pin.Commit, "os": pin.OS, "arch": pin.Arch,
 			"sha256": pin.SHA256, "capabilities": pin.Capabilities,
 			"config_schema":   "h2mp-core-server-config-v1",
-			"managed_options": []string{"listen", "tls.sni_guard", "tls.sans", "tls.client_ca_pem", "auth.password", "auth.userpass", "auth.http", "obfs.salamander", "traffic_stats_port"},
+			"managed_options": []string{"listen", "tls.sni_guard", "tls.sans", "tls.client_ca_pem", "tls.ech", "auth.password", "auth.userpass", "auth.http", "obfs.salamander", "obfs.gecko", "congestion", "bandwidth", "ignore_client_bandwidth", "traffic_stats_port"},
 		}, nil
 	}
 	return nil, domain.NewError(domain.ProblemNotFound, "core version not supported")

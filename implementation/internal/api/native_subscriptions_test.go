@@ -82,7 +82,7 @@ func TestNativeSubscriptionFormatsPublicDeliveryAndGating(t *testing.T) {
 		switch format {
 		case domain.SubscriptionFormatXray:
 			text := string(body)
-			for _, want := range []string{`"protocol": "hysteria"`, `"version": 2`, `"hysteriaSettings"`, `"finalmask"`, `"balancers"`, `"burstObservatory"`, `"dns"`} {
+			for _, want := range []string{`"protocol": "hysteria"`, `"version": 2`, `"hysteriaSettings"`, `"finalmask"`, `"balancers"`, `"observatory"`, `"dns"`} {
 				if !strings.Contains(text, want) {
 					t.Fatalf("xray config missing %q:\n%s", want, text)
 				}
