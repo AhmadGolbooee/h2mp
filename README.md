@@ -6,7 +6,7 @@ hardened control panel, manages Hysteria 2 server instances, issues and renews
 TLS certificates through Cloudflare DNS-01, and can manage remote worker nodes
 from one control plane.
 
-**Current release candidate:** `1.0.0-m14.1` (Linux amd64, schema 16).
+**Current release candidate:** `1.0.0-m14.2` (Linux amd64, schema 16).
 
 **Status:** release candidate published on GitHub as a pre-release. The bundles
 are signed with a disposable campaign Ed2..19 test key; the production
@@ -85,10 +85,13 @@ public.
 > wizard firewall-stage fix; `1.0.0-m13.8` fixes the upgrade health probe for
 > wizard-TLS panels. `1.0.0-m14` adds separated Panel/Hysteria2 apex domains,
 > authoritative live Interface/global monitoring and per-Subscription
-> concurrent connection limits. `1.0.0-m14.1` adds arbitrary UDP Port Sets,
+> concurrent connection limits. `1.0.0-m14.1` added arbitrary UDP Port Sets,
 > loopback-safe Port Hopping redirects, helper firewall boot restore,
 > Xray/Mihomo subscription compatibility fixes, and the helper runtime-directory
-> fix that restores authd live CP socket access for limited subscriptions. A
+> fix that restores authd live CP socket access for limited subscriptions.
+> `1.0.0-m14.2` fixes the post-config-apply accounting-target race where a
+> rotated Core stats secret could create a persistent `stats_unavailable` gap
+> that fails closed subscription delivery until reconciled. A
 > live sing-box client tunnel (direct, no VPN),
 > Let's Encrypt production panel certificate, local `inet h2mp` apply and a signed
 > bundle upgrade from a wizard-TLS server were verified on a disposable test
@@ -108,10 +111,10 @@ commands there.
 
 | Profile | Use it when | What gets installed | Bundle to download |
 |---|---|---|---|
-| **Standalone** | One server runs the panel and Hysteria 2 instances. This is the most common choice. | Panel + local Agent + Hysteria core + instance units | `h2mp-1.0.0-m14.1-linux-amd64.tar.gz` |
-| **All-in-one** | Same as Standalone, named explicitly for a single host that is both control plane and node. | Same full stack as Standalone | `h2mp-1.0.0-m14.1-linux-amd64.tar.gz` |
-| **Control Plane only** | You want a web panel that only manages separate remote nodes. | Panel only (`h2mp`, `h2mp-helper`, `h2mp-authd`, `h2mp-server`); **no** `h2mp-agent`, **no** Hysteria core, **no** local instance units | `h2mp-1.0.0-m14.1-linux-amd64.tar.gz` |
-| **Remote Node** | You are adding a worker server to an existing Control Plane. | Agent + authd + helper + Hysteria core + instance units; **no** `h2mp-server` | `h2mp-agent-1.0.0-m14.1-linux-amd64.tar.gz` |
+| **Standalone** | One server runs the panel and Hysteria 2 instances. This is the most common choice. | Panel + local Agent + Hysteria core + instance units | `h2mp-1.0.0-m14.2-linux-amd64.tar.gz` |
+| **All-in-one** | Same as Standalone, named explicitly for a single host that is both control plane and node. | Same full stack as Standalone | `h2mp-1.0.0-m14.2-linux-amd64.tar.gz` |
+| **Control Plane only** | You want a web panel that only manages separate remote nodes. | Panel only (`h2mp`, `h2mp-helper`, `h2mp-authd`, `h2mp-server`); **no** `h2mp-agent`, **no** Hysteria core, **no** local instance units | `h2mp-1.0.0-m14.2-linux-amd64.tar.gz` |
+| **Remote Node** | You are adding a worker server to an existing Control Plane. | Agent + authd + helper + Hysteria core + instance units; **no** `h2mp-server` | `h2mp-agent-1.0.0-m14.2-linux-amd64.tar.gz` |
 
 The standalone bundle is used for Standalone, All-in-one and Control Plane
 profiles, and contains the full binary set; the Control Plane profile installs
@@ -144,7 +147,7 @@ For panel profiles (1, 2, 4) the script asks for:
 4. Cloudflare API token (hidden; needs Zone:Read + DNS:Edit)
 
 It then automatically installs `nftables` and basic prerequisites if needed,
-downloads and verifies the signed standalone bundle `1.0.0-m14.1`, creates or
+downloads and verifies the signed standalone bundle `1.0.0-m14.2`, creates or
 verifies the Cloudflare A record when a public IPv4 address is detected, issues
 the panel TLS certificate through Let's Encrypt DNS-01, configures HTTPS +
 HTTP redirect and the remote Agent gateway, starts the services and runs
@@ -420,7 +423,7 @@ CLI commands remain available as an advanced/debugging alternative:
 - [Backup and disaster recovery](implementation/docs/backup-and-recovery.md)
 - [Troubleshooting](implementation/docs/troubleshooting.md)
 - [Release artifacts and reproducible builds](implementation/docs/release-artifacts.md)
-- [Release notes 1.0.0-m14.1](implementation/docs/release-notes-m13.md)
+- [Release notes 1.0.0-m14.2](implementation/docs/release-notes-m13.md)
 - [Security runbook](implementation/docs/security-runbook.md)
 - [Known limitations](implementation/docs/known-limitations.md)
 - [Platform support](implementation/docs/platform-support.md)
@@ -430,14 +433,14 @@ CLI commands remain available as an advanced/debugging alternative:
 ## Known limitations
 
 These are honest boundaries of the current release candidate
-`1.0.0-m14.1`:
+`1.0.0-m14.2`:
 
 - **Signing/ceremony:** bundles are signed with a disposable campaign Ed2..19
   key outside the repository. The production key ceremony and out-of-band trust
   root distribution have **not** been executed. Do not present these campaign
   bundles as production-signed releases until the owner completes
   [`implementation/docs/release-ceremony.md`](implementation/docs/release-ceremony.md).
-- **Pre-release:** `v1.0.0-m14.1` is published on GitHub as a pre-release; it
+- **Pre-release:** `v1.0.0-m14.2` is published on GitHub as a pre-release; it
   is campaign-signed and not a production-signed GA release.
 - **New in 1.0.0-m14.1 (verification boundaries):** arbitrary UDP Port Sets,
   loopback-safe hopping, helper firewall boot restore, Xray/Mihomo client
@@ -448,12 +451,17 @@ These are honest boundaries of the current release candidate
   Limited subscriptions still fail closed when the Control Plane is
   unreachable because cross-Interface atomic slot enforcement requires live
   authority.
+- **New in 1.0.0-m14.2:** the Agent now refreshes `/agent/v1/accounting/targets`
+  immediately after a `stats_unauthorized` poll instead of counting stale
+  pre-config-apply stats secrets toward a durable `stats_unavailable` gap.
+  Existing occurrences of such a gap created before the upgrade still require
+  evidence-based reconciliation in `Infrastructure → Reconciliation`.
 - **ACME production:** Cloudflare DNS-01, A/AAAA record create/idempotency/
   conflict and Let's Encrypt **staging** issuance were verified against real
   Cloudflare and Let's Encrypt staging. Let's Encrypt **production** issuance is
   implemented but **not verified** in this campaign.
 - **Firewall apply:** the wizard firewall-stage base-URL bug was fixed in
-  `1.0.0-m13.8` (preserved in `1.0.0-m14.1`); H2MP-managed `inet h2mp` rules were applied/observed on a live
+  `1.0.0-m13.8` (preserved in `1.0.0-m14.2`); H2MP-managed `inet h2mp` rules were applied/observed on a live
   test server, and a clean-VM acceptance run of the full wizard firewall stage
   is still recommended before relying on it as the only firewall.
 - **IPv6 AAAA:** automatic AAAA creation on a host with real public IPv6
@@ -480,4 +488,4 @@ These are honest boundaries of the current release candidate
   and non-Cloudflare automatic DNS providers are not implemented.
 
 Repository: <https://github.com/AhmadGolbooee/h2mp> (published history up to
-`v1.0.0-m14.1`, a campaign-signed pre-release).
+`v1.0.0-m14.2`, a campaign-signed pre-release).

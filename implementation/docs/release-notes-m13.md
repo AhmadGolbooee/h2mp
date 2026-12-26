@@ -1,3 +1,55 @@
+# H2MP 1.0.0-m14.2 Release Candidate Notes - Accounting Target Refresh Fix
+
+## Release identifier and status
+
+- **Version:** `1.0.0-m14.2`
+- **Channel:** `standalone` (`h2mp-1.0.0-m14.2-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m14.2-linux-amd64`), Linux `amd64`.
+- **Schema:** 16 (no schema change from `1.0.0-m14.1`).
+- **Status:** campaign-signed release candidate published on GitHub as a
+  **pre-release** (`v1.0.0-m14.2`). It is not a production-signed GA release.
+- **Baseline:** preserves all `1.0.0-m14.1` and earlier features.
+
+## What changed in 1.0.0-m14.2
+
+- **Fix post-config-apply subscription outage:** applying a new Core config
+  revision rotates the instance's loopback stats secret. The Agent could poll
+  with the previous cached accounting target secret for several seconds,
+  receive `stats_unauthorized` three times, and record an explicit
+  `stats_unavailable` accounting gap. Because subscription/auth delivery fails
+  closed on open gaps, all public subscription URLs then returned generic 404
+  (`subscription not available`) until the gap was reconciled with evidence.
+- **Agent self-heal:** on a `stats_unauthorized` stats poll the Agent now forces
+  an immediate accounting-targets refresh (instead of waiting for the periodic
+  15 s refresh) before failures accumulate into a gap. If the new secret is
+  valid, the next poll succeeds with no gap; if CP is unreachable or the secret
+  truly remains invalid, normal failure accounting still records a gap.
+- **Existing installations:** open `stats_unavailable` gaps created before this
+  release still require evidence-based reconciliation in
+  `Infrastructure → Reconciliation`; this release does not silently close
+  existing accounting gaps.
+
+## Verification summary
+
+- Added regression test
+  `TestAccountingUnauthorizedRefreshesTargetsWithoutGap` plus existing
+  accounting manager WAL/outage/gap tests PASS.
+- `go test -count=1 ./internal/agent ./internal/core ./internal/app ./internal/api` PASS.
+- Reproducible signed builds and release artifact verification PASS (see
+  release assets and `research/m14-post-deployment-remediation-report.md`).
+
+## Assets
+
+- `h2mp-1.0.0-m14.2-linux-amd64.tar.gz` — standalone/control-plane/all-in-one
+  bundle.
+- `h2mp-agent-1.0.0-m14.2-linux-amd64.tar.gz` — remote node bundle (no
+  `h2mp-server` binary/unit).
+- `install.sh`, `public.key`, `RELEASE-NOTES.md`, `DEPENDENCY-INVENTORY.md`,
+  per-channel `manifest.json`/`manifest.sig`/`SHA256SUMS`/`sbom.json`/
+  `BUILD-INFO.txt`, and `release-assets.sha256`.
+
+---
+
 # H2MP 1.0.0-m14.1 Release Candidate Notes - Post-Deployment Remediation
 
 ## Release identifier and status
