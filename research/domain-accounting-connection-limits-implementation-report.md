@@ -201,3 +201,26 @@ No executed gate produced a **FAIL**.
 4. **Lease tuning:** default connection lease TTL is 2 minutes (validated 5s–1h) while Agent poll interval defaults to 5s and online freshness to 30s. Abrupt disconnect without Agent/Core evidence is released by lease timeout, and stale recovery re-creates observed slots from authoritative `/online`.
 5. **PostgreSQL:** when a PostgreSQL server/DSN is available, run `H2MP_TEST_POSTGRES_DSN=... go test ./internal/app ./internal/api ./internal/store/postgres ./internal/store/sqlite` to validate PG runtime migrations/repositories/contracts.
 6. **UI:** Monitoring page auto-refreshes live data every 5 seconds; manual browser/Playwright acceptance can verify visual layout and permissions (requires `monitoring:read` for global live, `instance:read` for per-Interface live, `subscription:read` for connections, `certificate:write` + `dnsprovider:write` for domain provisioning).
+
+## 8. Release publication evidence (`1.0.0-m14`)
+
+Authorized follow-up: all implementation/audit/test/report changes were committed, pushed to `origin master`, tagged, built reproducibly from a clean clone, and published as a GitHub pre-release. No live VPS deploy/upgrade or server configuration change was performed.
+
+- **Source commit:** `ba49d2b2ce8e550c1a082550c016982184ef0c68` (`feat: separate panel/apex domains, live accounting and subscription connection limits (1.0.0-m14)`), pushed to `origin master`.
+- **Release tag:** annotated tag `v1.0.0-m14` (tag object `cfbcad9c3e13c991abc336aad9006e4b97e122eb` → commit `ba49d2b2ce8e550c1a082550c016982184ef0c68`), pushed to `origin`.
+- **GitHub pre-release:** <https://github.com/AhmadGolbooee/h2mp/releases/tag/v1.0.0-m14> (release ID `498490118`; `draft=false`, `prerelease=true`; 17 uploaded assets).
+- **Build:** clean WSL clone `release-src-m14` of the pushed commit (`git status --porcelain` empty), build date `2026-12-26T14:11:21Z`, `version=1.0.0-m14`, `dirty=false`, Go `1.27.5`, pinned Hysteria Core `v2.14.1` SHA-256 `a6890bfd...53db2` / size `25313440`. Two independent builds (`dist-m14-a`, `dist-m14-b`) for both standalone and agent channels matched with **0 differences**.
+- **Verification results:** local `release-tool verify` PASS for both channels (standalone 16 artifacts, agent 14 artifacts); `sha256sum -c SHA256SUMS` PASS both channels; standalone `h2mp update verify --bundle . --public-key <campaign pub>` PASS; agent bundle exclusion of `h2mp-server` binary/unit PASS; binary versions report `1.0.0-m14` and commit `ba49d2b...`; remote public downloads of both tarballs, `public.key` and `install.sh` matched local SHA-256 values; remote API asset list has 17 uploaded assets with GitHub digests matching local values for the 16 assets listed in `release-assets.sha256` (the manifest's own `release-assets.sha256` file is not self-listed). Post-push Go gates on the committed tree: `go vet ./...` PASS and full `go test -count=1 ./...` PASS.
+- **Release signing identity:** existing campaign Ed25519 public key raw hex `61032763929db2c40dd12613105d6db9d4a5caf5745c6773d8b65c39552cffb6`, fingerprint `SHA256:1dd7bfede061f3f126290d656d5341b4caf78f642104846094be6cd24d74b147`; `public.key` SHA-256 `691a87060db3fb39a7b01bb90eabdc977ad5214a2b3a388e084e98e97b5ff9b5`. Signing key material was never committed or logged; the production signing ceremony remains owner-controlled.
+- **Key artifact SHA-256 values:**
+
+| Artifact | SHA-256 |
+|---|---|
+| `h2mp-1.0.0-m14-linux-amd64.tar.gz` | `72c6ce94cbe48d3eef1434ae65db8695efd31d170eccecb70234e4d3a8ca7077` |
+| `h2mp-agent-1.0.0-m14-linux-amd64.tar.gz` | `8d8275b5fe2eda0954e49b746971ac369b00676ace69100ab1115529de72e51f` |
+| standalone `manifest.json` / `manifest.sig` | `9b4f589819109caee64d8ed2f20f913e90b7bf57e6ee9dd91aab085b766d1e6c` / `62e596f152a8693a6942fc353fa4ab88c5ba8b8420d03639eb2db13eaacc618d` |
+| agent `manifest.json` / `manifest.sig` | `44ee8e2af4a93d5e3582a2e28b0fbf2cb46196f7ac2746daeb1223f3e11b10bc` / `9bd184487d15281b9e92d681749717e57abc1e86ac49344a24ccc4b711bfbdd4` |
+| `install.sh` / `public.key` | `b1efd866d7c1a8981a68dbbdb467629336c256a7a273b06bc6813a2f337a265f` / `691a87060db3fb39a7b01bb90eabdc977ad5214a2b3a388e084e98e97b5ff9b5` |
+| `release-assets.sha256` | `41292e866ef6d8df352892008d1e222fffceb77982e1a0615a00a46a74a291ef` |
+
+- **Unchanged release boundaries:** PostgreSQL runtime execution remains **BLOCKED** in this environment; live public Cloudflare/Let's Encrypt DNS/TLS/redirect acceptance, live VPS deploy/upgrade, browser Playwright visual acceptance and forced abrupt silent-drop release remain **NOT VERIFIED** as listed in section 6. The unrelated untracked `h2mp-acc-rootfs.tar` remained untouched and was not committed.
