@@ -1,3 +1,63 @@
+# H2MP 1.0.0-m14.1 Release Candidate Notes - Post-Deployment Remediation
+
+## Release identifier and status
+
+- **Version:** `1.0.0-m14.1`
+- **Channel:** `standalone` (`h2mp-1.0.0-m14.1-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m14.1-linux-amd64`), Linux `amd64`.
+- **Schema:** 16 (`0016_hopping_port_sets`, SQLite + PostgreSQL).
+- **Status:** campaign-signed release candidate published on GitHub as a
+  **pre-release** (`v1.0.0-m14.1`). It is not a production-signed GA release.
+- **Signing:** signed with the existing disposable campaign Ed25519 key outside
+  the repository; the production ceremony remains owner-controlled.
+- **Baseline:** preserves all `1.0.0-m14` and earlier features.
+
+## What changed in 1.0.0-m14.1
+
+- **Arbitrary UDP Port Sets and Port Hopping:** Port Set parser/normalizer,
+  multi-range allocations and redirects, subscription renderers/UI, schema 16
+  migration in SQLite and PostgreSQL, and loopback-safe redirects using
+  `iifname != "lo"`.
+- **Firewall boot persistence:** helper persists desired firewall state and
+  restores `inet h2mp` on startup/reboot.
+- **Xray/Mihomo compatibility fixes:** Xray FinalMask order (`salamander` then
+  `udphop`) and direct DNS bootstrap (`localhost`); Mihomo system bootstrap DNS
+  (`proxy-server-nameserver: [system://]`).
+- **Live concurrency-limit fix:** helper no longer retags the shared
+  `/run/h2mp` directory to `h2mp-agent`; added `--socket-dir-group` support and
+  ordered helper after `h2mp-server`. This restores authd access to
+  `/run/h2mp/authd.sock` so limited subscriptions use live CP reservation
+  decisions instead of offline fail-closed denial.
+- **Startup metadata sync:** server synchronizes persisted installation
+  schema/version metadata on startup.
+
+## Verification summary
+
+- Go vet, full Go tests (including PostgreSQL 16 runtime tests), targeted race
+  tests, frontend typecheck/lint/Vitest/build, and reproducible release builds
+  passed.
+- Live VPS validation passed for schema 16 migration, 17/18 automated ports
+  (port 53 automated path `FAIL`; owner-manual evidence reports all ports
+  working and 53 remains in the final Port Set), Port Hopping, Brutal, all 9
+  subscription formats, real Xray/sing-box/Mihomo data-plane clients, limit 1
+  abrupt-interruption lease lifecycle, limit 2 cross-Interface enforcement,
+  full VPS reboot with firewall restore, and isolated backup restore.
+- Live backup cutover remains **BLOCKED** pending an explicitly approved
+  maintenance window; owner GUI client acceptance remains owner-run.
+  See `research/m14-post-deployment-remediation-report.md`.
+
+## Assets
+
+- `h2mp-1.0.0-m14.1-linux-amd64.tar.gz` — standalone/control-plane/all-in-one
+  bundle.
+- `h2mp-agent-1.0.0-m14.1-linux-amd64.tar.gz` — remote node bundle (no
+  `h2mp-server` binary/unit).
+- `install.sh`, `public.key`, `RELEASE-NOTES.md`, `DEPENDENCY-INVENTORY.md`,
+  per-channel `manifest.json`/`manifest.sig`/`SHA256SUMS`/`sbom.json`/
+  `BUILD-INFO.txt`, and `release-assets.sha256`.
+
+---
+
 # H2MP 1.0.0-m14 Release Candidate Notes - Domain Separation, Live Accounting & Connection Limits
 
 ## Release identifier and status
