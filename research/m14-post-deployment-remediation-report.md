@@ -235,3 +235,17 @@ Authorized follow-up: commits through `26c72bc` (`7f64dc2`, `a7619d9`, `d22aba6`
 | `install.sh` / `public.key` / `release-assets.sha256` | `fc8240714aa271b17a595a0f5b3af5c256d124718e133a154bfa3e927d3cd2d2` / `691a87060db3fb39a7b01bb90eabdc977ad5214a2b3a388e084e98e97b5ff9b5` / `6923231457b0880fd7cc763ee02584562b54005f3bb060672d54d3d3e52b668d` |
 
 - **Release body:** describes the remediation fixes, verification results, signing identity, and known boundaries (port 53 automated `FAIL` vs owner-manual evidence, owner GUI acceptance pending, live backup cutover `BLOCKED` pending an approved maintenance window).
+
+## 14. Post-Release Incident and Fix (`1.0.0-m14.2`)
+
+After the `1.0.0-m14.1` release, a live installation (`109.248.162.57`, panel `abcde.qutb.ir`) returned generic HTTP 404 `subscription not available` for every public subscription format.
+
+- **Root cause:** applying Core config generation 2 rotated the instance loopback stats secret. The Agent continued polling Core with the previous cached accounting-target secret and received `stats_unauthorized` three times (22:47:08–22:47:19 UTC) before its next 15-second accounting-targets refresh. This recorded a durable open accounting gap (`kind=stats_unavailable`, detail `Core loopback stats poll failed: stats_unauthorized`). Subscription rendering intentionally fails closed whenever an open accounting gap affects the user/instance, so all subscriptions returned generic 404 even though Core `/online` and `/traffic` returned HTTP 200 with the current secret after target refresh.
+- **Immediate remediation:** reconcile the accounting gap with evidence in `Infrastructure → Reconciliation` (`POST /api/v1/accounting/gaps/{id}/resolve` with a 64-hex evidence SHA-256). This closes the gap by audited evidence without fabricating or editing usage bytes.
+- **Code fix:** commit `a5bd404` (`fix(agent): refresh accounting targets on stats auth failure`) makes the Agent force an immediate accounting-targets refresh on `stats_unauthorized` before failures accumulate into a durable gap. Added regression test `TestAccountingUnauthorizedRefreshesTargetsWithoutGap`; existing accounting WAL/outage tests and `go test -count=1 ./internal/agent ./internal/core ./internal/app ./internal/api` passed.
+- **Release:** `1.0.0-m14.2`, tag `v1.0.0-m14.2` (tag object `1b6edf2bf5a74495ef544a8f81f862db892eeae2`), source commit `df2bec950ca9d77c1132beaf29520b0ce8d95f7f`, release ID `498975796`, URL <https://github.com/AhmadGolbooee/h2mp/releases/tag/v1.0.0-m14.2> (`draft=false`, `prerelease=true`, 17 verified assets). Reproducible builds matched with 0 differences; public downloads and bundle verification passed.
+  - Standalone tar SHA-256: `5d47dd8d7dbf434e4345a9f361efd972bc5a42362ecc391f0473eb2fc25eba0b`
+  - Agent tar SHA-256: `4164df9f7255fb245770a194ee866878289ed85181eb7e9053db7ffd7a7100b4`
+  - Standalone manifest SHA-256: `e83639da27b3424214ccae79d7cccf0e2e10eeae91c5633eabf3dffda7fa7376`
+  - Agent manifest SHA-256: `53c4dfe046cb41074c0ad01715ff0e3eab0aca3694fb4d467d4fd495e659ae6e`
+- **Existing installations:** open `stats_unavailable` gaps created before upgrading require evidence-based reconciliation; the patch prevents new post-config-apply gaps but does not silently close existing accounting gaps. Schema remains 16.
