@@ -212,4 +212,26 @@ GUI client acceptance remains owner-run and is not marked PASS until the owner r
 - Automated port 53 result is `FAIL` on the WSL test path; owner-manual evidence reports port 53 works. Port 53 remains in the final active Port Set.
 - Live backup cutover is `BLOCKED` pending an explicitly approved maintenance window.
 - Temporary test fixtures created during remediation: decommissioned instances `edgetmp`, `edgetmp2` and test access profiles `m14limitxtest`, `m14multi` remain in history because API decommission/soft-delete preserves records; none are active or listening. Existing active users/subscriptions were preserved.
-- Version string remains `1.0.0-m14` with commit metadata `d22aba6...`; no release/tag/push was created.
+- Live deployed build remains `1.0.0-m14` with commit metadata `d22aba6...`; the authorized follow-up release is `1.0.0-m14.1` from source commit `26c72bc...` (same remediation code plus release/installer/docs metadata).
+
+## 13. Release Publication Evidence (`1.0.0-m14.1`)
+
+Authorized follow-up: commits through `26c72bc` (`7f64dc2`, `a7619d9`, `d22aba6`, `b693ad0`, `26c72bc`) were pushed to `origin master`, tagged, built reproducibly from a clean clone of the pushed commit, and published as a GitHub pre-release.
+
+- **Source commit:** `26c72bcd93702cdc968e6da73891e9d9949ac341` (`chore: prepare 1.0.0-m14.1 remediation release`), pushed to `origin master`.
+- **Release tag:** annotated tag `v1.0.0-m14.1` (tag object `961528acb0fbbb56dd8ca55451fd15b35f1309e0` → commit `26c72bcd93702cdc968e6da73891e9d9949ac341`), pushed to `origin`.
+- **GitHub pre-release:** <https://github.com/AhmadGolbooee/h2mp/releases/tag/v1.0.0-m14.1> (release ID `498899321`; `draft=false`, `prerelease=true`; 17 uploaded assets).
+- **Build:** clean WSL clone of the pushed commit, build date `2026-12-26T21:35:36Z`, `version=1.0.0-m14.1`, `dirty=false`, Go `1.27.5`, pinned Hysteria Core `v2.14.1` SHA-256 `a6890bfd...53db2` / size `25313440`; two independent builds for standalone and agent channels matched with 0 differences.
+- **Verification:** local `release-tool verify` PASS for both channels (standalone 16 artifacts, agent 14 artifacts); `sha256sum -c SHA256SUMS` PASS both channels; standalone downloaded bundle `h2mp update verify --bundle . --public-key public.key` PASS; agent bundle `release-tool verify` PASS and correctly excludes `h2mp-server` binary/unit; public downloads of both tarballs, `public.key`, `install.sh`, and all listed assets matched `release-assets.sha256`; remote API asset list has 17 uploaded assets with GitHub digests matching local SHA-256 values.
+- **Signing identity:** existing campaign Ed25519 public key raw hex `61032763929db2c40dd12613105d6db9d4a5caf5745c6773d8b65c39552cffb6`, fingerprint `SHA256:1dd7bfede061f3f126290d656d5341b4caf78f642104846094be6cd24d74b147`; `public.key` SHA-256 `691a87060db3fb39a7b01bb90eabdc977ad5214a2b3a388e084e98e97b5ff9b5`; private key material was never committed or logged. Production signing ceremony remains owner-controlled.
+- **Key release asset SHA-256 values:**
+
+| Artifact | SHA-256 |
+|---|---|
+| `h2mp-1.0.0-m14.1-linux-amd64.tar.gz` | `2db5717986016e0fe4bcb951f070cc157bea47e4e689d4a13843c74a0b04d75d` |
+| `h2mp-agent-1.0.0-m14.1-linux-amd64.tar.gz` | `265cdd71b68719a28f033659561a2988d1b31273a878710e2ce38cbd65b745ee` |
+| standalone `manifest.json` / `manifest.sig` | `91fb1a2751f38d09dcd95a7c2aece0ad6c0616ddd40a4ce58651708055413686` / `d7ae821d384164353058be195064263f79f060c4d04482c1b0bd07d74a9d33cd` |
+| agent `manifest.json` / `manifest.sig` | `277d982aacf3ce5f5ca64863a444cce6eb2ee530daf80f9eaa7eced6c68747b4` / `54281c209baa9eaeb0884225e1ed1683b903bb3b838dce2a4898241d1d5f6d6c` |
+| `install.sh` / `public.key` / `release-assets.sha256` | `fc8240714aa271b17a595a0f5b3af5c256d124718e133a154bfa3e927d3cd2d2` / `691a87060db3fb39a7b01bb90eabdc977ad5214a2b3a388e084e98e97b5ff9b5` / `6923231457b0880fd7cc763ee02584562b54005f3bb060672d54d3d3e52b668d` |
+
+- **Release body:** describes the remediation fixes, verification results, signing identity, and known boundaries (port 53 automated `FAIL` vs owner-manual evidence, owner GUI acceptance pending, live backup cutover `BLOCKED` pending an approved maintenance window).
