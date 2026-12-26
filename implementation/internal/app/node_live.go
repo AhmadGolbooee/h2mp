@@ -44,19 +44,9 @@ func (s *Service) GetServerLive(ctx context.Context, principal *Principal, serve
 	if err != nil {
 		return out, err
 	}
-	servers, err := s.store.Servers().List(ctx, scope, 1000)
+	server, err := s.store.Servers().Get(ctx, scope, serverID)
 	if err != nil {
 		return out, err
-	}
-	var server *domain.Server
-	for i := range servers {
-		if servers[i].ID == serverID {
-			server = &servers[i]
-			break
-		}
-	}
-	if server == nil {
-		return out, domain.NotFoundError("server not found")
 	}
 	instances, err := s.store.Instances().List(ctx, scope, 1000)
 	if err != nil {

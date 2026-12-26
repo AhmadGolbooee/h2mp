@@ -23,6 +23,7 @@ type wizardState struct {
 	Stages     []string  `json:"stages_done"`
 	PanelURL   string    `json:"panel_url,omitempty"`
 	Hostname   string    `json:"hostname,omitempty"`
+	ApexDomain string    `json:"apex_domain,omitempty"`
 	CertID     string    `json:"certificate_id,omitempty"`
 	ProviderID string    `json:"dns_provider_id,omitempty"`
 	AccountID  string    `json:"acme_account_id,omitempty"`
@@ -195,6 +196,8 @@ type wizardOptions struct {
 	PublicKeyPath string
 	BaseURL       string
 	Hostname      string
+	ApexDomain    string
+	PanelLabel    string
 	CFTokenEnv    string
 	CFTokenFD     int
 	CFBaseURL     string

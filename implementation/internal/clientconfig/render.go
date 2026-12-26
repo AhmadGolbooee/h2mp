@@ -289,6 +289,10 @@ func (in Input) buildServers(requireCredential bool) ([]renderedServer, error) {
 		if host == "" {
 			return nil, fmt.Errorf("instance %s has no client server address", inst.Name)
 		}
+		host = strings.TrimSpace(host)
+		if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+			host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+		}
 		if err := validateHost(host); err != nil {
 			return nil, err
 		}

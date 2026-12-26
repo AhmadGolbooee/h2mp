@@ -57,6 +57,7 @@ type Store interface {
 	AccessProfiles() AccessProfileRepository
 	ProfileInstances() ProfileInstanceRepository
 	Subscriptions() SubscriptionRepository
+	DomainMappings() DomainMappingRepository
 	AuthPolicies() AuthenticationPolicyRepository
 	PortAllocations() PortAllocationRepository
 	PortInventory() PortInventoryRepository

@@ -278,13 +278,9 @@ func (s *Service) rotateMasterDataTx(ctx context.Context, tx store.Store, newMas
 			report.RemoteBackupKeys++
 		}
 		// Recoverable encrypted subscription tokens (Web Panel links).
-		subs, err := tx.Subscriptions().List(ctx, scope, store.SubscriptionFilter{Limit: subscriptionRotationBatchLimit})
+		subs, err := tx.Subscriptions().ListAll(ctx, scope)
 		if err != nil {
 			return report, err
-		}
-		if len(subs) >= subscriptionRotationBatchLimit {
-			return report, domain.NewError(domain.ProblemConstraintViolation,
-				fmt.Sprintf("subscriptions reached the master-key rotation batch limit (%d); refusing to rotate partially", subscriptionRotationBatchLimit))
 		}
 		for _, sub := range subs {
 			if len(sub.TokenCiphertext) == 0 {
@@ -345,7 +341,6 @@ func (s *Service) rotateMasterDataTx(ctx context.Context, tx store.Store, newMas
 // store cap), so rotation fails closed instead of leaving secrets wrapped
 // under the old master key.
 const rotationBatchLimit = 500
-const subscriptionRotationBatchLimit = 200
 
 func ensureRotationBatchComplete(resource string, count int) error {
 	if count >= rotationBatchLimit {

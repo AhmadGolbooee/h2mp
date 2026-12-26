@@ -20,6 +20,16 @@ const (
 // platform-generated URL userinfo secret and a reserved per-instance loopback
 // port. Static auth inputs are returned unchanged after validation.
 func (s *Service) prepareInstanceConfigTx(ctx context.Context, tx store.Store, scope domain.TenantScope, serverID, instanceID domain.ID, input core.ConfigInput, previous *core.CallbackEndpoint, now time.Time) (core.ConfigInput, error) {
+	// When the tenant has a separated domain mapping, every Hysteria2 instance
+	// configuration uses the apex domain as its TLS SAN so the server endpoint
+	// and all subscriptions agree on one canonical hostname.
+	apex, apexErr := apexDomainForTenant(ctx, tx, scope)
+	if apexErr != nil {
+		return input, apexErr
+	}
+	if apex != "" {
+		input.TLS.SANs = []string{apex}
+	}
 	authType := strings.ToLower(strings.TrimSpace(input.Auth.Type))
 	if authType != "http" && authType != "https" {
 		if err := core.ValidateConfigInput(&input); err != nil {

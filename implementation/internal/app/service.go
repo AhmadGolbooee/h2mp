@@ -169,6 +169,9 @@ type Config struct {
 	QuotaReservationRenew   time.Duration
 	AccountingSweepInterval time.Duration
 	AccountingOnlineFresh   time.Duration
+	// ConnectionReservationTTL is the lease for per-subscription concurrent
+	// connection slots; Agent /online observations renew/reconcile them.
+	ConnectionReservationTTL time.Duration
 	// M9 local backup/restore directories (server-controlled, never user paths).
 	BackupDir  string
 	RestoreDir string
@@ -177,29 +180,36 @@ type Config struct {
 	// NotificationAllowLocal permits loopback HTTP webhook sinks for tests only.
 	// Production configurations must leave this false.
 	NotificationAllowLocal bool
+	// PanelTLSCertPath/PanelTLSKeyPath are the fixed panel serving certificate
+	// files when h2mp-server is started with TLS. When set, renewal of the
+	// wizard-issued panel certificate refreshes these files atomically so the
+	// running server's reloading TLS provider serves the renewed certificate.
+	PanelTLSCertPath string
+	PanelTLSKeyPath  string
 }
 
 // DefaultConfig returns secure M2 defaults.
 func DefaultConfig() Config {
 	return Config{
-		PasswordParams:          crypto.DefaultPasswordParams,
-		SessionIdleTimeout:      DefaultSessionIdleTimeout,
-		SessionAbsoluteTimeout:  DefaultSessionAbsoluteTimeout,
-		BootstrapTTL:            DefaultBootstrapTTL,
-		TOTPChallengeTTL:        DefaultTOTPChallengeTTL,
-		TOTPChallengeAttempts:   DefaultTOTPChallengeAttempts,
-		MaxFailedLogins:         DefaultMaxFailedLogins,
-		LockoutDuration:         DefaultLockoutDuration,
-		RecoveryCodeCount:       DefaultRecoveryCodeCount,
-		TOTPCodeSkew:            DefaultTOTPCodeSkew,
-		CursorTTL:               DefaultCursorTTL,
-		StepUpTTL:               DefaultStepUpTTL,
-		AccountingPollInterval:  5 * time.Second,
-		QuotaReservationBytes:   64 << 20,
-		QuotaReservationTTL:     10 * time.Minute,
-		QuotaReservationRenew:   5 * time.Minute,
-		AccountingSweepInterval: 30 * time.Second,
-		AccountingOnlineFresh:   30 * time.Second,
+		PasswordParams:           crypto.DefaultPasswordParams,
+		SessionIdleTimeout:       DefaultSessionIdleTimeout,
+		SessionAbsoluteTimeout:   DefaultSessionAbsoluteTimeout,
+		BootstrapTTL:             DefaultBootstrapTTL,
+		TOTPChallengeTTL:         DefaultTOTPChallengeTTL,
+		TOTPChallengeAttempts:    DefaultTOTPChallengeAttempts,
+		MaxFailedLogins:          DefaultMaxFailedLogins,
+		LockoutDuration:          DefaultLockoutDuration,
+		RecoveryCodeCount:        DefaultRecoveryCodeCount,
+		TOTPCodeSkew:             DefaultTOTPCodeSkew,
+		CursorTTL:                DefaultCursorTTL,
+		StepUpTTL:                DefaultStepUpTTL,
+		AccountingPollInterval:   5 * time.Second,
+		QuotaReservationBytes:    64 << 20,
+		QuotaReservationTTL:      10 * time.Minute,
+		QuotaReservationRenew:    5 * time.Minute,
+		AccountingSweepInterval:  30 * time.Second,
+		AccountingOnlineFresh:    30 * time.Second,
+		ConnectionReservationTTL: 2 * time.Minute,
 	}
 }
 
@@ -223,6 +233,9 @@ func withAccountingDefaults(c Config) Config {
 	}
 	if c.AccountingOnlineFresh == 0 {
 		c.AccountingOnlineFresh = 30 * time.Second
+	}
+	if c.ConnectionReservationTTL == 0 {
+		c.ConnectionReservationTTL = 2 * time.Minute
 	}
 	if c.StepUpTTL == 0 {
 		c.StepUpTTL = DefaultStepUpTTL
@@ -266,6 +279,9 @@ func (c Config) validate() error {
 	}
 	if c.AccountingOnlineFresh < time.Second || c.AccountingOnlineFresh > time.Hour {
 		return errors.New("invalid online evidence freshness")
+	}
+	if c.ConnectionReservationTTL < 5*time.Second || c.ConnectionReservationTTL > time.Hour {
+		return errors.New("invalid connection reservation TTL")
 	}
 	return nil
 }

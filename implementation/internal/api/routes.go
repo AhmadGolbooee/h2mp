@@ -196,6 +196,8 @@ func (h *Handler) registerRoutes() {
 		Documented: true, OperationID: "getInstanceStatus", Summary: "Get observed instance status and drift", Tags: []string{"instances"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/instances/{id}/diagnostics", Handler: h.handleInstanceDiagnostics, Auth: authAny, Permission: "instance:read",
 		Documented: true, OperationID: "getInstanceDiagnostics", Summary: "Get actionable instance connectivity and configuration diagnostics", Tags: []string{"instances"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/instances/{id}/live", Handler: h.handleGetInstanceLive, Auth: authAny, Permission: "instance:read",
+		Documented: true, OperationID: "getInstanceLive", Summary: "Get authoritative live connected users, sessions, rates and traffic history for one Interface", Tags: []string{"instances", "monitoring"}})
 	h.register(route{Method: http.MethodDelete, Path: "/api/v1/instances/{id}", Handler: h.handleDeleteInstance, Auth: authAny, Permission: "instance:delete",
 		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "deleteInstance", Summary: "Safely decommission a stopped instance", Tags: []string{"instances"}, SuccessStatus: http.StatusNoContent})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/instances/{id}/config", Handler: h.handleGetInstanceConfig, Auth: authAny, Permission: "instance:read",
@@ -342,6 +344,8 @@ func (h *Handler) registerRoutes() {
 		Idempotent: true, CacheResponse: false, Documented: true, OperationID: "rotateSubscription", Summary: "Rotate subscription token (old link invalid)", Tags: []string{"subscriptions"}, RequestBody: "RotateSubscriptionRequest", SuccessStatus: http.StatusCreated})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/usage", Handler: h.handleGetSubscriptionUsage, Auth: authAny, Permission: "subscription:read",
 		Documented: true, OperationID: "getSubscriptionUsage", Summary: "Get subscription userinfo usage and quota state", Tags: []string{"subscriptions"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/connections", Handler: h.handleSubscriptionConnections, Auth: authAny, Permission: "subscription:read",
+		Documented: true, OperationID: "getSubscriptionConnections", Summary: "Get non-secret concurrent connection reservations for a subscription", Tags: []string{"subscriptions", "sessions"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/diagnostics", Handler: h.handleSubscriptionDiagnostics, Auth: authAny, Permission: "subscription:read",
 		Documented: true, OperationID: "getSubscriptionDiagnostics", Summary: "Get non-secret Cartesian variant and format diagnostics for a subscription", Tags: []string{"subscriptions"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/render", Handler: h.handleRenderSubscription, Auth: authAny, Permission: "subscription:read",
@@ -366,6 +370,8 @@ func (h *Handler) registerRoutes() {
 		Documented: true, OperationID: "getReconciliationSummary", Summary: "Accounting gaps, offline conflicts and checkpoints summary", Tags: []string{"accounting"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/monitoring/snapshot", Handler: h.handleMonitoringSnapshot, Auth: authAny, Permission: "monitoring:read",
 		Documented: true, OperationID: "getMonitoringSnapshot", Summary: "Latest local host metrics snapshot", Tags: []string{"monitoring"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/monitoring/live", Handler: h.handleMonitoringLive, Auth: authAny, Permission: "monitoring:read",
+		Documented: true, OperationID: "getMonitoringLive", Summary: "Get global deduplicated live users/sessions/rates and per-Interface live totals/history", Tags: []string{"monitoring"}})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/monitoring/collect", Handler: h.handleMonitoringCollect, Auth: authAny, Permission: "monitoring:read",
 		Documented: true, OperationID: "collectMonitoringNow", Summary: "Collect one bounded local metrics sample", Tags: []string{"monitoring"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/metrics/query", Handler: h.handleMetricsQuery, Auth: authAny, Permission: "monitoring:read",
@@ -502,6 +508,8 @@ func (h *Handler) registerRoutes() {
 		JSONBody: true, Documented: true, OperationID: "createDNSProvider", Summary: "Create encrypted DNS-01 provider credentials", Tags: []string{"certificates"}, RequestBody: "DNSProviderRequest", SuccessStatus: http.StatusCreated})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/dns-providers/{id}", Handler: h.handleGetDNSProvider, Auth: authAny, Permission: "certificate:read",
 		Documented: true, OperationID: "getDNSProvider", Summary: "Get DNS-01 provider metadata", Tags: []string{"certificates"}})
+	h.register(route{Method: http.MethodPatch, Path: "/api/v1/dns-providers/{id}", Handler: h.handleUpdateDNSProvider, Auth: authAny, Permission: "dnsprovider:write",
+		JSONBody: true, Documented: true, OperationID: "updateDNSProvider", Summary: "Update DNS-01 provider metadata and/or rotate encrypted credentials", Tags: []string{"certificates"}, RequestBody: "DNSProviderRequest"})
 
 	// Installer wizard (certificate/DNS automation support endpoints).
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/wizard/dns-providers/{id}/preflight", Handler: h.handleWizardProviderPreflight, Auth: authAny, Permission: "dnsprovider:write",
@@ -516,6 +524,14 @@ func (h *Handler) registerRoutes() {
 		JSONBody: true, Documented: true, OperationID: "wizardPanelTLSMaterial", Summary: "Decrypt panel certificate material for writing the fixed panel TLS files (audited)", Tags: []string{"wizard"}, RequestBody: "WizardTLSMaterialRequest"})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/wizard/panel-certificate", Handler: h.handleWizardPanelCertForHostname, Auth: authAny, Permission: "certificate:read",
 		Documented: true, OperationID: "wizardPanelCertificateForHostname", Summary: "Find the current wizard panel certificate covering a hostname", Tags: []string{"wizard"}})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/domains/configuration", Handler: h.handleGetDomainConfiguration, Auth: authAny,
+		Documented: true, OperationID: "getDomainConfiguration", Summary: "Get separated apex/panel domain mapping", Tags: []string{"domains"}})
+	h.register(route{Method: http.MethodPut, Path: "/api/v1/domains/configuration", Handler: h.handleSetupDomainConfiguration, Auth: authAny,
+		JSONBody: true, Documented: true, OperationID: "setupDomainConfiguration", Summary: "Provision DNS+TLS and atomically commit apex/panel domain mapping", Tags: []string{"domains"}, RequestBody: "DomainSetupRequest"})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/domains/panel-label/regenerate", Handler: h.handleRegenerateDomainPanelLabel, Auth: authAny,
+		JSONBody: true, Documented: true, OperationID: "regenerateDomainPanelLabel", Summary: "Regenerate the random 5-character panel subdomain with DNS+TLS provisioning", Tags: []string{"domains"}, RequestBody: "DomainSetupRequest"})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/domains/verification", Handler: h.handleVerifyDomainConfiguration, Auth: authAny,
+		Documented: true, OperationID: "verifyDomainConfiguration", Summary: "Verify DNS, certificates and instance apex consistency for the domain mapping", Tags: []string{"domains"}})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/wizard/expiring-certificates", Handler: h.handleWizardExpiryWatch, Auth: authAny, Permission: "certificate:read",
 		Documented: true, OperationID: "wizardExpiringCertificates", Summary: "List certificates expiring within the window", Tags: []string{"wizard"}})
 
@@ -688,17 +704,19 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 				"CreateSubscriptionRequest": map[string]any{
 					"type": "object", "required": []string{"user_id"},
 					"properties": map[string]any{
-						"user_id":    map[string]any{"type": "string"},
-						"formats":    map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": domain.SupportedSubscriptionFormats()}},
-						"expires_at": map[string]any{"type": "string", "format": "date-time"},
+						"user_id":                    map[string]any{"type": "string"},
+						"formats":                    map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": domain.SupportedSubscriptionFormats()}},
+						"expires_at":                 map[string]any{"type": "string", "format": "date-time"},
+						"max_concurrent_connections": map[string]any{"type": "integer", "minimum": 0, "maximum": domain.MaxSubscriptionConcurrentConnectionsUpperBound, "description": "0 means unlimited; positive values cap simultaneous connections across all linked Interfaces"},
 					},
 				},
 				"UpdateSubscriptionRequest": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
-						"formats":          map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": domain.SupportedSubscriptionFormats()}},
-						"expires_at":       map[string]any{"type": "string", "format": "date-time"},
-						"clear_expires_at": map[string]any{"type": "boolean"},
+						"formats":                    map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": domain.SupportedSubscriptionFormats()}},
+						"expires_at":                 map[string]any{"type": "string", "format": "date-time"},
+						"clear_expires_at":           map[string]any{"type": "boolean"},
+						"max_concurrent_connections": map[string]any{"type": "integer", "minimum": 0, "maximum": domain.MaxSubscriptionConcurrentConnectionsUpperBound, "description": "0 explicitly means unlimited"},
 					},
 				},
 				"RotateSubscriptionRequest": map[string]any{
@@ -817,6 +835,25 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 					"type": "object", "required": []string{"hostname"},
 					"properties": map[string]any{
 						"hostname": map[string]any{"type": "string", "description": "Panel hostname the certificate must cover"},
+					},
+				},
+				"DomainSetupRequest": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"apex_domain":     map[string]any{"type": "string", "description": "Hysteria2 apex domain used in all subscriptions/configs"},
+						"panel_label":     map[string]any{"type": "string", "pattern": "^[a-z0-9]{5}$", "description": "Optional manual 5-char lowercase panel subdomain label; empty generates a cryptographically random collision-checked label"},
+						"panel_hostname":  map[string]any{"type": "string", "description": "Optional manual panel hostname under the apex domain"},
+						"regenerate":      map[string]any{"type": "boolean", "description": "Force a new random 5-char panel subdomain"},
+						"dns_provider_id": map[string]any{"type": "string"},
+						"ipv4":            map[string]any{"type": "string", "description": "Public A record content for apex and panel (DNS-only for apex)"},
+						"ipv6":            map[string]any{"type": "string", "description": "Optional public AAAA record content"},
+						"panel_proxied":   map[string]any{"type": "boolean", "description": "Panel-only CDN proxying; apex records are always DNS-only for Hysteria2 QUIC/UDP"},
+						"acme_account_id": map[string]any{"type": "string"},
+						"directory_url":   map[string]any{"type": "string", "format": "uri"},
+						"contact_email":   map[string]any{"type": "string", "format": "email"},
+						"auto_renew":      map[string]any{"type": "boolean"},
+						"verify_dns":      map[string]any{"type": "boolean"},
+						"dns_timeout":     map[string]any{"type": "string"},
 					},
 				},
 				"FirewallRuleRequest": map[string]any{
@@ -1039,6 +1076,8 @@ func openAPIQueryParams(path string) []string {
 		return []string{"user_id"}
 	case "/api/v1/monitoring/snapshot", "/api/v1/metrics/names":
 		return []string{"server_id"}
+	case "/api/v1/monitoring/live":
+		return []string{}
 	case "/api/v1/metrics/query":
 		return []string{"metrics", "metric", "server_id", "instance_id", "from", "to", "step", "step_seconds", "limit"}
 	case "/api/v1/alerts":
@@ -1055,6 +1094,8 @@ func openAPIQueryParams(path string) []string {
 		return []string{"hostname"}
 	case "/api/v1/wizard/expiring-certificates":
 		return []string{"within"}
+	case "/api/v1/domains/configuration", "/api/v1/domains/verification", "/api/v1/domains/panel-label/regenerate":
+		return []string{}
 	case "/api/v1/acme-accounts":
 		return []string{"limit"}
 	case "/api/v1/firewall-rules":

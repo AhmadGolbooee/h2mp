@@ -54,6 +54,13 @@ const (
 	ReasonUnsupportedMediaType       = "unsupported_media_type"
 	ReasonPayloadTooLarge            = "payload_too_large"
 	ReasonDependencyUnavailable      = "dependency_unavailable"
+	// ReasonConnectionLimitReached is returned when the subscription's active
+	// concurrent-connection reservations already meet its configured limit.
+	ReasonConnectionLimitReached = "connection_limit_reached"
+	// ReasonConnectionLimitUnavailable fails closed when a subscription with a
+	// finite concurrent limit cannot reach the authoritative live reservation
+	// service (cross-Interface atomicity cannot be guaranteed offline).
+	ReasonConnectionLimitUnavailable = "connection_limit_authority_unavailable"
 	ReasonInternalError              = "internal_error"
 )
 
@@ -100,7 +107,12 @@ type SnapshotUser struct {
 	Credential    *SnapshotCredential `json:"credential,omitempty"`
 	GapBlocked    bool                `json:"gap_blocked,omitempty"`
 	ReservedBytes int64               `json:"reserved_bytes,omitempty"`
-	Quotas        []SnapshotQuota     `json:"quotas,omitempty"`
+	// SubscriptionID and MaxConcurrentConnections let offline authd fail closed
+	// for limited subscriptions when the live cross-Interface authority is
+	// unavailable. Zero means unlimited.
+	SubscriptionID           string          `json:"subscription_id,omitempty"`
+	MaxConcurrentConnections int             `json:"max_concurrent_connections,omitempty"`
+	Quotas                   []SnapshotQuota `json:"quotas,omitempty"`
 }
 
 // SnapshotPayload is the signed content of one instance snapshot.
@@ -193,14 +205,15 @@ type CallbackResponse struct {
 
 // Decision is the internal authentication decision (never returned raw to Core).
 type Decision struct {
-	Allow             bool
-	UserID            string
-	Username          string
-	CredentialKind    string
-	CredentialVersion int64
-	Reason            string
-	ReservationID     string
-	QuotaAction       string
+	Allow                   bool
+	UserID                  string
+	Username                string
+	CredentialKind          string
+	CredentialVersion       int64
+	Reason                  string
+	ReservationID           string
+	QuotaAction             string
+	ConnectionReservationID string
 }
 
 // CP internal decision channel DTOs.
@@ -221,24 +234,28 @@ type CPDecisionResponse struct {
 	CredentialVersion int64  `json:"credential_version,omitempty"`
 	ReservationID     string `json:"reservation_id,omitempty"`
 	QuotaAction       string `json:"quota_action,omitempty"`
+	// ConnectionReservationID is the opaque per-subscription connection slot
+	// reserved for an allowed limited auth (non-secret diagnostic identifier).
+	ConnectionReservationID string `json:"connection_reservation_id,omitempty"`
 }
 
 // DecisionEvent is one auditable authentication decision. It never contains
 // the submitted credential/Basic auth or any secret.
 type DecisionEvent struct {
-	EventID           string    `json:"event_id"`
-	InstanceID        string    `json:"instance_id"`
-	TenantID          string    `json:"tenant_id"`
-	UserID            string    `json:"user_id,omitempty"`
-	Username          string    `json:"username,omitempty"`
-	Outcome           string    `json:"outcome"` // success | failure | denied
-	Reason            string    `json:"reason"`
-	ClientAddr        string    `json:"client_addr,omitempty"`
-	CredentialKind    string    `json:"credential_kind,omitempty"`
-	CredentialVersion int64     `json:"credential_version,omitempty"`
-	ReservationID     string    `json:"reservation_id,omitempty"`
-	QuotaAction       string    `json:"quota_action,omitempty"`
-	Timestamp         time.Time `json:"timestamp"`
+	EventID                 string    `json:"event_id"`
+	InstanceID              string    `json:"instance_id"`
+	TenantID                string    `json:"tenant_id"`
+	UserID                  string    `json:"user_id,omitempty"`
+	Username                string    `json:"username,omitempty"`
+	Outcome                 string    `json:"outcome"` // success | failure | denied
+	Reason                  string    `json:"reason"`
+	ClientAddr              string    `json:"client_addr,omitempty"`
+	CredentialKind          string    `json:"credential_kind,omitempty"`
+	CredentialVersion       int64     `json:"credential_version,omitempty"`
+	ReservationID           string    `json:"reservation_id,omitempty"`
+	QuotaAction             string    `json:"quota_action,omitempty"`
+	ConnectionReservationID string    `json:"connection_reservation_id,omitempty"`
+	Timestamp               time.Time `json:"timestamp"`
 }
 
 // Offline accounting reconciliation DTOs (authd -> CP on reconnect).

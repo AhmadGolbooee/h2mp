@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -244,6 +245,15 @@ func (s *Service) ensureWizardACMEAccount(ctx context.Context, principal *Princi
 	}
 	for _, account := range accounts {
 		if account.Name == wizardACMEAccountName {
+			if dir := strings.TrimSpace(directoryURL); dir != "" {
+				normalized, err := acme.ValidateDirectoryURL(dir)
+				if err != nil {
+					return existing, domain.ValidationError("directory_url", "%v", err)
+				}
+				if account.DirectoryURL != normalized {
+					return existing, domain.ConflictError("wizard ACME account already exists for a different directory URL")
+				}
+			}
 			return account, nil
 		}
 	}
@@ -308,7 +318,7 @@ func (s *Service) WizardPanelCertificateIssue(ctx context.Context, principal *Pr
 // WizardPanelTLSMaterial returns the serving material for one wizard panel
 // certificate. The caller must hold certificate:read and certificate:write;
 // the certificate must cover the panel hostname and validate as a usable
-// bundle. The private key is decrypted only for writing the fixed root-owned
+// bundle. The private key is decrypted only for writing the fixed h2mp-owned
 // panel TLS files and the exposure is audited.
 func (s *Service) WizardPanelTLSMaterial(ctx context.Context, principal *Principal, certID domain.ID, panelHostname string) (WizardTLSMaterial, error) {
 	var out WizardTLSMaterial
@@ -365,8 +375,8 @@ func (s *Service) WizardPanelTLSMaterial(ctx context.Context, principal *Princip
 	return out, nil
 }
 
-// WizardPanelCertificateForHostname finds the current wizard panel
-// certificate covering hostname (longest-valid expiry first).
+// WizardPanelCertificateForHostname finds the current panel certificate
+// covering hostname (longest-valid expiry first).
 func (s *Service) WizardPanelCertificateForHostname(ctx context.Context, principal *Principal, hostname string) (CertificateView, error) {
 	var view CertificateView
 	if err := s.Authorize(ctx, principal, "certificate:read"); err != nil {
@@ -421,17 +431,25 @@ func (s *Service) WizardCertificateExpiryWatch(ctx context.Context, principal *P
 	if err != nil {
 		return nil, err
 	}
-	certs, err := s.store.Certificates().ListRenewalDue(ctx, scope, s.now().Add(within), 100)
+	horizon := s.now().Add(within)
+	certs, err := s.store.Certificates().List(ctx, scope, store.CertificateFilter{Limit: 200})
 	if err != nil {
 		return nil, err
 	}
 	out := make([]CertificateView, 0, len(certs))
 	for _, cert := range certs {
+		if cert.Status != "valid" && cert.Status != "expiring" {
+			continue
+		}
+		if cert.NotAfter.After(horizon) {
+			continue
+		}
 		view, err := s.verifyCertificateRow(ctx, scope, cert)
 		if err != nil {
 			continue
 		}
 		out = append(out, view)
 	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].NotAfter.Before(out[j].NotAfter) })
 	return out, nil
 }

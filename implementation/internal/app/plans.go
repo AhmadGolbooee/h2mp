@@ -433,7 +433,7 @@ func (s *Service) SubscriptionAnalytics(ctx context.Context, principal *Principa
 	if out.Series == nil {
 		out.Series = []SubscriptionAnalyticsSeries{}
 	}
-	subs, err := s.store.Subscriptions().List(ctx, scope, store.SubscriptionFilter{Limit: 200})
+	subs, err := s.store.Subscriptions().ListAll(ctx, scope)
 	if err != nil {
 		return out, err
 	}

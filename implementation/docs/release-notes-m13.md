@@ -1,3 +1,113 @@
+# H2MP 1.0.0-m14 Release Candidate Notes - Domain Separation, Live Accounting & Connection Limits
+
+## Release identifier and status
+
+- **Version:** `1.0.0-m14`
+- **Channel:** `standalone` (`h2mp-1.0.0-m14-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m14-linux-amd64`), Linux `amd64`.
+- **Schema:** 15 (`0015_domain_accounting_limits`, SQLite + PostgreSQL).
+- **Status:** campaign-signed release candidate published on GitHub as a
+  **pre-release** (`v1.0.0-m14`). It is not a production-signed GA release.
+- **Signing:** signed with the disposable campaign Ed25519 key outside the
+  repository (public key in `public.key`; production ceremony remains
+  owner-controlled, see `release-ceremony.md`).
+- **Baseline:** preserves all `1.0.0-m13.x` features including Cartesian
+  Hysteria2 variants, ECH server/client support, native client subscriptions,
+  usage reporting, quotas, upgrades/backups and pinned Hysteria Core v2.14.1.
+
+## What changed in 1.0.0-m14
+
+- **Separated Panel domain from Hysteria2 apex domain:**
+  - migration `0015_domain_accounting_limits` adds per-tenant
+    `tenant_domain_mappings` with a cryptographically random 5-character
+    lowercase panel label and unique apex/panel hostnames;
+  - collision-checked label allocation/regeneration (database + Cloudflare DNS
+    any-record check), manual label support, idempotent A/AAAA upserts,
+    optional public DNS verification, and **separate** DNS-01 ACME
+    certificates for panel and apex with fail-closed validation;
+  - atomic mapping commit plus migration of existing enabled Hysteria
+    instances to apex SAN/certificate revisions with queued apply tasks;
+  - all Hysteria2 subscription/config rendering uses the apex domain as
+    canonical server/SNI (including access-profile template overrides) and
+    fails closed until the selected certificate covers the apex; existing
+    subscription records/tokens are preserved; legacy installations without a
+    mapping keep previous behavior;
+  - new APIs `GET/PUT /api/v1/domains/configuration`,
+    `POST /api/v1/domains/panel-label/regenerate`,
+    `GET /api/v1/domains/verification`; Web Panel Settings domain card; wizard
+    `--apex-domain` / `--panel-label` with post-TLS HTTPS/redirect/subscription
+    route checks.
+- **Authoritative real-time Interface/global monitoring and traffic
+  accounting:**
+  - migration adds `connection_reservations`; live views compute from fresh
+    Core `/online` observations plus accepted usage events/buckets from the
+    Agent durable WAL;
+  - new `GET /api/v1/monitoring/live` and `GET /api/v1/instances/{id}/live`
+    return per-Interface connected users/sessions/per-user and Interface
+    upload/download totals, rates and 24h hourly history; global view
+    deduplicates connected users, sums active sessions/totals/rates and
+    aggregates per-user with per-Interface breakdown;
+  - stale (>30s default) or future-skewed online evidence is reported
+    explicitly with zero live session counts rather than fabricated data;
+    out-of-order snapshots are ignored; duplicate usage replay is idempotent;
+    disconnect/zero-observation/Core restart clear live sessions while
+    preserving traffic history;
+  - Monitoring page adds live KPIs/tables with 5-second auto-refresh.
+- **Per-Subscription concurrent connection limits:**
+  - `subscriptions.max_concurrent_connections` (0 = explicitly unlimited;
+    positive 1..100000) editable via API/UI, independent per Subscription and
+    shared across all linked Interfaces;
+  - atomic slot reservation/reconciliation in the live CP/Authd authentication
+    callback (`DecideClientAuthWithDecision` under per-user lock) with lease
+    expiry, idempotent decision IDs, no slot creation for failed auth/quota
+    denials, and release on disconnect/online zero/timeout/revocation/
+    subscription expiry/unlimited update;
+  - authoritative `/online` reconciliation re-creates observed slots after
+    stale/restart recovery to prevent cap bypass; periodic sweep releases
+    timed-out/revoked/expired/unlimited slots;
+  - limited subscriptions **fail closed offline** with
+    `connection_limit_authority_unavailable` because exact cross-Interface
+    atomicity requires live CP; unlimited subscriptions keep prior offline
+    snapshot behavior;
+  - closed rejection reason `connection_limit_reached` and non-secret audit
+    metadata; new `GET /api/v1/subscriptions/{id}/connections`; Web Panel
+    create/edit limit and active connection slots view.
+- **Post-M13 audit remediation included:** master-key rotation completeness
+  (remote backup keys list-all + bounded fail-closed guards), panel TLS
+  renewal/reload hygiene, validation/regression fixes and additional tests.
+
+## Verification summary
+
+- `go vet ./...` **PASS**; `go test -count=1 ./...` **PASS**;
+  `go test -race -count=1 ./internal/app ./internal/api ./internal/authd
+  ./internal/store/sqlite ./internal/agent` **PASS**.
+- Real pinned Hysteria Core v2.14.1 integration
+  `TestM14RealCoreTelemetryLimitsAndLiveMonitoring` **PASS** (auth callback →
+  atomic connection limit, live monitoring/rates/history, second-device denial,
+  disconnect release/reconnect, Core restart recovery).
+- SQLite migration/upgrade test and SQLite/PostgreSQL migration parity/checksum
+  tests **PASS**. **PostgreSQL runtime tests BLOCKED** in this environment (no
+  `initdb`/`pg_ctl`/`postgres` server binary; `H2MP_TEST_POSTGRES_DSN` unset).
+- Frontend typecheck, lint, Vitest (7 files / 26 tests) and production build
+  **PASS**; embedded `internal/web/dist` rebuilt.
+- **NOT VERIFIED:** live public Cloudflare/Let's Encrypt production/staging
+  DNS/TLS/redirect acceptance, live VPS upgrade/deploy, browser Playwright
+  visual acceptance, abrupt silent network-drop release against real Core
+  (unit timeout/lease coverage only; Core idle timeout + lease TTL bound it).
+  See `research/domain-accounting-connection-limits-implementation-report.md`.
+
+## Assets
+
+- `h2mp-1.0.0-m14-linux-amd64.tar.gz` — standalone/control-plane/all-in-one
+  bundle.
+- `h2mp-agent-1.0.0-m14-linux-amd64.tar.gz` — remote node bundle (no
+  `h2mp-server` binary/unit).
+- `install.sh`, `public.key`, `RELEASE-NOTES.md`, `DEPENDENCY-INVENTORY.md`,
+  per-channel `manifest.json`/`manifest.sig`/`SHA256SUMS`/`sbom.json`/
+  `BUILD-INFO.txt`, and `release-assets.sha256`.
+
+---
+
 # H2MP 1.0.0-m13.8 Release Candidate Notes - Subscription Link Visibility Fix
 
 ## Release identifier and status

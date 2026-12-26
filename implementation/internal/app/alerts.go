@@ -714,20 +714,26 @@ func (s *Service) evaluateRule(ctx context.Context, scope domain.TenantScope, ru
 			thresholdDays = 7
 		}
 		horizon := now.Add(time.Duration(thresholdDays * float64(24*time.Hour)))
-		certs, err := s.store.Certificates().ListRenewalDue(ctx, scope, horizon, 500)
+		certs, err := s.store.Certificates().List(ctx, scope, store.CertificateFilter{Limit: 500})
 		if err != nil {
 			return nil, err
 		}
 		for _, cert := range certs {
+			if cert.Status != "valid" && cert.Status != "expiring" {
+				continue
+			}
+			if cert.NotAfter.After(horizon) {
+				continue
+			}
 			daysLeft := int(cert.NotAfter.Sub(now).Hours() / 24)
 			if daysLeft < 0 {
 				daysLeft = 0
 			}
 			findings = append(findings, alertFinding{
-				Key:    "certificate:" + string(cert.ID),
+				Key:     "certificate:" + string(cert.ID),
 				Summary: fmt.Sprintf("%s: certificate %s expires in ~%d days", rule.Name, cert.Name, daysLeft),
 				Details: map[string]any{
-					"certificate_id": string(cert.ID), "name": cert.Name,
+					"certificate_id": string(cert.ID), "name": cert.Name, "origin": string(cert.Origin),
 					"not_after": cert.NotAfter.UTC().Format(time.RFC3339), "days_left": daysLeft,
 					"threshold_days": thresholdDays, "fingerprint_sha256": cert.FingerprintSHA256,
 				},

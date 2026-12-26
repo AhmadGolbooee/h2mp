@@ -23,7 +23,7 @@ func subscriptionCiphertextBytes(b []byte) []byte {
 func (s *Store) Subscriptions() store.SubscriptionRepository { return subscriptionRepo{s: s} }
 
 const subscriptionColumns = `id, tenant_id, user_id, access_profile_id, token_prefix, token_hash, token_ciphertext, status, formats,
-	expires_at, last_fetched_at, fetch_count, rotated_at, created_at, updated_at, version`
+	expires_at, last_fetched_at, fetch_count, rotated_at, max_concurrent_connections, created_at, updated_at, version`
 
 func scanSubscription(row interface{ Scan(...any) error }) (domain.Subscription, error) {
 	var s domain.Subscription
@@ -31,7 +31,7 @@ func scanSubscription(row interface{ Scan(...any) error }) (domain.Subscription,
 	var expires, lastFetched, rotated sql.NullString
 	var version int64
 	if err := row.Scan(&s.ID, &s.TenantID, &s.UserID, &s.AccessProfileID, &s.TokenPrefix, &s.TokenHash, &s.TokenCiphertext,
-		&status, &formats, &expires, &lastFetched, &s.FetchCount, &rotated, &created, &updated, &version); err != nil {
+		&status, &formats, &expires, &lastFetched, &s.FetchCount, &rotated, &s.MaxConcurrentConnections, &created, &updated, &version); err != nil {
 		return s, store.MapError(err)
 	}
 	s.Status = domain.SubscriptionStatus(status)
@@ -71,12 +71,12 @@ func (r subscriptionRepo) Create(ctx context.Context, scope domain.TenantScope, 
 	}
 	_, err := r.s.q().ExecContext(ctx, `INSERT INTO subscriptions
 		(id, tenant_id, user_id, access_profile_id, token_prefix, token_hash, token_ciphertext, status, formats,
-		 expires_at, last_fetched_at, fetch_count, rotated_at, created_at, updated_at, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 expires_at, last_fetched_at, fetch_count, rotated_at, max_concurrent_connections, created_at, updated_at, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(subscription.ID), string(subscription.TenantID), string(subscription.UserID), string(subscription.AccessProfileID),
 		subscription.TokenPrefix, subscription.TokenHash, subscriptionCiphertextBytes(subscription.TokenCiphertext), string(subscription.Status), subscription.Formats,
 		formatNullableTS(subscription.ExpiresAt), formatNullableTS(subscription.LastFetchedAt), subscription.FetchCount,
-		formatNullableTS(subscription.RotatedAt), formatTS(subscription.CreatedAt), formatTS(subscription.UpdatedAt), int(subscription.Version))
+		formatNullableTS(subscription.RotatedAt), subscription.MaxConcurrentConnections, formatTS(subscription.CreatedAt), formatTS(subscription.UpdatedAt), int(subscription.Version))
 	if err != nil {
 		if store.IsUniqueViolation(err) {
 			if strings.Contains(strings.ToLower(err.Error()), "token_hash") {
@@ -167,6 +167,27 @@ func (r subscriptionRepo) List(ctx context.Context, scope domain.TenantScope, fi
 	return out, rows.Err()
 }
 
+func (r subscriptionRepo) ListAll(ctx context.Context, scope domain.TenantScope) ([]domain.Subscription, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	rows, err := r.s.q().QueryContext(ctx, `SELECT `+subscriptionColumns+` FROM subscriptions
+		WHERE tenant_id=? ORDER BY created_at ASC, id ASC`, string(scope.TenantID))
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.Subscription
+	for rows.Next() {
+		item, scanErr := scanSubscription(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
 func (r subscriptionRepo) Update(ctx context.Context, scope domain.TenantScope, subscription domain.Subscription) error {
 	if err := scope.Validate(); err != nil {
 		return err
@@ -177,10 +198,10 @@ func (r subscriptionRepo) Update(ctx context.Context, scope domain.TenantScope, 
 	if err := subscription.Validate(); err != nil {
 		return err
 	}
-	res, err := r.s.q().ExecContext(ctx, `UPDATE subscriptions SET formats=?, status=?, expires_at=?, token_ciphertext=?, updated_at=?, version=version+1
+	res, err := r.s.q().ExecContext(ctx, `UPDATE subscriptions SET formats=?, status=?, expires_at=?, token_ciphertext=?, max_concurrent_connections=?, updated_at=?, version=version+1
 		WHERE tenant_id=? AND id=? AND version=?`,
 		subscription.Formats, string(subscription.Status), formatNullableTS(subscription.ExpiresAt), subscriptionCiphertextBytes(subscription.TokenCiphertext),
-		formatTS(subscription.UpdatedAt), string(scope.TenantID), string(subscription.ID), int(subscription.Version))
+		subscription.MaxConcurrentConnections, formatTS(subscription.UpdatedAt), string(scope.TenantID), string(subscription.ID), int(subscription.Version))
 	if err != nil {
 		return store.MapError(err)
 	}

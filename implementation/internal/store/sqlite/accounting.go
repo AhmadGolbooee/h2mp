@@ -879,7 +879,8 @@ func (r accountingRepo) UpsertOnlineSession(ctx context.Context, scope domain.Te
 	_, err := r.s.q().ExecContext(ctx, `INSERT INTO online_sessions (tenant_id, instance_id, user_id, online_count, observed_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT(tenant_id, instance_id, user_id) DO UPDATE SET online_count=excluded.online_count,
-			observed_at=excluded.observed_at, updated_at=excluded.updated_at`,
+			observed_at=excluded.observed_at, updated_at=excluded.updated_at
+		WHERE excluded.observed_at >= online_sessions.observed_at`,
 		string(scope.TenantID), string(session.InstanceID), string(session.UserID), session.OnlineCount,
 		formatTS(session.ObservedAt), formatTS(session.UpdatedAt))
 	return store.MapError(err)
@@ -1274,6 +1275,229 @@ func (r accountingRepo) UsageDirectionTotalsByUser(ctx context.Context, scope do
 	out := make([]domain.UsageUserDirectionTotal, 0, len(agg))
 	for _, item := range agg {
 		out = append(out, *item)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].UserID < out[j].UserID })
+	return out, nil
+}
+
+// --- per-subscription connection reservations ---
+
+const connectionReservationColumns = `id, tenant_id, subscription_id, user_id, instance_id, decision_id, source, status,
+	created_at, expires_at, last_seen_at, released_at, release_reason`
+
+func scanConnectionReservation(row interface{ Scan(...any) error }) (domain.ConnectionReservation, error) {
+	var r domain.ConnectionReservation
+	var created, expires, lastSeen string
+	var released sql.NullString
+	if err := row.Scan(&r.ID, &r.TenantID, &r.SubscriptionID, &r.UserID, &r.InstanceID, &r.DecisionID, &r.Source, &r.Status,
+		&created, &expires, &lastSeen, &released, &r.ReleaseReason); err != nil {
+		return r, store.MapError(err)
+	}
+	var err error
+	if r.CreatedAt, err = parseTS(created); err != nil {
+		return r, err
+	}
+	if r.ExpiresAt, err = parseTS(expires); err != nil {
+		return r, err
+	}
+	if r.LastSeenAt, err = parseTS(lastSeen); err != nil {
+		return r, err
+	}
+	if r.ReleasedAt, err = nullTimePtr(released); err != nil {
+		return r, err
+	}
+	return r, nil
+}
+
+func (r accountingRepo) CreateConnectionReservation(ctx context.Context, scope domain.TenantScope, reservation domain.ConnectionReservation) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if reservation.TenantID == "" {
+		reservation.TenantID = scope.TenantID
+	}
+	if reservation.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "connection reservation tenant does not match scope")
+	}
+	if err := reservation.Validate(); err != nil {
+		return err
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO connection_reservations
+		(id, tenant_id, subscription_id, user_id, instance_id, decision_id, source, status, created_at, expires_at, last_seen_at, released_at, release_reason)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(reservation.ID), string(reservation.TenantID), string(reservation.SubscriptionID), string(reservation.UserID),
+		string(reservation.InstanceID), reservation.DecisionID, reservation.Source, reservation.Status,
+		formatTS(reservation.CreatedAt), formatTS(reservation.ExpiresAt), formatTS(reservation.LastSeenAt),
+		formatNullableTS(reservation.ReleasedAt), reservation.ReleaseReason)
+	return store.MapError(err)
+}
+
+func (r accountingRepo) GetConnectionReservationByDecision(ctx context.Context, scope domain.TenantScope, decisionID string) (domain.ConnectionReservation, error) {
+	if err := scope.Validate(); err != nil {
+		return domain.ConnectionReservation{}, err
+	}
+	row := r.s.q().QueryRowContext(ctx, `SELECT `+connectionReservationColumns+` FROM connection_reservations WHERE tenant_id=? AND decision_id=?`,
+		string(scope.TenantID), decisionID)
+	return scanConnectionReservation(row)
+}
+
+func (r accountingRepo) ListConnectionReservations(ctx context.Context, scope domain.TenantScope, filter store.ConnectionReservationFilter) ([]domain.ConnectionReservation, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 200
+	}
+	if limit > 5000 {
+		limit = 5000
+	}
+	query := `SELECT ` + connectionReservationColumns + ` FROM connection_reservations WHERE tenant_id=?`
+	args := []any{string(scope.TenantID)}
+	if filter.SubscriptionID != nil {
+		query += ` AND subscription_id=?`
+		args = append(args, string(*filter.SubscriptionID))
+	}
+	if filter.InstanceID != nil {
+		query += ` AND instance_id=?`
+		args = append(args, string(*filter.InstanceID))
+	}
+	if filter.UserID != nil {
+		query += ` AND user_id=?`
+		args = append(args, string(*filter.UserID))
+	}
+	if len(filter.Statuses) > 0 {
+		marks := make([]string, len(filter.Statuses))
+		for i, status := range filter.Statuses {
+			marks[i] = "?"
+			args = append(args, status)
+		}
+		query += ` AND status IN (` + strings.Join(marks, ",") + `)`
+	}
+	if filter.ExpiresAfter != nil {
+		query += ` AND expires_at>?`
+		args = append(args, formatTS(*filter.ExpiresAfter))
+	}
+	query += ` ORDER BY created_at ASC, id ASC LIMIT ?`
+	args = append(args, limit)
+	rows, err := r.s.q().QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.ConnectionReservation
+	for rows.Next() {
+		item, scanErr := scanConnectionReservation(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (r accountingRepo) UpdateConnectionReservation(ctx context.Context, scope domain.TenantScope, reservation domain.ConnectionReservation) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	if reservation.TenantID != scope.TenantID {
+		return domain.ValidationError("tenant_id", "connection reservation tenant does not match scope")
+	}
+	if err := reservation.Validate(); err != nil {
+		return err
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE connection_reservations
+		SET status=?, expires_at=?, last_seen_at=?, released_at=?, release_reason=?
+		WHERE tenant_id=? AND id=?`,
+		reservation.Status, formatTS(reservation.ExpiresAt), formatTS(reservation.LastSeenAt),
+		formatNullableTS(reservation.ReleasedAt), reservation.ReleaseReason, string(scope.TenantID), string(reservation.ID))
+	if err != nil {
+		return store.MapError(err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return domain.NotFoundError("connection reservation not found")
+	}
+	return nil
+}
+
+func (r accountingRepo) CountActiveConnectionReservations(ctx context.Context, scope domain.TenantScope, subscriptionID domain.ID, now time.Time) (int64, error) {
+	if err := scope.Validate(); err != nil {
+		return 0, err
+	}
+	var count int64
+	err := r.s.q().QueryRowContext(ctx, `SELECT COUNT(*) FROM connection_reservations
+		WHERE tenant_id=? AND subscription_id=? AND status='active' AND expires_at>?`,
+		string(scope.TenantID), string(subscriptionID), formatTS(now)).Scan(&count)
+	if err != nil {
+		return 0, store.MapError(err)
+	}
+	return count, nil
+}
+
+func (r accountingRepo) ReleaseConnectionReservationsForSubscription(ctx context.Context, scope domain.TenantScope, subscriptionID domain.ID, status, reason string, now time.Time) (int64, error) {
+	if err := scope.Validate(); err != nil {
+		return 0, err
+	}
+	switch status {
+	case domain.ConnectionReservationReleased, domain.ConnectionReservationExpired, domain.ConnectionReservationRevoked:
+	default:
+		return 0, domain.ValidationError("status", "invalid release status")
+	}
+	res, err := r.s.q().ExecContext(ctx, `UPDATE connection_reservations
+		SET status=?, released_at=?, release_reason=?
+		WHERE tenant_id=? AND subscription_id=? AND status='active'`,
+		status, formatTS(now), reason, string(scope.TenantID), string(subscriptionID))
+	if err != nil {
+		return 0, store.MapError(err)
+	}
+	return res.RowsAffected()
+}
+
+// UsageDirectionTotalsByUserInstance aggregates raw accepted usage events for
+// an optional user/instance over a window. Retained daily buckets are not mixed
+// in so live rate windows never double count.
+func (r accountingRepo) UsageDirectionTotalsByUserInstance(ctx context.Context, scope domain.TenantScope, userID *domain.ID, instanceID *domain.ID, start, end *time.Time) ([]domain.UsageUserDirectionTotal, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	query := `SELECT user_id, COALESCE(SUM(tx_bytes),0), COALESCE(SUM(rx_bytes),0) FROM traffic_usage_events WHERE tenant_id=?`
+	args := []any{string(scope.TenantID)}
+	if userID != nil {
+		query += ` AND user_id=?`
+		args = append(args, string(*userID))
+	}
+	if instanceID != nil {
+		query += ` AND instance_id=?`
+		args = append(args, string(*instanceID))
+	}
+	if start != nil {
+		query += ` AND window_start>=?`
+		args = append(args, formatTS(*start))
+	}
+	if end != nil {
+		query += ` AND window_start<?`
+		args = append(args, formatTS(*end))
+	}
+	query += ` GROUP BY user_id`
+	rows, err := r.s.q().QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.UsageUserDirectionTotal
+	for rows.Next() {
+		var item domain.UsageUserDirectionTotal
+		if err := rows.Scan(&item.UserID, &item.TxBytes, &item.RxBytes); err != nil {
+			return nil, store.MapError(err)
+		}
+		out = append(out, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].UserID < out[j].UserID })
 	return out, nil

@@ -298,6 +298,17 @@ func (c *wizardAPIClient) createDNSProvider(name, token, apiBase string) (dnsPro
 	return out, err
 }
 
+func (c *wizardAPIClient) updateDNSProvider(id, name, token, apiBase string) (dnsProviderOut, error) {
+	var out dnsProviderOut
+	creds := map[string]any{"api_token": token}
+	if apiBase != "" {
+		creds["api_base"] = apiBase
+	}
+	body := map[string]any{"name": name, "type": "cloudflare", "credentials": creds}
+	err := c.do(http.MethodPatch, "/api/v1/dns-providers/"+id, body, &out)
+	return out, err
+}
+
 func (c *wizardAPIClient) preflight(providerID, hostname string, probe bool) (map[string]any, error) {
 	var out map[string]any
 	body := map[string]any{"dns_provider_id": providerID, "hostname": hostname, "probe": probe}
@@ -540,4 +551,58 @@ func readSecretStdin(r *bufio.Reader, w io.Writer, purpose string) (string, erro
 // ensureCtx builds a bounded context for interactive stages.
 func ensureCtx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 15*time.Minute)
+}
+
+type domainMappingOut struct {
+	ApexDomain    string `json:"apex_domain"`
+	PanelLabel    string `json:"panel_label"`
+	PanelHostname string `json:"panel_hostname"`
+	Version       int64  `json:"version"`
+}
+
+type domainDNSRecordOut struct {
+	Hostname string `json:"hostname"`
+	Type     string `json:"type"`
+	Content  string `json:"content"`
+	Proxied  bool   `json:"proxied"`
+	Created  bool   `json:"created"`
+	Existing bool   `json:"existing"`
+}
+
+type domainInstanceMigrationOut struct {
+	InstanceID   string `json:"instance_id"`
+	InstanceName string `json:"instance_name"`
+	Generation   int64  `json:"generation"`
+	Applied      bool   `json:"applied"`
+	OperationID  string `json:"operation_id,omitempty"`
+	ApplyError   string `json:"apply_error,omitempty"`
+}
+
+type domainSetupResultOut struct {
+	Mapping            domainMappingOut             `json:"mapping"`
+	PanelCertificate   certificateOut               `json:"panel_certificate"`
+	ApexCertificate    certificateOut               `json:"apex_certificate"`
+	DNSRecords         []domainDNSRecordOut         `json:"dns_records"`
+	InstanceMigrations []domainInstanceMigrationOut `json:"instance_migrations"`
+}
+
+func (c *wizardAPIClient) setupDomainConfiguration(apex, panelLabel, providerID, ipv4, ipv6 string, panelProxied bool, directory, email string) (domainSetupResultOut, error) {
+	var out domainSetupResultOut
+	body := map[string]any{
+		"apex_domain": apex, "dns_provider_id": providerID,
+		"ipv4": ipv4, "ipv6": ipv6, "panel_proxied": panelProxied,
+		"directory_url": directory, "contact_email": email,
+		"auto_renew": true, "verify_dns": true, "dns_timeout": "2m",
+	}
+	if panelLabel != "" {
+		body["panel_label"] = panelLabel
+	}
+	err := c.do(http.MethodPut, "/api/v1/domains/configuration", body, &out)
+	return out, err
+}
+
+func (c *wizardAPIClient) verifyDomainConfiguration() (map[string]any, error) {
+	var out map[string]any
+	err := c.do(http.MethodGet, "/api/v1/domains/verification", nil, &out)
+	return out, err
 }

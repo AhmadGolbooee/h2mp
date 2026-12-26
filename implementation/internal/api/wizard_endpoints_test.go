@@ -54,6 +54,17 @@ func TestWizardEndpointsRequireAuthAndValidation(t *testing.T) {
 	resp, body = e.request(owner, http.MethodGet, "/api/v1/wizard/panel-certificate?hostname=a.example.com&extra=1", nil)
 	_ = expectProblem(t, resp, body, http.StatusUnprocessableEntity, "invalid_query")
 
+	// Timeout above the documented 10m bound and mismatched path/body provider
+	// ids are rejected.
+	resp, body = e.request(owner, http.MethodPost, "/api/v1/wizard/dns-verify", map[string]any{
+		"hostname": "panel.example.com", "type": "A", "content": "192.0.2.10", "timeout": "11m",
+	}, withCSRF(e, owner))
+	_ = expectProblem(t, resp, body, http.StatusUnprocessableEntity, "validation_failed")
+	resp, body = e.request(owner, http.MethodPost, "/api/v1/wizard/dns-providers/01H00000000000000000000000/preflight", map[string]any{
+		"dns_provider_id": "01H00000000000000000000001", "hostname": "panel.example.com",
+	}, withCSRF(e, owner))
+	_ = expectProblem(t, resp, body, http.StatusUnprocessableEntity, "validation_failed")
+
 	// Panel certificate lookup for a hostname with no certificate: 404.
 	resp, body = e.request(owner, http.MethodGet, "/api/v1/wizard/panel-certificate?hostname=panel.example.com", nil)
 	_ = expectProblem(t, resp, body, http.StatusNotFound, "not_found")

@@ -107,6 +107,75 @@ func (s *Service) CreateDNSProvider(ctx context.Context, principal *Principal, i
 	return dnsProviderView(provider), nil
 }
 
+// UpdateDNSProvider rotates/updates DNS provider metadata and encrypted
+// credentials. Omitted fields keep their stored values; a supplied credential
+// is re-validated and re-encrypted with the same record-bound AAD.
+func (s *Service) UpdateDNSProvider(ctx context.Context, principal *Principal, id domain.ID, input DNSProviderInput) (DNSProviderView, error) {
+	var view DNSProviderView
+	if err := s.Authorize(ctx, principal, "dnsprovider:write"); err != nil {
+		return view, err
+	}
+	scope, err := domain.NewTenantScope(principal.TenantID)
+	if err != nil {
+		return view, err
+	}
+	var updated domain.DNSProvider
+	err = s.store.WithTx(ctx, func(tx store.Store) error {
+		provider, err := tx.DNSProviders().Get(ctx, scope, id)
+		if err != nil {
+			return err
+		}
+		if name := strings.TrimSpace(input.Name); name != "" {
+			provider.Name = name
+		}
+		if providerType := strings.ToLower(strings.TrimSpace(input.Type)); providerType != "" {
+			if providerType != "cloudflare" {
+				return domain.ValidationError("type", "only cloudflare DNS provider is supported")
+			}
+			provider.Type = providerType
+		}
+		if len(input.Config) > 0 {
+			provider.Config = string(input.Config)
+		}
+		if len(input.Credentials) > 0 {
+			var creds dnsProviderCredentials
+			if err := json.Unmarshal(input.Credentials, &creds); err != nil {
+				return domain.ValidationError("credentials", "must be a JSON object with api_token")
+			}
+			if _, err := acme.NewCloudflareProvider(creds.APIToken, creds.APIBase); err != nil {
+				return domain.ValidationError("credentials", "%v", err)
+			}
+			credsRaw, err := json.Marshal(creds)
+			if err != nil {
+				return err
+			}
+			ciphertext, err := s.EncryptSecret(credsRaw, SecretAAD(scope.TenantID, provider.ID, dnsProviderCredentialField))
+			if err != nil {
+				return domain.NewError(domain.ProblemInternalError, "DNS provider credential encryption failed")
+			}
+			provider.CredentialsCiphertext = ciphertext
+		}
+		provider.UpdatedAt = s.now()
+		if err := provider.Validate(); err != nil {
+			return err
+		}
+		if err := tx.DNSProviders().Update(ctx, scope, provider); err != nil {
+			return err
+		}
+		updated = provider
+		_, err = s.auditTx(ctx, tx, domain.AuditAppend{
+			TenantID: &scope.TenantID, ActorType: principal.ActorType, ActorID: principal.ActorID(),
+			Action: "dns_provider.updated", ResourceType: "dns_provider", ResourceID: stringPtr(string(provider.ID)),
+			Outcome: domain.AuditSuccess, Metadata: metadataJSON(map[string]any{"name": provider.Name, "type": provider.Type, "status": provider.Status}),
+		})
+		return err
+	})
+	if err != nil {
+		return view, err
+	}
+	return dnsProviderView(updated), nil
+}
+
 func (s *Service) ListDNSProviders(ctx context.Context, principal *Principal, limit int) ([]DNSProviderView, error) {
 	if err := s.Authorize(ctx, principal, "certificate:read"); err != nil {
 		return nil, err

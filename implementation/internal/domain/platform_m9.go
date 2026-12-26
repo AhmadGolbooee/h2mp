@@ -285,6 +285,7 @@ var alertCategories = map[string]bool{
 	AlertCategoryResource: true, AlertCategoryTraffic: true, AlertCategoryQuota: true,
 	AlertCategoryExpiry: true, AlertCategoryHealth: true, AlertCategoryAccounting: true,
 	AlertCategoryOperations: true, AlertCategorySecurity: true,
+	AlertCategoryCertificateExpiry: true,
 }
 
 var alertComparators = map[string]bool{"gt": true, "gte": true, "lt": true, "lte": true, "eq": true, "neq": true}

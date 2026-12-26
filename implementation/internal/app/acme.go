@@ -370,6 +370,18 @@ func (s *Service) RenewCertificate(ctx context.Context, principal *Principal, id
 		})
 		return result, err
 	}
+	if syncErr := s.syncPanelTLSFiles(ctx, updated); syncErr != nil {
+		updated.RenewalStatus = "failed"
+		updated.LastRenewError = safeCoreError(syncErr)
+		updated.UpdatedAt = s.now()
+		_ = s.store.Certificates().Update(ctx, scope, updated)
+		_, _ = s.AppendAudit(ctx, domain.AuditAppend{
+			TenantID: &scope.TenantID, ActorType: principal.ActorType, ActorID: principal.ActorID(),
+			Action: "certificate.panel_tls_sync", ResourceType: "certificate", ResourceID: stringPtr(string(id)),
+			Outcome: domain.AuditFailure, Metadata: profileAuditMetadata(map[string]any{"error": updated.LastRenewError}),
+		})
+		return result, domain.NewError(domain.ProblemInternalError, "certificate renewed but panel TLS files could not be refreshed")
+	}
 	now := s.now()
 	account.LastUsedAt = &now
 	account.UpdatedAt = now
@@ -424,6 +436,18 @@ func (s *Service) RenewDueCertificates(ctx context.Context, tenantID domain.ID, 
 			c.LastRenewError = redactACMEError(issueErr)
 			c.UpdatedAt = s.now()
 			_ = s.store.Certificates().Update(ctx, scope, c)
+			continue
+		}
+		if syncErr := s.syncPanelTLSFiles(ctx, updated); syncErr != nil {
+			updated.RenewalStatus = "failed"
+			updated.LastRenewError = safeCoreError(syncErr)
+			updated.UpdatedAt = s.now()
+			_ = s.store.Certificates().Update(ctx, scope, updated)
+			_, _ = s.AppendAudit(ctx, domain.AuditAppend{
+				TenantID: &scope.TenantID, ActorType: domain.ActorSystem,
+				Action: "certificate.panel_tls_sync", ResourceType: "certificate", ResourceID: stringPtr(string(updated.ID)),
+				Outcome: domain.AuditFailure, Metadata: profileAuditMetadata(map[string]any{"error": updated.LastRenewError}),
+			})
 			continue
 		}
 		if updated.InstanceID != nil {

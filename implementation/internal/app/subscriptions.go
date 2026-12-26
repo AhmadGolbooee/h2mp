@@ -65,9 +65,10 @@ func (s *Service) subscriptionTokenHash(token string) string { return s.hashToke
 
 // CreateSubscriptionInput describes a new user subscription.
 type CreateSubscriptionInput struct {
-	UserID    string
-	Formats   []string
-	ExpiresAt *time.Time
+	UserID                   string
+	Formats                  []string
+	ExpiresAt                *time.Time
+	MaxConcurrentConnections *int
 }
 
 type SubscriptionView struct {
@@ -97,10 +98,11 @@ type SubscriptionListPage struct {
 }
 
 type UpdateSubscriptionInput struct {
-	Formats         *[]string
-	ExpiresAt       *time.Time
-	ClearExpiresAt  bool
-	ExpectedVersion *domain.Version
+	Formats                  *[]string
+	ExpiresAt                *time.Time
+	ClearExpiresAt           bool
+	MaxConcurrentConnections *int
+	ExpectedVersion          *domain.Version
 }
 
 type RotateSubscriptionInput struct {
@@ -197,6 +199,13 @@ func (s *Service) CreateSubscription(ctx context.Context, principal *Principal, 
 	if err != nil {
 		return result, err
 	}
+	maxConcurrent := 0
+	if input.MaxConcurrentConnections != nil {
+		maxConcurrent = *input.MaxConcurrentConnections
+	}
+	if err := domain.ValidateMaxConcurrentConnections(maxConcurrent); err != nil {
+		return result, err
+	}
 	token, prefix, err := s.generateSubscriptionToken()
 	if err != nil {
 		return result, err
@@ -234,7 +243,7 @@ func (s *Service) CreateSubscription(ctx context.Context, principal *Principal, 
 			ID: subID, TenantID: scope.TenantID, UserID: userID, AccessProfileID: profile.ID,
 			TokenPrefix: prefix, TokenHash: s.subscriptionTokenHash(token), TokenCiphertext: tokenCiphertext,
 			Status: domain.SubscriptionActive, Formats: formats, ExpiresAt: expiresAt,
-			CreatedAt: now, UpdatedAt: now, Version: 1,
+			MaxConcurrentConnections: maxConcurrent, CreatedAt: now, UpdatedAt: now, Version: 1,
 		}
 		if err := sub.Validate(); err != nil {
 			return err
@@ -248,6 +257,7 @@ func (s *Service) CreateSubscription(ctx context.Context, principal *Principal, 
 			Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{
 				"user_id": string(userID), "access_profile_id": string(profile.ID), "formats": formats,
 				"token_prefix": prefix, "expires_at": timeStringPtr(expiresAt), "secret_shown_once": true,
+				"max_concurrent_connections": maxConcurrent,
 			}),
 		})
 		if err != nil {
@@ -397,12 +407,25 @@ func (s *Service) UpdateSubscription(ctx context.Context, principal *Principal, 
 			sub.ExpiresAt = exp
 			changes["expires_at"] = exp.UTC().Format(time.RFC3339Nano)
 		}
+		oldLimit := sub.MaxConcurrentConnections
+		if input.MaxConcurrentConnections != nil {
+			if err := domain.ValidateMaxConcurrentConnections(*input.MaxConcurrentConnections); err != nil {
+				return err
+			}
+			sub.MaxConcurrentConnections = *input.MaxConcurrentConnections
+			changes["max_concurrent_connections"] = sub.MaxConcurrentConnections
+		}
 		sub.UpdatedAt = now
 		if err := sub.Validate(); err != nil {
 			return err
 		}
 		if err := tx.Subscriptions().Update(ctx, scope, sub); err != nil {
 			return err
+		}
+		if sub.MaxConcurrentConnections == 0 && oldLimit != 0 {
+			if err := s.releaseSubscriptionConnectionsTx(ctx, tx, scope, sub.ID, domain.ConnectionReservationReleased, "limit_unlimited", now); err != nil {
+				return err
+			}
 		}
 		sub.Version++
 		out = sub
@@ -438,6 +461,9 @@ func (s *Service) RevokeSubscription(ctx context.Context, principal *Principal, 
 		sub.Status = domain.SubscriptionRevoked
 		sub.UpdatedAt = now
 		if err := tx.Subscriptions().Update(ctx, scope, sub); err != nil {
+			return err
+		}
+		if err := s.releaseSubscriptionConnectionsTx(ctx, tx, scope, sub.ID, domain.ConnectionReservationRevoked, "subscription_revoked", now); err != nil {
 			return err
 		}
 		_, err = s.auditTx(ctx, tx, domain.AuditAppend{
@@ -548,6 +574,16 @@ func (s *Service) subscriptionInstancesTx(ctx context.Context, tx store.Store, s
 	if len(links) == 0 {
 		return nil, domain.NotFoundError("access profile has no linked Hysteria instances; link at least one instance in Access profiles")
 	}
+	apexDomain, err := apexDomainForTenant(ctx, tx, scope)
+	if err != nil {
+		return nil, err
+	}
+	if apexDomain != "" {
+		// Override legacy access-profile server/SNI overrides too so every
+		// Hysteria2 subscription/config uses the canonical apex domain.
+		tmpl.Server = apexDomain
+		tmpl.SNI = apexDomain
+	}
 	out := make([]clientconfig.Instance, 0, len(links))
 	for _, link := range links {
 		inst, err := tx.Instances().Get(ctx, scope, link.InstanceID)
@@ -580,6 +616,9 @@ func (s *Service) subscriptionInstancesTx(ctx context.Context, tx store.Store, s
 		if err != nil {
 			continue
 		}
+		if apexDomain != "" && !certificateCoversHostname(doc.Certificate.SANs, apexDomain) {
+			return nil, domain.ConflictError("instance " + inst.Name + " certificate does not cover apex domain " + apexDomain + "; apply a configuration revision using the apex domain")
+		}
 		listen := strings.TrimSpace(doc.Input.Listen)
 		host, portRaw, err := net.SplitHostPort(listen)
 		if err != nil {
@@ -590,12 +629,25 @@ func (s *Service) subscriptionInstancesTx(ctx context.Context, tx store.Store, s
 		if err != nil || port < 1 || port > 65535 {
 			continue
 		}
+		sanHost := ""
+		for _, san := range doc.Input.TLS.SANs {
+			candidate := strings.TrimSpace(san)
+			if candidate == "" || net.ParseIP(candidate) != nil || strings.HasPrefix(candidate, "*.") {
+				continue
+			}
+			sanHost = candidate
+			break
+		}
 		if isWildcardHost(host) {
 			switch {
 			case tmpl.Server != "":
 				host = tmpl.Server
 			case validateRequestHost(requestHost) != "":
 				host = validateRequestHost(requestHost)
+			case sanHost != "":
+				// Admin preview/diagnostics have no request host; use the
+				// instance's hostname SAN so they remain renderable.
+				host = sanHost
 			default:
 				return nil, domain.ConflictError("instance listen host is wildcard; set client_template.server")
 			}
@@ -605,15 +657,16 @@ func (s *Service) subscriptionInstancesTx(ctx context.Context, tx store.Store, s
 		}
 		sni := tmpl.SNI
 		if sni == "" {
-			for _, san := range doc.Input.TLS.SANs {
-				if net.ParseIP(san) == nil && strings.TrimSpace(san) != "" {
-					sni = san
-					break
-				}
-			}
+			sni = sanHost
 		}
 		if sni == "" {
 			sni = host
+		}
+		if apexDomain != "" {
+			// The separated apex domain is canonical for every Hysteria2
+			// subscription/config, overriding legacy template or SAN hosts.
+			host = apexDomain
+			sni = apexDomain
 		}
 		alpn := tmpl.ALPN
 		if len(alpn) == 0 {
@@ -641,7 +694,7 @@ func (s *Service) subscriptionInstancesTx(ctx context.Context, tx store.Store, s
 				ci.ObfsMaxPacketSize = doc.Input.Obfs.MaxPacketSize
 			}
 		}
-		if cert, certErr := tx.Certificates().GetByFingerprint(ctx, scope, doc.Certificate.FingerprintSHA256); certErr == nil && cert.Origin != domain.CertificateOriginSelfSigned {
+		if cert, certErr := tx.Certificates().GetByFingerprint(ctx, scope, doc.Certificate.FingerprintSHA256); certErr == nil && cert.Origin != domain.CertificateOriginSelfSigned && cert.Issuer != cert.Subject {
 			ci.CertificateTrusted = true
 		}
 		if hop, hopErr := tx.Hopping().GetActiveForInstance(ctx, scope, inst.ID); hopErr == nil && hop.Enabled && hop.Status == "active" {
@@ -769,6 +822,12 @@ func (s *Service) renderSubscriptionTx(ctx context.Context, tx store.Store, scop
 	tmpl, err := clientconfig.ParseTemplate(profile.ClientTemplate)
 	if err != nil {
 		return result, domain.ConflictError("access profile client template is invalid")
+	}
+	if apexDomain, apexErr := apexDomainForTenant(ctx, tx, scope); apexErr != nil {
+		return result, apexErr
+	} else if apexDomain != "" {
+		tmpl.Server = apexDomain
+		tmpl.SNI = apexDomain
 	}
 	instances, err := s.subscriptionInstancesTx(ctx, tx, scope, profile.ID, tmpl, requestHost)
 	if err != nil {

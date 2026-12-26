@@ -78,6 +78,13 @@ func TestNativeConfigsWithActualCoreValidators(t *testing.T) {
 			in.Instances[0].IgnoreClientBandwidth = true
 			in.Instances[0].CertificateTrusted = true
 		},
+		"ipv6-host-salamander": func(in *clientconfig.Input) {
+			in.Instances[0].ServerHost = "2001:db8::1"
+			in.Instances[0].ObfsType, in.Instances[0].ObfsPassword = "salamander", "obfs-secret-2026"
+			in.Instances[0].ObfsMinPacketSize, in.Instances[0].ObfsMaxPacketSize = 0, 0
+			in.Instances[0].HopPortStart, in.Instances[0].HopPortEnd, in.Instances[0].HopIntervalSeconds = 0, 0, 0
+			in.Instances[0].CertificateTrusted = true
+		},
 	}
 	checkXray := func(path string) error {
 		// The Xray format is an array of complete per-variant configs plus

@@ -49,15 +49,27 @@ type wizardTLSMaterialRequest struct {
 }
 
 func (h *Handler) handleWizardProviderPreflight(w http.ResponseWriter, r *http.Request) {
+	pathID, err := parsePathID(r)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
 	var req wizardProviderPreflightRequest
 	if err := decodeJSON(r, &req, true); err != nil {
 		h.writeProblem(w, r, err)
 		return
 	}
-	providerID, err := domain.ParseID(strings.TrimSpace(req.DNSProviderID))
-	if err != nil {
-		h.writeProblem(w, r, domain.ValidationError("dns_provider_id", "invalid DNS provider id"))
-		return
+	providerID := pathID
+	if raw := strings.TrimSpace(req.DNSProviderID); raw != "" {
+		parsed, parseErr := domain.ParseID(raw)
+		if parseErr != nil {
+			h.writeProblem(w, r, domain.ValidationError("dns_provider_id", "invalid DNS provider id"))
+			return
+		}
+		if parsed != pathID {
+			h.writeProblem(w, r, domain.ValidationError("dns_provider_id", "must match the path provider id"))
+			return
+		}
 	}
 	result, err := h.svc.WizardProviderPreflight(r.Context(), principalFromContext(r.Context()), app.WizardProviderPreflightInput{
 		DNSProviderID: providerID, Hostname: req.Hostname, Probe: req.Probe,
@@ -100,8 +112,8 @@ func (h *Handler) handleWizardDNSVerify(w http.ResponseWriter, r *http.Request) 
 	var timeout time.Duration
 	if raw := strings.TrimSpace(req.Timeout); raw != "" {
 		parsed, parseErr := time.ParseDuration(raw)
-		if parseErr != nil || parsed <= 0 {
-			h.writeProblem(w, r, domain.ValidationError("timeout", "must be a positive Go duration string such as 90s"))
+		if parseErr != nil || parsed <= 0 || parsed > 10*time.Minute {
+			h.writeProblem(w, r, domain.ValidationError("timeout", "must be a positive Go duration up to 10m such as 90s"))
 			return
 		}
 		timeout = parsed

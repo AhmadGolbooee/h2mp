@@ -215,8 +215,16 @@ func xrayCompleteConfig(entries []nativeEntry, remarks string, aggregate bool, f
 			"settings": map[string]any{"response": map[string]any{"type": "http"}},
 		},
 	)
-	s := entries[0].Server
-	host := strings.Trim(s.Host, "[]")
+	directDNSDomains := make([]string, 0, len(servers))
+	seenHosts := map[string]bool{}
+	for _, s := range servers {
+		host := strings.Trim(s.Host, "[]")
+		if host == "" || seenHosts[host] {
+			continue
+		}
+		seenHosts[host] = true
+		directDNSDomains = append(directDNSDomains, "full:"+host)
+	}
 	proxyRule := map[string]any{"type": "field", "inboundTag": []string{"remote-dns"}}
 	trafficRule := map[string]any{"type": "field", "network": "tcp,udp"}
 	if aggregate {
@@ -262,7 +270,7 @@ func xrayCompleteConfig(entries []nativeEntry, remarks string, aggregate bool, f
 		"dns": map[string]any{
 			"servers": []any{
 				map[string]any{"address": "https://1.1.1.1/dns-query", "tag": "remote-dns"},
-				map[string]any{"address": "1.1.1.1", "domains": []string{"full:" + host}, "skipFallback": true},
+				map[string]any{"address": "1.1.1.1", "domains": directDNSDomains, "skipFallback": true},
 			},
 			"queryStrategy": "UseIP",
 		},

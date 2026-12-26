@@ -296,6 +296,12 @@ func (c *SnapshotCache) decideUser(payload SnapshotPayload, user SnapshotUser, n
 		Allow: true, UserID: user.ID, Username: user.Username,
 		CredentialKind: cred.Kind, CredentialVersion: cred.Version, Reason: ReasonOK,
 	}
+	if user.MaxConcurrentConnections > 0 {
+		// Exact cross-Interface atomic slot accounting lives in the live CP
+		// reservation store. When CP is unreachable, limited subscriptions fail
+		// closed instead of risking a multi-Interface/reconnect bypass.
+		return Decision{UserID: user.ID, Username: user.Username, Reason: ReasonConnectionLimitUnavailable}
+	}
 	if len(user.Quotas) == 0 {
 		return allow
 	}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, errorMessage } from '@/api/client'
-import type { MetricSeries, MetricsQueryView, MonitoringSnapshot, ServerHealth, ServerInfo } from '@/api/types'
+import type { GlobalLive, MetricSeries, MetricsQueryView, MonitoringSnapshot, ServerHealth, ServerInfo } from '@/api/types'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import AppLineChart from '@/components/ui/AppLineChart.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
@@ -23,6 +23,10 @@ const collecting = ref(false)
 const error = ref('')
 const rangeHours = ref(1)
 const stepSeconds = ref(60)
+const live = ref<GlobalLive | null>(null)
+const liveLoading = ref(false)
+const liveError = ref('')
+let liveTimer: ReturnType<typeof setInterval> | null = null
 
 const metricOptions = computed(() => Array.from(new Set([...metricNames.value, ...selectedMetrics.value])).sort())
 const percentMetrics = computed(() => [
@@ -55,8 +59,16 @@ async function load() {
       if (servers.value.length > 0) serverHealth.value = await api.get<ServerHealth>(`/servers/${servers.value[0].server_id}/health`)
     }
     await loadHistory()
+    await loadLive()
   } catch (err) { error.value = errorMessage(err) } finally { loading.value = false }
 }
+async function loadLive() {
+  liveLoading.value = true; liveError.value = ''
+  try {
+    live.value = await api.get<GlobalLive>('/monitoring/live')
+  } catch (err) { liveError.value = errorMessage(err) } finally { liveLoading.value = false }
+}
+function formatRate(value: number): string { return `${formatBytes(value)}/s` }
 async function loadHistory() {
   if (selectedMetrics.value.length === 0) { history.value = null; return }
   historyLoading.value = true
@@ -74,7 +86,11 @@ async function collectNow() {
     await loadHistory()
   } catch (err) { ui.error('Collection failed', errorMessage(err)) } finally { collecting.value = false }
 }
-onMounted(load)
+onMounted(() => {
+  load()
+  liveTimer = setInterval(loadLive, 5000)
+})
+onUnmounted(() => { if (liveTimer) clearInterval(liveTimer) })
 </script>
 
 <template>
@@ -94,6 +110,70 @@ onMounted(load)
         <div class="card kpi-card"><div class="kpi-label">Local server/agent</div><div class="kpi-value small-title"><AppBadge :status="serverHealth?.status || serverHealth?.agent?.status || 'unknown'" /></div><div class="kpi-meta">{{ serverHealth ? `${serverHealth.instance_count} instance(s) · ${serverHealth.running_count} running` : 'Server identity not initialized' }}</div></div>
         <div class="card kpi-card"><div class="kpi-label">Collector duration</div><div class="kpi-value">{{ formatNumber(snapshot?.duration_ms ?? 0, 1) }} ms</div><div class="kpi-meta">{{ Object.keys(snapshot?.metrics || {}).length }} metric(s) available</div></div>
         <div class="card kpi-card"><div class="kpi-label">Unsupported metrics</div><div class="kpi-value">{{ snapshot?.unsupported?.length || 0 }}</div><div class="kpi-meta">{{ snapshot?.unsupported?.length ? 'Host metrics unavailable on this platform' : 'All expected host metrics available' }}</div></div>
+      </div>
+
+      <div class="card mb-4">
+        <div class="card-header">
+          <h2>Live users, sessions &amp; traffic</h2>
+          <div class="row">
+            <span class="small muted">Authoritative Core /online + accepted usage deltas · auto-refresh 5s</span>
+            <AppBadge :tone="live?.online_data_stale ? 'warning' : 'success'" :label="live?.online_data_stale ? `${live?.stale_interfaces || 0} stale Interface(s)` : 'Fresh'" />
+            <button type="button" class="btn btn-sm" :disabled="liveLoading" @click="loadLive">Refresh live</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div v-if="liveError" class="alert-banner danger mb-3">{{ liveError }}</div>
+          <div class="grid grid-4 mb-3">
+            <div class="kpi-card"><div class="kpi-label">Connected users (deduplicated)</div><div class="kpi-value">{{ live?.connected_users ?? 0 }}</div><div class="kpi-meta">Unique users across all Interfaces</div></div>
+            <div class="kpi-card"><div class="kpi-label">Active sessions</div><div class="kpi-value">{{ formatNumber(live?.active_sessions ?? 0, 0) }}</div><div class="kpi-meta">Fresh Core /online connection counts</div></div>
+            <div class="kpi-card"><div class="kpi-label">Upload rate</div><div class="kpi-value small-title">{{ formatRate(live?.total_upload_bytes_per_second ?? 0) }}</div><div class="kpi-meta">Last {{ live?.window_seconds || 60 }}s accepted deltas</div></div>
+            <div class="kpi-card"><div class="kpi-label">Download rate</div><div class="kpi-value small-title">{{ formatRate(live?.total_download_bytes_per_second ?? 0) }}</div><div class="kpi-meta">Window {{ formatBytes(live?.tx_bytes_window ?? 0) }} up / {{ formatBytes(live?.rx_bytes_window ?? 0) }} down</div></div>
+          </div>
+          <div class="table-wrap mb-3">
+            <table class="table">
+              <thead><tr><th>Interface</th><th>Status</th><th>Connected users</th><th>Active sessions</th><th>Upload</th><th>Download</th><th>Online evidence</th><th>Traffic history</th></tr></thead>
+              <tbody>
+                <tr v-for="iface in live?.interfaces || []" :key="iface.instance_id">
+                  <td><strong>{{ iface.instance_name }}</strong><div class="small muted">{{ iface.server_name || iface.server_id }}</div></td>
+                  <td><AppBadge :status="iface.status" /></td>
+                  <td>{{ iface.connected_users }}</td>
+                  <td>{{ iface.active_sessions }}</td>
+                  <td>{{ formatRate(iface.total_upload_bytes_per_second) }}</td>
+                  <td>{{ formatRate(iface.total_download_bytes_per_second) }}</td>
+                  <td><AppBadge :tone="iface.online_data_stale ? 'warning' : 'success'" :label="iface.online_data_stale ? 'stale' : 'fresh'" /><div class="small muted">{{ formatRelative(iface.online_observed_at) }}</div></td>
+                  <td class="small">{{ iface.history.length }} hourly bucket(s) · 24h</td>
+                </tr>
+                <tr v-if="!(live?.interfaces || []).length"><td colspan="8" class="table-empty">No enabled Interfaces</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="table-wrap mb-3">
+            <table class="table">
+              <thead><tr><th>User</th><th>Sessions</th><th>Interfaces</th><th>Upload</th><th>Download</th><th>Window up / down</th></tr></thead>
+              <tbody>
+                <tr v-for="user in live?.users || []" :key="user.user_id">
+                  <td>{{ user.username }} <span class="small muted">({{ user.user_id.slice(0, 8) }})</span></td>
+                  <td>{{ user.sessions }}</td>
+                  <td class="small"><span v-for="i in user.instances" :key="i.instance_id" class="tag">{{ i.instance_name }} · {{ i.sessions }} session(s)</span></td>
+                  <td>{{ formatRate(user.upload_bytes_per_second) }}</td>
+                  <td>{{ formatRate(user.download_bytes_per_second) }}</td>
+                  <td class="small">{{ formatBytes(user.tx_bytes_window) }} / {{ formatBytes(user.rx_bytes_window) }}</td>
+                </tr>
+                <tr v-if="!(live?.users || []).length"><td colspan="6" class="table-empty">No connected users or recent accepted traffic</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details v-for="iface in live?.interfaces || []" :key="`detail-${iface.instance_id}`" class="mb-2">
+            <summary class="small strong">{{ iface.instance_name }} · per-user sessions and rates ({{ iface.users.length }})</summary>
+            <div class="table-wrap mt-2"><table class="table">
+              <thead><tr><th>User</th><th>Sessions</th><th>Upload</th><th>Download</th><th>Window up / down</th></tr></thead>
+              <tbody>
+                <tr v-for="u in iface.users" :key="u.user_id"><td>{{ u.username }}</td><td>{{ u.sessions }}</td><td>{{ formatRate(u.upload_bytes_per_second) }}</td><td>{{ formatRate(u.download_bytes_per_second) }}</td><td class="small">{{ formatBytes(u.tx_bytes_window) }} / {{ formatBytes(u.rx_bytes_window) }}</td></tr>
+                <tr v-if="iface.users.length === 0"><td colspan="5" class="table-empty">No live users</td></tr>
+              </tbody>
+            </table></div>
+          </details>
+        </div>
       </div>
 
       <div class="grid grid-2 mb-4">

@@ -12,22 +12,23 @@ import (
 )
 
 type subscriptionDTO struct {
-	ID              string            `json:"id"`
-	TenantID        string            `json:"tenant_id"`
-	UserID          string            `json:"user_id"`
-	AccessProfileID string            `json:"access_profile_id"`
-	TokenPrefix     string            `json:"token_prefix"`
-	Status          string            `json:"status"`
-	Formats         []string          `json:"formats"`
-	ExpiresAt       *time.Time        `json:"expires_at,omitempty"`
-	LastFetchedAt   *time.Time        `json:"last_fetched_at,omitempty"`
-	FetchCount      int64             `json:"fetch_count"`
-	RotatedAt       *time.Time        `json:"rotated_at,omitempty"`
-	CreatedAt       time.Time         `json:"created_at"`
-	UpdatedAt       time.Time         `json:"updated_at"`
-	Version         uint64            `json:"version"`
-	URLPath         string            `json:"url_path,omitempty"`
-	URLPaths        map[string]string `json:"url_paths,omitempty"`
+	ID                       string            `json:"id"`
+	TenantID                 string            `json:"tenant_id"`
+	UserID                   string            `json:"user_id"`
+	AccessProfileID          string            `json:"access_profile_id"`
+	TokenPrefix              string            `json:"token_prefix"`
+	Status                   string            `json:"status"`
+	Formats                  []string          `json:"formats"`
+	ExpiresAt                *time.Time        `json:"expires_at,omitempty"`
+	LastFetchedAt            *time.Time        `json:"last_fetched_at,omitempty"`
+	FetchCount               int64             `json:"fetch_count"`
+	RotatedAt                *time.Time        `json:"rotated_at,omitempty"`
+	MaxConcurrentConnections int               `json:"max_concurrent_connections"`
+	CreatedAt                time.Time         `json:"created_at"`
+	UpdatedAt                time.Time         `json:"updated_at"`
+	Version                  uint64            `json:"version"`
+	URLPath                  string            `json:"url_path,omitempty"`
+	URLPaths                 map[string]string `json:"url_paths,omitempty"`
 }
 
 func (h *Handler) subscriptionDTOFrom(s domain.Subscription) subscriptionDTO {
@@ -40,15 +41,17 @@ func (h *Handler) subscriptionDTOFrom(s domain.Subscription) subscriptionDTO {
 		ID: string(s.ID), TenantID: string(s.TenantID), UserID: string(s.UserID), AccessProfileID: string(s.AccessProfileID),
 		TokenPrefix: s.TokenPrefix, Status: string(s.Status), Formats: formats, ExpiresAt: s.ExpiresAt,
 		LastFetchedAt: s.LastFetchedAt, FetchCount: s.FetchCount, RotatedAt: s.RotatedAt,
-		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, Version: uint64(s.Version),
+		MaxConcurrentConnections: s.MaxConcurrentConnections,
+		CreatedAt:                s.CreatedAt, UpdatedAt: s.UpdatedAt, Version: uint64(s.Version),
 		URLPath: urlPath, URLPaths: urlPaths,
 	}
 }
 
 type createSubscriptionRequest struct {
-	UserID    string     `json:"user_id"`
-	Formats   []string   `json:"formats"`
-	ExpiresAt *time.Time `json:"expires_at"`
+	UserID                   string     `json:"user_id"`
+	Formats                  []string   `json:"formats"`
+	ExpiresAt                *time.Time `json:"expires_at"`
+	MaxConcurrentConnections *int       `json:"max_concurrent_connections"`
 }
 
 func (h *Handler) handleListSubscriptions(w http.ResponseWriter, r *http.Request) {
@@ -92,6 +95,7 @@ func (h *Handler) handleCreateSubscription(w http.ResponseWriter, r *http.Reques
 	}
 	result, err := h.svc.CreateSubscription(r.Context(), principalFromContext(r.Context()), app.CreateSubscriptionInput{
 		UserID: req.UserID, Formats: req.Formats, ExpiresAt: req.ExpiresAt,
+		MaxConcurrentConnections: req.MaxConcurrentConnections,
 	})
 	if err != nil {
 		h.writeProblem(w, r, err)
@@ -122,9 +126,10 @@ func (h *Handler) handleGetSubscription(w http.ResponseWriter, r *http.Request) 
 }
 
 type updateSubscriptionRequest struct {
-	Formats        *[]string  `json:"formats"`
-	ExpiresAt      *time.Time `json:"expires_at"`
-	ClearExpiresAt bool       `json:"clear_expires_at"`
+	Formats                  *[]string  `json:"formats"`
+	ExpiresAt                *time.Time `json:"expires_at"`
+	ClearExpiresAt           bool       `json:"clear_expires_at"`
+	MaxConcurrentConnections *int       `json:"max_concurrent_connections"`
 }
 
 func (h *Handler) handleUpdateSubscription(w http.ResponseWriter, r *http.Request) {
@@ -147,12 +152,13 @@ func (h *Handler) handleUpdateSubscription(w http.ResponseWriter, r *http.Reques
 		h.writeProblem(w, r, err)
 		return
 	}
-	if req.Formats == nil && req.ExpiresAt == nil && !req.ClearExpiresAt {
+	if req.Formats == nil && req.ExpiresAt == nil && !req.ClearExpiresAt && req.MaxConcurrentConnections == nil {
 		h.writeProblem(w, r, domain.ValidationError("body", "no updatable fields provided"))
 		return
 	}
 	sub, err := h.svc.UpdateSubscription(r.Context(), principalFromContext(r.Context()), id, app.UpdateSubscriptionInput{
-		Formats: req.Formats, ExpiresAt: req.ExpiresAt, ClearExpiresAt: req.ClearExpiresAt, ExpectedVersion: expected,
+		Formats: req.Formats, ExpiresAt: req.ExpiresAt, ClearExpiresAt: req.ClearExpiresAt,
+		MaxConcurrentConnections: req.MaxConcurrentConnections, ExpectedVersion: expected,
 	})
 	if err != nil {
 		h.writeProblem(w, r, err)
@@ -209,6 +215,21 @@ func (h *Handler) handleRotateSubscription(w http.ResponseWriter, r *http.Reques
 		"url_paths":    result.URLPaths,
 		"secret_shown": result.SecretShown,
 	})
+}
+
+func (h *Handler) handleSubscriptionConnections(w http.ResponseWriter, r *http.Request) {
+	id, err := parsePathID(r)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	view, err := h.svc.GetSubscriptionConnections(r.Context(), principalFromContext(r.Context()), id)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, view)
 }
 
 func (h *Handler) handleSubscriptionDiagnostics(w http.ResponseWriter, r *http.Request) {

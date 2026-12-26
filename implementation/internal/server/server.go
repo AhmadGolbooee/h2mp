@@ -173,6 +173,14 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	if err := validateListener(cfg); err != nil {
 		return nil, err
 	}
+	var certReloader *certificateReloader
+	if strings.TrimSpace(cfg.TLSCertFile) != "" {
+		var certErr error
+		certReloader, certErr = newCertificateReloader(cfg.TLSCertFile, cfg.TLSKeyFile)
+		if certErr != nil {
+			return nil, fmt.Errorf("server: load TLS certificate: %w", certErr)
+		}
+	}
 	master, err := crypto.LoadMasterKeyFile(cfg.MasterKeyPath)
 	if err != nil {
 		return nil, fmt.Errorf("server: load master key: %w", err)
@@ -230,6 +238,10 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		} else {
 			appCfg.UpdateDir = filepath.Join(filepath.Dir(cfg.DBPath), "updates")
 		}
+	}
+	if strings.TrimSpace(cfg.TLSCertFile) != "" {
+		appCfg.PanelTLSCertPath = cfg.TLSCertFile
+		appCfg.PanelTLSKeyPath = cfg.TLSKeyFile
 	}
 	svc, err := app.New(app.Options{
 		Store: data, Clock: cfg.Clock, MasterKey: master, Config: appCfg, Version: cfg.Version,
@@ -312,15 +324,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 			_ = data.Close()
 			return nil, caErr
 		}
-		pair, pairErr := tls.LoadX509KeyPair(cfg.TLSCertFile, cfg.TLSKeyFile)
-		if pairErr != nil {
-			if agentServer != nil {
-				_ = agentServer.Close()
-			}
-			_ = data.Close()
-			return nil, fmt.Errorf("server: load Agent gateway TLS certificate: %w", pairErr)
-		}
-		remoteTLS = &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12, ClientAuth: tls.RequestClientCert}
+		remoteTLS = &tls.Config{GetCertificate: certReloader.GetCertificate, MinVersion: tls.VersionTLS12, ClientAuth: tls.RequestClientCert}
 		remoteAgent, err = agentremote.NewGateway(agentremote.Config{
 			Store: data, Engine: svc.Ops(), Clock: cfg.Clock, IDs: svc.IDs(), CA: ca,
 			HashToken: svc.HashEnrollmentToken, DesiredState: svc, AccountingTargets: svc,
@@ -349,6 +353,9 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		WriteTimeout:   150 * time.Second,
 		IdleTimeout:    60 * time.Second,
 		MaxHeaderBytes: 1 << 20,
+	}
+	if certReloader != nil {
+		httpSrv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: certReloader.GetCertificate}
 	}
 	var redirectSrv *http.Server
 	if strings.TrimSpace(cfg.HTTPRedirectAddr) != "" {
@@ -532,7 +539,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	go func() {
 		var err error
 		if s.cfg.TLSCertFile != "" {
-			err = s.httpServer.ServeTLS(ln, s.cfg.TLSCertFile, s.cfg.TLSKeyFile)
+			err = s.httpServer.ServeTLS(ln, "", "")
 		} else {
 			err = s.httpServer.Serve(ln)
 		}

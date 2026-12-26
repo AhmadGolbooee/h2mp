@@ -71,7 +71,7 @@ func (m *mockCloudflare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		out := []map[string]any{}
 		for id, rec := range m.records {
-			if rec.rtype == wantType && rec.name == wantName {
+			if (wantType == "" || rec.rtype == wantType) && rec.name == wantName {
 				out = append(out, map[string]any{"id": id, "name": rec.name, "type": rec.rtype, "content": rec.content})
 			}
 		}
@@ -100,16 +100,17 @@ func (m *mockCloudflare) hasTXT(name string) bool {
 }
 
 type mockDNS01CA struct {
-	t          *testing.T
-	dns        *mockCloudflare
-	mu         sync.Mutex
-	nonceCount int
-	valid      bool
-	issuedDER  []byte
-	token      string
-	caKey      *ecdsa.PrivateKey
-	caCert     *x509.Certificate
-	now        time.Time
+	t             *testing.T
+	dns           *mockCloudflare
+	mu            sync.Mutex
+	nonceCount    int
+	valid         bool
+	issuedDER     []byte
+	token         string
+	caKey         *ecdsa.PrivateKey
+	caCert        *x509.Certificate
+	now           time.Time
+	currentDomain string
 }
 
 func newMockDNS01CA(t *testing.T, dns *mockCloudflare, now time.Time) *mockDNS01CA {
@@ -154,6 +155,26 @@ func (m *mockDNS01CA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(map[string]any{"status": "valid", "contact": []string{"mailto:ops@example.com"}})
 	case "/order":
+		var envelope struct {
+			Payload string `json:"payload"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&envelope)
+		payload, _ := base64.RawURLEncoding.DecodeString(envelope.Payload)
+		var orderBody struct {
+			Identifiers []struct {
+				Type  string `json:"type"`
+				Value string `json:"value"`
+			} `json:"identifiers"`
+		}
+		_ = json.Unmarshal(payload, &orderBody)
+		domain := "localhost.test"
+		if len(orderBody.Identifiers) > 0 && orderBody.Identifiers[0].Value != "" {
+			domain = orderBody.Identifiers[0].Value
+		}
+		m.mu.Lock()
+		m.currentDomain = domain
+		m.valid = false
+		m.mu.Unlock()
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"status": "pending", "authorizations": []string{m.url(r, "/authz/1")}, "finalize": m.url(r, "/finalize/1"),
@@ -165,14 +186,24 @@ func (m *mockDNS01CA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			status = "valid"
 		}
 		token := m.token
+		domain := m.currentDomain
+		if domain == "" {
+			domain = "localhost.test"
+		}
 		m.mu.Unlock()
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"status": status, "identifier": map[string]any{"type": "dns", "value": "localhost.test"},
+			"status": status, "identifier": map[string]any{"type": "dns", "value": domain},
 			"challenges": []map[string]any{{"type": "dns-01", "url": m.url(r, "/challenge/1"), "token": token, "status": status}},
 		})
 	case "/challenge/1":
-		if !m.dns.hasTXT("_acme-challenge.localhost.test") {
-			m.t.Errorf("DNS-01 TXT record missing at validation")
+		m.mu.Lock()
+		domain := m.currentDomain
+		if domain == "" {
+			domain = "localhost.test"
+		}
+		m.mu.Unlock()
+		if !m.dns.hasTXT("_acme-challenge." + domain) {
+			m.t.Errorf("DNS-01 TXT record missing at validation for %s", domain)
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}

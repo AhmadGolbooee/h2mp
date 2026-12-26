@@ -190,6 +190,37 @@ type cfRecordListOut struct {
 	Result []AddressRecord `json:"result"`
 }
 
+// NameHasRecords reports whether any DNS record already exists at the exact
+// hostname (any type). Used for panel-label collision checks before activation.
+func (p *CloudflareProvider) NameHasRecords(ctx context.Context, hostname string) (bool, error) {
+	host, err := NormalizeHostname(hostname)
+	if err != nil {
+		return false, err
+	}
+	zone, err := p.ResolveZone(ctx, host)
+	if err != nil {
+		return false, err
+	}
+	q := url.Values{}
+	q.Set("name", host)
+	q.Set("per_page", "100")
+	var out struct {
+		Result []struct {
+			Name string `json:"name"`
+			Type string `json:"type"`
+		} `json:"result"`
+	}
+	if err := p.do(ctx, http.MethodGet, "/zones/"+url.PathEscape(zone.ID)+"/dns_records?"+q.Encode(), nil, &out); err != nil {
+		return false, err
+	}
+	for _, rec := range out.Result {
+		if strings.TrimSuffix(strings.ToLower(rec.Name), ".") == host {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (p *CloudflareProvider) listAddressRecords(ctx context.Context, zoneID, name string, recordType AddressRecordType) ([]AddressRecord, error) {
 	q := url.Values{}
 	q.Set("type", string(recordType))
@@ -321,14 +352,25 @@ func CheckAddressRecordResolution(ctx context.Context, hostname string, recordTy
 		cancel()
 		if lookupErr == nil && len(addrs) > 0 {
 			if !requireContentMatch {
-				return addrs, nil
-			}
-			for _, addr := range addrs {
-				if addr.Equal(want) {
+				leaked := false
+				for _, addr := range addrs {
+					if addr.Equal(want) {
+						leaked = true
+						break
+					}
+				}
+				if !leaked {
 					return addrs, nil
 				}
+				lastErr = fmt.Errorf("%s is proxied but resolves to origin address %s", host, ip)
+			} else {
+				for _, addr := range addrs {
+					if addr.Equal(want) {
+						return addrs, nil
+					}
+				}
+				lastErr = fmt.Errorf("%s resolves to %v, want %s", host, addrs, ip)
 			}
-			lastErr = fmt.Errorf("%s resolves to %v, want %s", host, addrs, ip)
 		} else if lookupErr != nil {
 			lastErr = lookupErr
 		}

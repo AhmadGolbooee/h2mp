@@ -534,6 +534,17 @@ func (s *Service) applyOnlineObservation(ctx context.Context, scope domain.Tenan
 		if err != nil {
 			return err
 		}
+		latestObserved := time.Time{}
+		for _, old := range existing {
+			if old.ObservedAt.After(latestObserved) {
+				latestObserved = old.ObservedAt
+			}
+		}
+		if observedAt.Before(latestObserved) {
+			// Out-of-order/offline replay of an older /online snapshot must not
+			// overwrite newer authoritative state or release newer slots.
+			return nil
+		}
 		seen := map[domain.ID]bool{}
 		for uid, count := range counts {
 			seen[uid] = true
@@ -555,7 +566,7 @@ func (s *Service) applyOnlineObservation(ctx context.Context, scope domain.Tenan
 				return err
 			}
 		}
-		return nil
+		return s.reconcileInstanceConnectionReservationsTx(ctx, tx, scope, instID, counts, observedAt, now)
 	})
 }
 
@@ -984,6 +995,13 @@ func (s *Service) sweepTenant(ctx context.Context, scope domain.TenantScope, res
 		if uChanged {
 			changed = true
 		}
+	}
+	connChanged, err := s.sweepConnectionReservationsTenant(ctx, scope, now)
+	if err != nil {
+		return changed, err
+	}
+	if connChanged {
+		changed = true
 	}
 	return changed, nil
 }

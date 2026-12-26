@@ -49,7 +49,9 @@ Install flags:
   --bundle <dir>            signed release bundle directory (required; profile selects the channel)
   --public-key <file>       trusted Ed25519 release public key (required; never read from the bundle)
   --url <https://host>      panel base URL for API calls (control-plane/all-in-one TLS stage; default http://127.0.0.1:8080)
-  --hostname <fqdn>         public panel hostname for DNS+TLS
+  --hostname <fqdn>         public panel hostname for DNS+TLS (legacy single-domain mode)
+  --apex-domain <fqdn>      Hysteria2 apex domain; panel uses a random 5-char subdomain
+  --panel-label <label>     optional manual 5-char lowercase panel subdomain label
   --cf-token-env <name>     env var holding the Cloudflare API token (secrets are never accepted in argv)
   --cf-token-fd <n>         fd holding the Cloudflare API token
   --cf-base-url <url>       override the Cloudflare API endpoint (loopback test fixtures / air-gapped only)

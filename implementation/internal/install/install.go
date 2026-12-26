@@ -198,7 +198,7 @@ func prepareDirectories(opts Options, ids serviceIDs) error {
 		{opts.ConfigRoot, 0o751, 0, 0},
 		{filepath.Join(opts.ConfigRoot, "instances"), 0o750, 0, ids.hysteriaGID},
 		{filepath.Join(opts.ConfigRoot, "certs"), 0o700, 0, 0},
-		{filepath.Join(opts.ConfigRoot, "panel-tls"), 0o750, 0, ids.h2mpGID},
+		{filepath.Join(opts.ConfigRoot, "panel-tls"), 0o700, ids.h2mpUID, ids.h2mpGID},
 		{opts.AuthdRoot, 0o750, ids.authdUID, ids.h2mpGID},
 		{opts.StateRoot, 0o700, ids.h2mpUID, ids.h2mpGID},
 		{filepath.Join(opts.StateRoot, "helper"), 0o700, 0, 0},

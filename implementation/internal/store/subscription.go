@@ -26,6 +26,9 @@ type SubscriptionRepository interface {
 	GetByTokenHash(ctx context.Context, tokenHash string) (domain.Subscription, error)
 	GetActiveByUser(ctx context.Context, scope domain.TenantScope, userID domain.ID) (domain.Subscription, error)
 	List(ctx context.Context, scope domain.TenantScope, filter SubscriptionFilter) ([]domain.Subscription, error)
+	// ListAll returns every subscription for a tenant without a batch cap; used
+	// only by master-key rotation so no token ciphertext is left under the old key.
+	ListAll(ctx context.Context, scope domain.TenantScope) ([]domain.Subscription, error)
 	Update(ctx context.Context, scope domain.TenantScope, subscription domain.Subscription) error
 	Rotate(ctx context.Context, scope domain.TenantScope, id domain.ID, tokenPrefix, tokenHash string, tokenCiphertext []byte, now time.Time, expiresAt *time.Time, expectedVersion *domain.Version) (domain.Subscription, error)
 	IncrementFetch(ctx context.Context, scope domain.TenantScope, id domain.ID, now time.Time) error

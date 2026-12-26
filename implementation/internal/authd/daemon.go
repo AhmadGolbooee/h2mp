@@ -916,6 +916,7 @@ func (rt *instanceRuntime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				Allow: resp.Allow, UserID: resp.ID, Username: resp.Username,
 				CredentialKind: resp.CredentialKind, CredentialVersion: resp.CredentialVersion, Reason: resp.Reason,
 				ReservationID: resp.ReservationID, QuotaAction: resp.QuotaAction,
+				ConnectionReservationID: resp.ConnectionReservationID,
 			}
 			if decision.Allow && decision.UserID == "" {
 				decision = Decision{Reason: ReasonInternalError}
@@ -981,6 +982,7 @@ func (rt *instanceRuntime) recordAudit(decision Decision, auth, host string) {
 		decision.Reason == ReasonWrongRoute || decision.Reason == ReasonUnsupportedMediaType ||
 		decision.Reason == ReasonPayloadTooLarge || decision.Reason == ReasonQuotaExceeded ||
 		decision.Reason == ReasonAccountingGap || decision.Reason == ReasonAgentAccountingUnavailable ||
+		decision.Reason == ReasonConnectionLimitReached || decision.Reason == ReasonConnectionLimitUnavailable ||
 		decision.Reason == ReasonUserQuotaExceededStatus {
 		outcome = "denied"
 	}
@@ -989,7 +991,8 @@ func (rt *instanceRuntime) recordAudit(decision Decision, auth, host string) {
 		UserID: decision.UserID, Username: username, Outcome: outcome, Reason: decision.Reason,
 		ClientAddr: host, CredentialKind: decision.CredentialKind,
 		CredentialVersion: decision.CredentialVersion, ReservationID: decision.ReservationID,
-		QuotaAction: decision.QuotaAction, Timestamp: rt.d.nowFn().UTC(),
+		QuotaAction: decision.QuotaAction, ConnectionReservationID: decision.ConnectionReservationID,
+		Timestamp: rt.d.nowFn().UTC(),
 	}
 	rt.d.audit.enqueue(ev)
 }

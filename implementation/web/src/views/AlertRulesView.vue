@@ -29,6 +29,7 @@ const categoryHints: Record<string, string> = {
   accounting: 'Open accounting gaps count compared against threshold',
   operations: 'Failed operations count within window compared against threshold',
   security: 'Failed authentication audit events within window compared against threshold',
+  certificate_expiry: 'Certificates in inventory expiring within threshold days (default 7)',
 }
 
 async function load() {
@@ -99,7 +100,7 @@ onMounted(load)
       <div v-if="formError" class="alert-banner danger mb-3">{{ formError }}</div>
       <div class="form-grid">
         <div class="form-field"><label for="ar-name">Name</label><input id="ar-name" v-model="form.name" class="input" maxlength="100" /></div>
-        <div class="form-field"><label for="ar-cat">Category</label><select id="ar-cat" v-model="form.category" class="select"><option v-for="c in ['resource','traffic','quota','expiry','health','accounting','operations','security']" :key="c" :value="c">{{ titleCase(c) }}</option></select></div>
+        <div class="form-field"><label for="ar-cat">Category</label><select id="ar-cat" v-model="form.category" class="select"><option v-for="c in ['resource','traffic','quota','expiry','health','accounting','operations','security','certificate_expiry']" :key="c" :value="c">{{ titleCase(c) }}</option></select></div>
         <div class="form-field"><label for="ar-metric">Metric / target</label><input id="ar-metric" v-model="form.metric" class="input" maxlength="128" /></div>
         <div class="form-field"><label for="ar-cmp">Comparator</label><select id="ar-cmp" v-model="form.comparator" class="select"><option v-for="c in ['gt','gte','lt','lte','eq','neq']" :key="c" :value="c">{{ c }}</option></select></div>
         <div class="form-field"><label for="ar-threshold">Threshold</label><input id="ar-threshold" v-model.number="form.threshold" type="number" step="any" class="input" /></div>

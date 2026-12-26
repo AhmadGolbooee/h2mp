@@ -1381,6 +1381,74 @@ func (s *Service) DecideClientAuthWithDecision(ctx context.Context, instanceID, 
 			triggerSync = false
 			return nil
 		}
+		// reserveConnection enforces the per-subscription concurrent limit
+		// atomically only after all credential/user/gap/quota checks pass, so
+		// failed auth never consumes a slot.
+		reserveConnection := func() error {
+			if !resp.Allow {
+				return nil
+			}
+			sub, subErr := tx.Subscriptions().GetActiveByUser(ctx, scope, user.ID)
+			if subErr != nil {
+				if domain.IsCode(subErr, domain.ProblemNotFound) {
+					return nil
+				}
+				return subErr
+			}
+			if sub.Status != domain.SubscriptionActive || sub.MaxConcurrentConnections <= 0 {
+				return nil
+			}
+			resID, created, allowed, active, limit, resErr := s.reserveConnectionSlotTx(ctx, tx, scope, sub, user.ID, inst.ID, decisionID, now)
+			if resErr != nil {
+				return resErr
+			}
+			if !allowed {
+				// Release a quota reservation created earlier in this same
+				// transaction so denied auth leaves no booked capacity.
+				if resp.ReservationID != "" {
+					if qres, gErr := tx.Accounting().GetReservation(ctx, scope, domain.ID(resp.ReservationID)); gErr == nil && qres.Status == domain.ReservationActive {
+						qres.Status = domain.ReservationReleased
+						qres.ReleasedBytes = qres.AmountBytes
+						qres.HeldBytes = 0
+						released := now
+						qres.ResolvedAt = &released
+						qres.Resolution = "connection_limit_denied"
+						if updErr := tx.Accounting().UpdateReservation(ctx, scope, qres); updErr != nil {
+							return updErr
+						}
+					}
+				}
+				resp.Allow = false
+				resp.ID = ""
+				resp.Reason = authd.ReasonConnectionLimitReached
+				resp.ReservationID = ""
+				resp.ConnectionReservationID = ""
+				_, auditErr := s.auditTx(ctx, tx, domain.AuditAppend{
+					TenantID: &scope.TenantID, ActorType: domain.ActorSystem, ActorID: stringPtr("accounting"),
+					Action: "auth.client.concurrent_limit", ResourceType: "client_user", ResourceID: stringPtr(string(user.ID)),
+					Outcome: domain.AuditDenied, Metadata: profileAuditMetadata(map[string]any{
+						"subscription_id": string(sub.ID), "instance_id": string(inst.ID),
+						"limit": limit, "active_connections": active, "source": "auth_decision",
+					}),
+				})
+				return auditErr
+			}
+			resp.ConnectionReservationID = resID
+			if created {
+				_, auditErr := s.auditTx(ctx, tx, domain.AuditAppend{
+					TenantID: &scope.TenantID, ActorType: domain.ActorSystem, ActorID: stringPtr("accounting"),
+					Action: "auth.client.connection_reserved", ResourceType: "connection_reservation", ResourceID: stringPtr(resID),
+					Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{
+						"user_id": string(user.ID), "subscription_id": string(sub.ID), "instance_id": string(inst.ID),
+						"limit": limit, "active_connections_before": active, "source": "auth_decision",
+					}),
+				})
+				if auditErr != nil {
+					return auditErr
+				}
+			}
+			return nil
+		}
 		requested := s.cfg.QuotaReservationBytes
 		quotas, err := tx.Accounting().ListEnabledQuotasForUser(ctx, scope, user.ID, user.AccessProfileID)
 		if err != nil {
@@ -1396,7 +1464,7 @@ func (s *Service) DecideClientAuthWithDecision(ctx context.Context, instanceID, 
 				idempotencyKey = "decision:" + decisionID
 				if existing, gErr := tx.Accounting().GetReservationByIdempotency(ctx, scope, idempotencyKey); gErr == nil {
 					resp.ReservationID = string(existing.ID)
-					return nil
+					return reserveConnection()
 				} else if !domain.IsCode(gErr, domain.ProblemNotFound) {
 					return gErr
 				}
@@ -1489,7 +1557,7 @@ func (s *Service) DecideClientAuthWithDecision(ctx context.Context, instanceID, 
 					existing, gErr := tx.Accounting().GetReservationByIdempotency(ctx, scope, idempotencyKey)
 					if gErr == nil {
 						resp.ReservationID = string(existing.ID)
-						return nil
+						return reserveConnection()
 					}
 				}
 				return err
@@ -1503,9 +1571,12 @@ func (s *Service) DecideClientAuthWithDecision(ctx context.Context, instanceID, 
 					"expires_at": res.ExpiresAt.UTC().Format(time.RFC3339Nano), "source": "live",
 				}),
 			})
-			return err
+			if err != nil {
+				return err
+			}
+			return reserveConnection()
 		}
-		return nil
+		return reserveConnection()
 	})
 	if err != nil {
 		return authd.CPDecisionResponse{}, err
@@ -1536,6 +1607,8 @@ func auditActionForDecision(ev authd.DecisionEvent) string {
 		return "auth.client.malformed"
 	case authd.ReasonUnauthorizedInstance:
 		return "auth.client.unauthorized"
+	case authd.ReasonConnectionLimitReached, authd.ReasonConnectionLimitUnavailable:
+		return "auth.client.concurrent_limit"
 	case authd.ReasonDependencyUnavailable, authd.ReasonInternalError:
 		return "auth.client.error"
 	default:
@@ -1586,7 +1659,8 @@ func (s *Service) IngestAuthdAuditEvents(ctx context.Context, events []authd.Dec
 				"event_id": ev.EventID, "reason": ev.Reason, "user_id": ev.UserID,
 				"username": ev.Username, "client_addr": ev.ClientAddr,
 				"credential_kind": ev.CredentialKind, "credential_version": ev.CredentialVersion,
-				"authd_timestamp": ev.Timestamp.UTC().Format(time.RFC3339Nano),
+				"connection_reservation_id": ev.ConnectionReservationID,
+				"authd_timestamp":           ev.Timestamp.UTC().Format(time.RFC3339Nano),
 			}
 			if ev.UserID != "" {
 				// Keep resource_type instance-focused so node audit queries work;
@@ -1645,6 +1719,12 @@ func (s *Service) buildSnapshotUsersForInstance(ctx context.Context, scope domai
 				Kind: string(chosen.Kind), Version: chosen.Version, Status: string(chosen.Status),
 				ExpiresAt: chosen.ExpiresAt, VerifierType: verifierType, Verifier: chosen.LookupHash,
 			}
+		}
+		if sub, subErr := s.store.Subscriptions().GetActiveByUser(ctx, scope, u.ID); subErr == nil {
+			su.SubscriptionID = string(sub.ID)
+			su.MaxConcurrentConnections = sub.MaxConcurrentConnections
+		} else if !domain.IsCode(subErr, domain.ProblemNotFound) {
+			return nil, subErr
 		}
 		quotas, err := s.store.Accounting().ListEnabledQuotasForUser(ctx, scope, u.ID, u.AccessProfileID)
 		if err != nil {

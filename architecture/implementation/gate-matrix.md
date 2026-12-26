@@ -241,3 +241,14 @@ and `v1.0.0-m11.1` remain unchanged.
 | M12 live multi-node Agent/CP E2E on current HEAD (WSL2 systemd + isolated netns/processes) | **PASS** | Current HEAD (`963eee6`, production code same as `9dec17e`) live centralized Mode B harness + PG16.2/2-Agent/authd resilience harness PASS (enrollment/mTLS/Core E2E/crash/stop/2-Agent isolation/revocation/outage/reconnect/WAL/authd TTL/recovery); evidence `research/final-closure-evidence/m12-live/`. |
 | M12 independent-VM-level multi-node E2E (separate hypervisor VMs) | **NOT VERIFIED** | Blocker: no independent hypervisor/VM tooling available (no QEMU/VirtualBox/VMware/Hyper-V management); only WSL2 shared-kernel Ubuntu 24.04. WSL2+netns PASS is not claimed as independent VM-level. |
 | G-E01..G-E12 accepted risks | **ACCEPTED RISK (documented; owner acknowledgement pending)** | Recorded in gate matrix/known limitations; owner sign-off via G-D09/G-D12 remains pending. |
+
+## 13. Targeted verification addendum (revision 3, 2026-12-24)
+
+The independent audit's targeted-verification pass added dedicated deterministic E2E evidence; details and durations in `research/independent-full-project-audit.md` (revision 3, §3/§7.3/§13):
+
+- **M8 notifications:** `TestE2EM8NotificationWebhookDeliveryRetryDeadLetterAndAlertFlow` (`internal/app/e2e_m8_m9_test.go`, new untracked test file) — real loopback webhook sink with receiver-side HMAC verification, channel-test delivery, alert→outbox→delivery, retry/backoff → `dead_letter` after 5 attempts, no redelivery. **PASS**.
+- **M9 scheduled jobs:** `TestE2EM9ScheduledJobsLifecycleDueRunnerAndFailurePath` (same file) — validation, dry-run, lease/execute/complete with audit, due-runner under lease conflict/expiry, deterministic failure path. **PASS**.
+- **Accounting-gap fail-closed (deterministic E2E):** `TestM7OfficialCoreAccountingGapFailClosedReconcileEndToEnd` (`internal/helper/m7_accounting_gap_e2e_linux_test.go`, new untracked test file) — on real pinned Core under systemd with unprivileged authd/agent: baseline metering → deterministic `wal_corrupt` gap (WAL quarantined) → fail-closed auth denial, audited → audited gap resolution with SHA-256 evidence preserving unknown bytes → official client re-auth success. **PASS**.
+- **Regressions:** `internal/app` full suite and `-race` PASS; `internal/helper -race` PASS; M6 root suite PASS with the uncommitted test-only fix; web vitest 25/25 PASS (race-test TEMP-REVERT proof re-executed).
+
+**Gate status: unchanged.** The rows above are additional executed evidence only — no gate in §12 moves from NOT VERIFIED/DEFERRED to PASS. M12 independent-VM multi-node E2E remains **NOT VERIFIED**; the M11.1 harness PASS remains prior-campaign evidence; **Release ready: NO (`RELEASE NOT READY`) — unchanged**.

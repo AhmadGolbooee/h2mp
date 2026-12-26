@@ -170,12 +170,14 @@ func (s *Service) InstanceDiagnostics(ctx context.Context, principal *Principal,
 		out.Checks = append(out.Checks, DiagnosticCheck{ID: "congestion", Status: "pass", Title: "Congestion and bandwidth policy", Detail: strings.Join(parts, "; ") + "."})
 	}
 
-	// DNS check for the first hostname SAN.
+	// DNS check for the first concrete hostname SAN.
 	for _, san := range doc.Input.TLS.SANs {
-		if ip := net.ParseIP(san); ip == nil && strings.TrimSpace(san) != "" {
-			out.Hostname = strings.ToLower(strings.TrimSpace(san))
-			break
+		candidate := strings.ToLower(strings.TrimSpace(san))
+		if candidate == "" || net.ParseIP(candidate) != nil || strings.HasPrefix(candidate, "*.") {
+			continue
 		}
+		out.Hostname = candidate
+		break
 	}
 	if out.Hostname != "" {
 		lookupCtx, cancel := context.WithTimeout(ctx, 3*time.Second)

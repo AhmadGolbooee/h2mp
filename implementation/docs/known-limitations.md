@@ -217,3 +217,33 @@ checklist.
   master key and recovery keys, disk capacity monitoring, firewall/VPN for
   panel access, nftables at `/usr/sbin/nft`, and matching PostgreSQL client
   tools for Mode B backups.
+
+## 1.0.0-m14 domain, accounting and connection-limit boundaries
+
+- **Domain separation automation:** random 5-character panel-label allocation,
+  database and Cloudflare DNS collision checks, idempotent A/AAAA upserts,
+  separate panel/apex DNS-01 certificate validation, fail-closed atomic mapping
+  and instance apex SAN migration are covered by unit/API/mock-provider/mock-CA
+  tests and SQLite migration tests. Live public Cloudflare + Let's Encrypt
+  production/staging provisioning, real HTTP→HTTPS redirect and public
+  subscription-route acceptance were **NOT VERIFIED** in this campaign (no live
+  server/DNS mutation was performed). Existing installations require the queued
+  apex config revisions to be applied before subscription rendering succeeds;
+  rendering fails closed while the active certificate lacks the apex SAN/name.
+- **Monitoring/accounting:** active sessions are authoritative Core `/online`
+  authenticated QUIC connections (not streams); an abrupt silent client loss is
+  released by Core's QUIC idle timeout and the bounded connection lease TTL
+  (default 2 minutes, Agent poll default 5s, online freshness 30s), not
+  instantaneously. Stale/missing telemetry reports stale flags with zero live
+  session counts and never fabricates traffic. Real Core integration verified
+  auth callback/limits, `/online`/`/traffic`, WAL ingest, reconnect and Core
+  restart; a forced silent network drop against real Core was **NOT VERIFIED**.
+- **Connection limits:** limited subscriptions intentionally **fail closed
+  offline** with `connection_limit_authority_unavailable` because exact
+  cross-Interface atomic slot state requires live Control Plane authority;
+  unlimited subscriptions keep existing offline snapshot behavior. Lowering a
+  limit blocks new authentications while existing connections continue until
+  disconnect/expiry/release. PostgreSQL runtime repository/migration execution
+  for migration 0015 is **BLOCKED** in this environment (no PostgreSQL server
+  binary and `H2MP_TEST_POSTGRES_DSN` unset); SQL parity and checksum/parity
+  tests pass.

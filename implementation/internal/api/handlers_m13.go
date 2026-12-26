@@ -64,6 +64,27 @@ func (h *Handler) handleGetDNSProvider(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, provider)
 }
 
+func (h *Handler) handleUpdateDNSProvider(w http.ResponseWriter, r *http.Request) {
+	id, err := parsePathID(r)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	var req dnsProviderRequest
+	if err := decodeJSON(r, &req, true); err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	provider, err := h.svc.UpdateDNSProvider(r.Context(), principalFromContext(r.Context()), id, app.DNSProviderInput{
+		Name: req.Name, Type: req.Type, Config: req.Config, Credentials: req.Credentials,
+	})
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, provider)
+}
+
 type notificationChannelRequest struct {
 	Name        string          `json:"name"`
 	Type        string          `json:"type"`

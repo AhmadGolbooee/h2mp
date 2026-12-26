@@ -34,6 +34,7 @@ const columns: TableColumn[] = [
   { key: 'username', label: 'User' },
   { key: 'status', label: 'Status' },
   { key: 'formats', label: 'Formats' },
+  { key: 'max_concurrent_connections', label: 'Conn limit', align: 'right' },
   { key: 'expires_at', label: 'Expires' },
   { key: 'fetch_count', label: 'Fetches', align: 'right' },
   { key: 'last_fetched_at', label: 'Last fetched' },
@@ -50,7 +51,7 @@ const nativeLabels: Record<string, string> = {
   mihomo: 'Mihomo YAML (complete)',
 }
 const createOpen = ref(false)
-const createForm = ref({ user_id: '', formats: [...allFormats], expires_at: '' })
+const createForm = ref({ user_id: '', formats: [...allFormats], expires_at: '', max_concurrent_connections: 0 })
 const createError = ref('')
 const saving = ref(false)
 const secretOpen = ref(false)
@@ -123,7 +124,7 @@ function applySavedView(view: { filters: Record<string, any>; sort: string; page
 }
 function openCreate() {
   createError.value = ''
-  createForm.value = { user_id: '', formats: [...allFormats], expires_at: '' }
+  createForm.value = { user_id: '', formats: [...allFormats], expires_at: '', max_concurrent_connections: 0 }
   createOpen.value = true
 }
 async function createSubscription() {
@@ -131,7 +132,9 @@ async function createSubscription() {
   if (!createForm.value.user_id) { createError.value = 'Select a user'; return }
   saving.value = true
   try {
-    const body: any = { user_id: createForm.value.user_id, formats: createForm.value.formats }
+    const limit = Number(createForm.value.max_concurrent_connections)
+    if (!Number.isInteger(limit) || limit < 0) { createError.value = 'Max concurrent connections must be 0 (unlimited) or a positive integer'; saving.value = false; return }
+    const body: any = { user_id: createForm.value.user_id, formats: createForm.value.formats, max_concurrent_connections: limit }
     if (createForm.value.expires_at) body.expires_at = new Date(createForm.value.expires_at).toISOString()
     const result = await api.post<any>('/subscriptions', body)
     createOpen.value = false
@@ -220,6 +223,7 @@ onMounted(async () => { await loadUsers(); await load(); if (route.query.new ===
         <template #cell-username="{ row }"><router-link :to="`/users/${row.user_id}`">{{ username(row.user_id) }}</router-link></template>
         <template #cell-status="{ row }"><AppBadge :status="row.status" /></template>
         <template #cell-formats="{ row }"><span v-for="f in row.formats" :key="f" class="tag">{{ f }}</span></template>
+        <template #cell-max_concurrent_connections="{ row }"><span class="small">{{ row.max_concurrent_connections === 0 ? 'Unlimited' : row.max_concurrent_connections }}</span></template>
         <template #cell-expires_at="{ row }"><span class="small">{{ formatDate(row.expires_at) }}</span></template>
         <template #cell-fetch_count="{ row }">{{ row.fetch_count }}</template>
         <template #cell-last_fetched_at="{ row }"><span class="small muted">{{ formatRelative(row.last_fetched_at) }}</span></template>
@@ -255,6 +259,7 @@ onMounted(async () => { await loadUsers(); await load(); if (route.query.new ===
         <div class="form-field"><label for="s-user">User</label><select id="s-user" v-model="createForm.user_id" class="select"><option value="">Select user…</option><option v-for="u in users" :key="u.id" :value="u.id">{{ u.username }} ({{ u.status }})</option></select></div>
         <div class="form-field"><label>Formats</label><div class="row"><label v-for="f in allFormats" :key="f" class="checkbox-row"><input v-model="createForm.formats" type="checkbox" :value="f" />{{ f }}</label></div><span class="form-help">xray and singbox-full are complete native app-import configurations and automatically provide both Normal and Fragment links; mihomo is complete YAML. uri/clash/singbox/json remain legacy compatibility formats.</span></div>
         <div class="form-field"><label for="s-exp">Independent expiry (optional)</label><input id="s-exp" v-model="createForm.expires_at" type="datetime-local" class="input" /><span class="form-help">Omitted means no independent expiry; user expiry still applies.</span></div>
+        <div class="form-field"><label for="s-conn">Max concurrent connections (0 = unlimited)</label><input id="s-conn" v-model.number="createForm.max_concurrent_connections" type="number" min="0" step="1" class="input" /><span class="form-help">Positive values such as 1, 2, 3 or 5 cap simultaneous connections across all linked Interfaces; 0 explicitly means unlimited.</span></div>
       </div>
       <template #footer><button type="button" class="btn" @click="createOpen = false">Cancel</button><button type="button" class="btn btn-primary" :disabled="saving || createForm.formats.length === 0" @click="createSubscription">{{ saving ? 'Creating…' : 'Create subscription' }}</button></template>
     </AppModal>

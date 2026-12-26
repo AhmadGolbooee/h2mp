@@ -7,6 +7,17 @@ import (
 	"h2mp.local/h2mp/internal/domain"
 )
 
+// ConnectionReservationFilter selects connection reservations for reconciler
+// and diagnostic queries.
+type ConnectionReservationFilter struct {
+	SubscriptionID *domain.ID
+	InstanceID     *domain.ID
+	UserID         *domain.ID
+	Statuses       []string
+	ExpiresAfter   *time.Time
+	Limit          int
+}
+
 // AccountingRepository persists M7 quotas, reservations, reset markers,
 // checkpoints, online evidence, overruns and extended gaps. All multi-row
 // invariants (dedupe, quota checks, reservations) are enforced by database
@@ -56,6 +67,18 @@ type AccountingRepository interface {
 	ListOnlineSessions(ctx context.Context, scope domain.TenantScope, instanceID *domain.ID) ([]domain.OnlineSession, error)
 	SumOnlineCount(ctx context.Context, scope domain.TenantScope, userID domain.ID, instanceID *domain.ID) (int64, error)
 	LatestOnlineObservedAt(ctx context.Context, scope domain.TenantScope, userID domain.ID, instanceID *domain.ID) (*time.Time, error)
+
+	// Per-subscription concurrent connection reservations.
+	CreateConnectionReservation(ctx context.Context, scope domain.TenantScope, reservation domain.ConnectionReservation) error
+	GetConnectionReservationByDecision(ctx context.Context, scope domain.TenantScope, decisionID string) (domain.ConnectionReservation, error)
+	ListConnectionReservations(ctx context.Context, scope domain.TenantScope, filter ConnectionReservationFilter) ([]domain.ConnectionReservation, error)
+	UpdateConnectionReservation(ctx context.Context, scope domain.TenantScope, reservation domain.ConnectionReservation) error
+	CountActiveConnectionReservations(ctx context.Context, scope domain.TenantScope, subscriptionID domain.ID, now time.Time) (int64, error)
+	ReleaseConnectionReservationsForSubscription(ctx context.Context, scope domain.TenantScope, subscriptionID domain.ID, status, reason string, now time.Time) (int64, error)
+	// UsageDirectionTotalsByUserInstance totals accepted usage events for an
+	// optional user/instance over a window without mixing retained daily buckets
+	// into live windows.
+	UsageDirectionTotalsByUserInstance(ctx context.Context, scope domain.TenantScope, userID *domain.ID, instanceID *domain.ID, start, end *time.Time) ([]domain.UsageUserDirectionTotal, error)
 
 	// Offline overrun records.
 	InsertOfflineOverrun(ctx context.Context, scope domain.TenantScope, overrun domain.OfflineOverrun) (bool, error)

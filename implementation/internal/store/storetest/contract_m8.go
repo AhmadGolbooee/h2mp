@@ -123,6 +123,12 @@ func testM8Contracts(t *testing.T, env *Env) {
 	if len(all) != 3 {
 		t.Fatalf("list subscriptions=%d want 3", len(all))
 	}
+	allUnbounded, err := subs.ListAll(ctx, scope)
+	reqNoErr(t, err, "list all subscriptions")
+	reqEqual(t, len(allUnbounded), 3, "list all subscriptions")
+	otherAll, err := subs.ListAll(ctx, otherScope)
+	reqNoErr(t, err, "list all other tenant subscriptions")
+	reqEqual(t, len(otherAll), 0, "list all tenant isolation")
 	if !all[0].CreatedAt.After(all[1].CreatedAt) && all[0].CreatedAt != all[1].CreatedAt {
 		t.Fatal("list not reverse chronological")
 	}

@@ -121,8 +121,16 @@ export interface ConfigTemplate { id: string; name: string; description: string;
 export interface Subscription {
   id: string; user_id: string; access_profile_id: string; token_prefix: string; status: string; formats: string[]
   expires_at?: string | null; last_fetched_at?: string | null; fetch_count: number; rotated_at?: string | null
+  max_concurrent_connections: number
   created_at: string; updated_at: string; version: number
   url_path?: string; url_paths?: Record<string, string>
+}
+export interface ConnectionReservation {
+  id: string; subscription_id: string; user_id: string; instance_id: string; decision_id: string; source: string; status: string
+  created_at: string; expires_at: string; last_seen_at: string; released_at?: string | null; release_reason?: string
+}
+export interface SubscriptionConnections {
+  subscription_id: string; max_concurrent_connections: number; active_connections: number; reservations: ConnectionReservation[]
 }
 export interface SubscriptionSecret { subscription: Subscription; token?: string; url_path?: string; url_paths?: Record<string, string>; secret_shown?: boolean }
 export interface SubscriptionQuotaUsage {
@@ -224,6 +232,52 @@ export interface ReconciliationView {
 }
 
 export interface MonitoringSnapshot { ts: string; metrics: Record<string, number>; unsupported: string[]; duration_ms?: number; server_id?: string; stale: boolean }
+export interface LiveUserInstance {
+  instance_id: string; instance_name: string; sessions: number
+  upload_bytes_per_second: number; download_bytes_per_second: number
+  tx_bytes_window: number; rx_bytes_window: number
+}
+export interface LiveUser {
+  user_id: string; username: string; connected: boolean; sessions: number
+  upload_bytes_per_second: number; download_bytes_per_second: number
+  tx_bytes_window: number; rx_bytes_window: number; instances: LiveUserInstance[]
+}
+export interface LiveTrafficPoint { bucket_start: string; tx_bytes: number; rx_bytes: number; total_bytes: number }
+export interface InterfaceLive {
+  instance_id: string; instance_name: string; server_id: string; server_name: string; status: string
+  sampled_at: string; window_seconds: number; online_observed_at?: string | null; online_data_stale: boolean
+  connected_users: number; active_sessions: number
+  total_upload_bytes_per_second: number; total_download_bytes_per_second: number
+  tx_bytes_window: number; rx_bytes_window: number; users: LiveUser[]; history: LiveTrafficPoint[]
+}
+export interface GlobalLive {
+  sampled_at: string; window_seconds: number; online_data_stale: boolean; stale_interfaces: number
+  connected_users: number; active_sessions: number
+  total_upload_bytes_per_second: number; total_download_bytes_per_second: number
+  tx_bytes_window: number; rx_bytes_window: number
+  users: LiveUser[]; interfaces: InterfaceLive[]; history: LiveTrafficPoint[]
+}
+export interface DomainMapping {
+  tenant_id: string; apex_domain: string; panel_label: string; panel_hostname: string
+  dns_provider_id?: string | null; panel_certificate_id?: string | null; apex_certificate_id?: string | null
+  dns_addresses: string[]; verified_at?: string | null; created_at: string; updated_at: string; version: number
+}
+export interface DomainConfigurationView {
+  configured: boolean; mapping?: DomainMapping | null; panel_url?: string; apex_domain?: string; panel_hostname?: string
+}
+export interface DomainDNSRecord { hostname: string; type: string; content: string; proxied: boolean; created: boolean; existing: boolean }
+export interface DomainInstanceMigration { instance_id: string; instance_name: string; generation: number; previous_generation?: number; applied: boolean; operation_id?: string; apply_error?: string }
+export interface DomainSetupResult {
+  mapping: DomainMapping; panel_certificate: CertificateView; apex_certificate: CertificateView
+  dns_records: DomainDNSRecord[]; instance_migrations: DomainInstanceMigration[]
+}
+export interface DomainInstanceCheck { instance_id: string; instance_name: string; generation?: number; has_apex_san: boolean; certificate_ok: boolean; status: string; detail?: string }
+export interface DomainVerificationView {
+  configured: boolean; apex_domain?: string; panel_hostname?: string; panel_url?: string; subscription_url_base?: string
+  apex_dns_ok: boolean; panel_dns_ok: boolean; apex_addresses: string[]; panel_addresses: string[]; dns_errors: string[]
+  panel_certificate: CertificateView; apex_certificate: CertificateView; certificate_errors: string[]
+  instances: DomainInstanceCheck[]; valid: boolean
+}
 export interface MetricSeries { metric_name: string; points: Array<{ metric_name: string; ts: string; value: number; granularity: string }> }
 export interface MetricsQueryView { from: string; to: string; step_seconds: number; series: MetricSeries[]; stale: boolean; last_collected_at?: string }
 

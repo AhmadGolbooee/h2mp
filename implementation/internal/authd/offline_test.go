@@ -1,12 +1,64 @@
 package authd
 
 import (
+	"crypto/ed25519"
+	"strings"
 	"testing"
 	"time"
 
 	"h2mp.local/h2mp/internal/agentproto"
 	"h2mp.local/h2mp/internal/domain"
 )
+
+func TestOfflineLimitedSubscriptionFailsClosedWithoutLiveAuthority(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	tenant, instance := "tenant-1", "instance-1"
+	pepper := []byte(strings.Repeat("q", 32))
+	verifier := CredentialLookupHash(pepper, tenant, "u-limited", "userpass", 1, "limited-secret")
+	unlimitedVerifier := CredentialLookupHash(pepper, tenant, "u-unlimited", "userpass", 1, "unlimited-secret")
+	users := []SnapshotUser{
+		{
+			ID: "u-limited", Username: "limited", Status: "active", SubscriptionID: "sub-1",
+			MaxConcurrentConnections: 2,
+			Credential:               &SnapshotCredential{Kind: "userpass", Version: 1, Status: "active", VerifierType: "hmac-sha256", Verifier: verifier},
+		},
+		{
+			ID: "u-unlimited", Username: "unlimited", Status: "active",
+			Credential: &SnapshotCredential{Kind: "userpass", Version: 1, Status: "active", VerifierType: "hmac-sha256", Verifier: unlimitedVerifier},
+		},
+	}
+	payload := SnapshotPayload{
+		Format: SnapshotFormat, SnapshotID: "snap-limits", TenantID: tenant, InstanceID: instance,
+		Version: 1, IssuedAt: now, TTLSeconds: 900,
+		Policy:         SnapshotPolicy{Mode: "http", FailClosed: true, OfflineSnapshotTTLSeconds: 900},
+		VerifierPepper: CredentialPepperHex(pepper), Users: users,
+	}
+	envelope, err := SignSnapshot(priv, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache, err := NewSnapshotCache(CacheOptions{
+		InstanceID: instance, TenantID: tenant, PublicKey: pub,
+		Now: func() time.Time { return now }, Monotonic: func() time.Duration { return 0 },
+		MaxSkew: time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cache.Apply(envelope); err != nil {
+		t.Fatal(err)
+	}
+	if d := cache.Decide("limited:limited-secret"); d.Allow || d.Reason != ReasonConnectionLimitUnavailable {
+		t.Fatalf("limited subscription offline decision must fail closed: %+v", d)
+	}
+	if d := cache.Decide("unlimited:unlimited-secret"); !d.Allow || d.Reason != ReasonOK {
+		t.Fatalf("unlimited subscription offline decision=%+v", d)
+	}
+}
 
 func offlineTestPayload(user SnapshotUser, now time.Time, quotas []SnapshotQuota) SnapshotPayload {
 	return SnapshotPayload{

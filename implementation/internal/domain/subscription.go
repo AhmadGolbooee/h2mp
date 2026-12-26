@@ -113,9 +113,25 @@ type Subscription struct {
 	LastFetchedAt   *time.Time         `json:"last_fetched_at,omitempty"`
 	FetchCount      int64              `json:"fetch_count"`
 	RotatedAt       *time.Time         `json:"rotated_at,omitempty"`
-	CreatedAt       time.Time          `json:"created_at"`
-	UpdatedAt       time.Time          `json:"updated_at"`
-	Version         Version            `json:"version"`
+	// MaxConcurrentConnections is the per-subscription live connection cap
+	// shared across every Interface linked to the subscription's access
+	// profile. Zero explicitly means unlimited.
+	MaxConcurrentConnections int       `json:"max_concurrent_connections"`
+	CreatedAt                time.Time `json:"created_at"`
+	UpdatedAt                time.Time `json:"updated_at"`
+	Version                  Version   `json:"version"`
+}
+
+// MaxSubscriptionConcurrentConnectionsUpperBound bounds stored limits.
+const MaxSubscriptionConcurrentConnectionsUpperBound = 100000
+
+// ValidateMaxConcurrentConnections validates an explicit concurrent
+// connection limit: 0 means unlimited, positive integers are bounded.
+func ValidateMaxConcurrentConnections(limit int) error {
+	if limit < 0 || limit > MaxSubscriptionConcurrentConnectionsUpperBound {
+		return ValidationError("max_concurrent_connections", "must be 0 (unlimited) or between 1 and %d", MaxSubscriptionConcurrentConnectionsUpperBound)
+	}
+	return nil
 }
 
 // ParseSubscriptionFormats parses and validates the stored JSON formats array.
@@ -204,6 +220,9 @@ func (s Subscription) Validate() error {
 	}
 	if s.FetchCount < 0 {
 		return ValidationError("fetch_count", "must be non-negative")
+	}
+	if err := ValidateMaxConcurrentConnections(s.MaxConcurrentConnections); err != nil {
+		return err
 	}
 	if s.CreatedAt.IsZero() || s.UpdatedAt.IsZero() {
 		return ValidationError("timestamps", "created_at and updated_at must be set")

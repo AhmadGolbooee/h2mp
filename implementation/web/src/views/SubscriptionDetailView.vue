@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '@/api/client'
-import type { AuditEvent, Subscription, SubscriptionDiagnostics, SubscriptionUsage } from '@/api/types'
+import type { AuditEvent, Subscription, SubscriptionConnections, SubscriptionDiagnostics, SubscriptionUsage } from '@/api/types'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
@@ -24,10 +24,11 @@ const audit = ref<AuditEvent[]>([])
 const usage = ref<SubscriptionUsage | null>(null)
 const diagnostics = ref<SubscriptionDiagnostics | null>(null)
 const diagnosticsError = ref('')
+const connections = ref<SubscriptionConnections | null>(null)
 const usageUrl = computed(() => (sub.value?.url_path ? absoluteUrl(`${sub.value.url_path}/usage`) : ''))
 
 const editOpen = ref(false)
-const editForm = ref({ formats: [] as string[], expires_at: '', clear_expires_at: false })
+const editForm = ref({ formats: [] as string[], expires_at: '', clear_expires_at: false, max_concurrent_connections: 0 })
 const editError = ref('')
 
 const secretOpen = ref(false)
@@ -70,6 +71,7 @@ async function load() {
     await loadRender()
     try { usage.value = await api.get<SubscriptionUsage>(`/subscriptions/${id.value}/usage`) } catch { usage.value = null }
     try { diagnostics.value = await api.get<SubscriptionDiagnostics>(`/subscriptions/${id.value}/diagnostics`); diagnosticsError.value = '' } catch (err) { diagnostics.value = null; diagnosticsError.value = errorMessage(err) }
+    try { connections.value = await api.get<SubscriptionConnections>(`/subscriptions/${id.value}/connections`) } catch { connections.value = null }
     if (auth.can('audit:read')) {
       try { audit.value = (await api.get<{ items: AuditEvent[] }>('/audit-events', { query: { resource_type: 'subscription', resource_id: id.value, limit: 50 } })).items || [] } catch { audit.value = [] }
     }
@@ -92,13 +94,14 @@ function copyRender() { navigator.clipboard?.writeText(renderText.value).then(()
 function openEdit() {
   if (!sub.value) return
   editError.value = ''
-  editForm.value = { formats: [...sub.value.formats], expires_at: sub.value.expires_at ? new Date(sub.value.expires_at).toISOString().slice(0, 16) : '', clear_expires_at: false }
+  editForm.value = { formats: [...sub.value.formats], expires_at: sub.value.expires_at ? new Date(sub.value.expires_at).toISOString().slice(0, 16) : '', clear_expires_at: false, max_concurrent_connections: sub.value.max_concurrent_connections ?? 0 }
   editOpen.value = true
 }
 async function saveEdit() {
   if (!sub.value) return
   editError.value = ''
-  const body: any = { formats: editForm.value.formats }
+  const body: any = { formats: editForm.value.formats, max_concurrent_connections: Number(editForm.value.max_concurrent_connections) }
+  if (!Number.isInteger(body.max_concurrent_connections) || body.max_concurrent_connections < 0) { editError.value = 'Max concurrent connections must be 0 (unlimited) or a positive integer'; return }
   if (editForm.value.clear_expires_at) body.clear_expires_at = true
   else if (editForm.value.expires_at) body.expires_at = new Date(editForm.value.expires_at).toISOString()
   try {
@@ -150,7 +153,7 @@ onMounted(load)
       <div><h1>Subscription</h1><div class="page-subtitle">Metadata, token prefix, formats, rendering, QR and lifecycle history.</div></div>
       <div class="row">
         <router-link to="/subscriptions" class="btn">Back to subscriptions</router-link>
-        <button v-if="auth.can('subscription:write') && sub?.status === 'active'" type="button" class="btn" @click="openEdit">Edit formats/expiry</button>
+        <button v-if="auth.can('subscription:write') && sub?.status === 'active'" type="button" class="btn" @click="openEdit">Edit formats/expiry/limit</button>
         <button v-if="auth.can('subscription:write') && sub?.status === 'active'" type="button" class="btn" @click="rotate">Rotate &amp; show new links</button>
         <button v-if="auth.can('subscription:write') && sub?.status === 'active'" type="button" class="btn btn-danger" @click="revoke">Revoke</button>
       </div>
@@ -166,6 +169,7 @@ onMounted(load)
             <dt>Access profile</dt><dd class="mono">{{ sub.access_profile_id }}</dd>
             <dt>Token prefix</dt><dd class="mono">{{ tokenPrefix }}</dd>
             <dt>Formats</dt><dd><span v-for="f in sub.formats" :key="f" class="tag">{{ f }}</span></dd>
+            <dt>Concurrent connections</dt><dd>{{ sub.max_concurrent_connections === 0 ? 'Unlimited (0)' : sub.max_concurrent_connections }}<span v-if="connections" class="small muted"> ({{ connections.active_connections }} active)</span></dd>
             <dt>Independent expiry</dt><dd>{{ formatDateTime(sub.expires_at) }}</dd>
             <dt>Fetch count</dt><dd>{{ sub.fetch_count }}</dd>
             <dt>Last fetched</dt><dd>{{ formatDateTime(sub.last_fetched_at) }}</dd>
@@ -196,6 +200,24 @@ onMounted(load)
             </div>
           </template>
           <div v-else class="small muted">No stored URL for this legacy subscription. Use Rotate &amp; show new links to create and persist links.</div>
+        </div>
+      </div>
+
+      <div v-if="connections" class="card mt-4">
+        <div class="card-header"><h2>Concurrent connection slots</h2><span class="small muted">Shared across all linked Interfaces; failed auth never consumes a slot.</span></div>
+        <div class="card-body">
+          <div class="grid grid-3 mb-3">
+            <div class="kpi-card"><div class="kpi-label">Configured limit</div><div class="kpi-value small-title">{{ connections.max_concurrent_connections === 0 ? 'Unlimited' : connections.max_concurrent_connections }}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Active reservations</div><div class="kpi-value small-title">{{ connections.active_connections }}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Stored slot history</div><div class="kpi-value small-title">{{ connections.reservations.length }}</div></div>
+          </div>
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>Instance</th><th>Source</th><th>Status</th><th>Expires</th><th>Release reason</th></tr></thead>
+            <tbody>
+              <tr v-for="r in connections.reservations" :key="r.id"><td class="mono small">{{ r.instance_id }}</td><td>{{ r.source }}</td><td><AppBadge :tone="r.status === 'active' ? 'success' : 'warning'" :label="r.status" /></td><td class="small">{{ formatDateTime(r.expires_at) }}</td><td class="small">{{ r.release_reason || '-' }}</td></tr>
+              <tr v-if="connections.reservations.length === 0"><td colspan="5" class="table-empty">No connection reservations recorded</td></tr>
+            </tbody>
+          </table></div>
         </div>
       </div>
 
@@ -307,6 +329,7 @@ onMounted(load)
       <div class="stack-sm">
         <div class="form-field"><label>Enabled formats</label><div class="row"><label v-for="f in ['uri','clash','singbox','json','xray','singbox-full','mihomo']" :key="f" class="checkbox-row"><input v-model="editForm.formats" type="checkbox" :value="f" />{{ f }}</label></div><span class="form-help">Native formats: xray (complete Xray JSON with Cartesian BBR/Reno/Brutal/hopping variants), singbox-full (complete sing-box JSON), mihomo (complete Mihomo YAML). Legacy formats remain for compatibility with limited exact representation. Fragment aliases (xray-fragment / singbox-full-fragment) are deprecated and inert for Hysteria2 QUIC; they are not recommended or auto-selected.</span></div>
         <div class="form-field"><label for="edit-exp">Expiry</label><input id="edit-exp" v-model="editForm.expires_at" type="datetime-local" class="input" :disabled="editForm.clear_expires_at" /></div>
+        <div class="form-field"><label for="edit-conn">Max concurrent connections (0 = unlimited)</label><input id="edit-conn" v-model.number="editForm.max_concurrent_connections" type="number" min="0" step="1" class="input" /><span class="form-help">Shared atomically across every Interface linked to this subscription's access profile; positive values (for example 1, 2, 3, 5) cap active connections. 0 explicitly means unlimited.</span></div>
         <label class="checkbox-row"><input v-model="editForm.clear_expires_at" type="checkbox" /> Clear independent expiry</label>
       </div>
       <template #footer><button type="button" class="btn" @click="editOpen = false">Cancel</button><button type="button" class="btn btn-primary" :disabled="editForm.formats.length === 0" @click="saveEdit">Save changes</button></template>

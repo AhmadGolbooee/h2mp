@@ -146,7 +146,7 @@ func Doctor(ctx context.Context, opts Options) ([]Check, bool) {
 		{"config_root", opts.ConfigRoot, 0o751, 0, 0, true},
 		{"instances_dir", filepath.Join(opts.ConfigRoot, "instances"), 0o750, 0, ids.hysteriaGID, true},
 		{"certs_dir", filepath.Join(opts.ConfigRoot, "certs"), 0o700, 0, 0, true},
-		{"panel_tls_dir", filepath.Join(opts.ConfigRoot, "panel-tls"), 0o750, 0, ids.h2mpGID, true},
+		{"panel_tls_dir", filepath.Join(opts.ConfigRoot, "panel-tls"), 0o700, ids.h2mpUID, ids.h2mpGID, true},
 		{"state_root", opts.StateRoot, 0o700, ids.h2mpUID, ids.h2mpGID, true},
 		{"helper_state", filepath.Join(opts.StateRoot, "helper"), 0o700, 0, 0, true},
 		{"authd_root", opts.AuthdRoot, 0o750, ids.authdUID, ids.h2mpGID, true},

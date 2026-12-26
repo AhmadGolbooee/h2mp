@@ -22,6 +22,7 @@ const hostname = typeof window !== 'undefined' ? window.location.hostname : ''
 const instance = computed(() => instances.value[0] || null)
 const instanceId = computed(() => instance.value?.instance.id || '')
 const linkedProfile = computed(() => profiles.value.find((p) => p.instance_ids?.includes(instanceId.value)) || null)
+const linkTargetProfile = computed(() => linkedProfile.value || profiles.value.find((p) => p.is_default) || profiles.value[0] || null)
 const clientUser = computed(() => users.value.find((u) => u.status !== 'deleted') || null)
 const userSubscription = computed(() => subscriptions.value.find((s) => s.status === 'active' && clientUser.value && s.user_id === clientUser.value.id) || subscriptions.value.find((s) => s.status === 'active') || null)
 
@@ -138,10 +139,10 @@ async function applyAndStartExisting() {
 }
 
 async function linkProfile() {
-  if (!linkedProfile.value || !instanceId.value) return
+  const p = linkTargetProfile.value
+  if (!p || !instanceId.value) return
   busy.value = true; error.value = ''
   try {
-    const p = linkedProfile.value
     await api.patch(`/access-profiles/${p.id}`, {
       name: p.name, description: p.description, client_template: p.client_template,
       subscription_formats: p.subscription_formats?.length ? p.subscription_formats : ['uri', 'clash', 'singbox', 'json', 'xray', 'singbox-full', 'mihomo'],
@@ -258,7 +259,7 @@ onMounted(load)
         <div class="card-body stack-sm">
           <p class="small muted">Access profiles define the client template, subscription formats and linked instances. The default profile is created/linked automatically with a new instance.</p>
           <div v-if="linkedProfile" class="small">Linked profile: <strong>{{ linkedProfile.name }}</strong> ({{ linkedProfile.subscription_formats?.join(', ') }})</div>
-          <div v-else-if="instance && linkProfile" class="row"><button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="linkProfile">Link default profile</button></div>
+          <div v-else-if="instance && linkTargetProfile" class="row"><button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="linkProfile">Link profile “{{ linkTargetProfile.name }}”</button></div>
           <div class="row"><router-link to="/access-profiles" class="btn btn-sm">Manage access profiles</router-link></div>
         </div>
       </div>
