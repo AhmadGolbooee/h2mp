@@ -61,6 +61,8 @@ No database migration was required: ECH key material is stored inside the existi
 - `implementation/internal/api/routes.go`: documented route registered with `subscription:read`.
 - `implementation/internal/api/advanced_variants_test.go` (new): end-to-end API/server test for ECH+Gecko+hopping+Brutal, server ECH redaction/desired state, diagnostics counts/exclusions/no secrets, native config ECH/pin/hopping/gecko output, deprecated fragment alias compatibility.
 - `implementation/internal/api/native_subscriptions_test.go`: aligned Xray observatory assertion.
+- `implementation/docs/release-notes-m13.md`: added `1.0.0-m13.9` release candidate note.
+- `install.sh`: installer version/tag updated to `1.0.0-m13.9`.
 - `implementation/web/src/api/types.ts`: diagnostics TypeScript types.
 - `implementation/web/src/views/SubscriptionDetailView.vue`: variant diagnostics card (formats/exactness/deprecated/inert warnings, per-Core variants/effective settings/compatibility/warnings, excluded reasons, notes), deprecated fragment alias labels, updated format help.
 - `implementation/web/src/views/InstanceDetailView.vue`: ECH editor fields (public name, config ID, max name length, AEADs, write-only key PEM) and config load/save round-trip.
@@ -180,7 +182,7 @@ Format diagnostics mark legacy `uri`/`clash`/`singbox`/`json` as `exact_represen
 
 ## 7. Verification commands and results
 
-All commands below were run after the implementation; no live VPS/production action for this implementation-phase test section.
+All commands below were run after the implementation. After the implementation commit and report were prepared, the user explicitly authorized commit/push, release publication, and updating the VPS; those actions are recorded in Section 10.
 
 | Command | Result |
 |---|---|
@@ -215,7 +217,10 @@ Actual validator versions confirmed in WSL:
 | Race tests (clientconfig/core) | **PASS** |
 | Frontend typecheck/lint/unit/build | **PASS** |
 | Actual pinned Xray/sing-box/Mihomo validators | **PASS** |
-| Actual Hysteria Core v2.14.1 server runtime startup with ECH key file | **NOT VERIFIED** in this implementation-phase environment (key format matches pinned source and client validators accept derived config list) |
+| Signed release build (standalone + agent, reproducible double build) | **PASS** |
+| GitHub pre-release publication `v1.0.0-m13.9` | **PASS** (17 assets uploaded) |
+| VPS upgrade to `1.0.0-m13.9` (schema 14), services/health/SPA/OpenAPI checks | **PASS** |
+| Actual Hysteria Core v2.14.1 server runtime startup with ECH key file | **NOT VERIFIED** in this environment (key format matches pinned source, client validators accept derived ECH config list; existing VPS instance preserved running with existing non-ECH server config) |
 | Third-party GUI import/refresh/selector/variant selection (v2rayN/Clash Verge/Hiddify/Karing/NekoBox) | **NOT VERIFIED** |
 | Live data-plane DPI behavior of Gecko/hopping/Brutal/ECH | **NOT VERIFIED** (no live client traffic) |
 | Starifly/Exclave GUI behavior with Hysteria2 | **NOT VERIFIED** (documented as external TLS/TCP-only) |
@@ -248,3 +253,33 @@ Actual validator versions confirmed in WSL:
 - Starifly/Exclave/ByeDPI are external Android GUI tools and cannot be embedded; Gecko is H2MP's server-matched QUIC-native experimental alternative.
 - Third-party GUI import UX and real network DPI/data-plane behavior remain manual/NOT VERIFIED.
 - No schema migration was added (not needed); existing schema version 14 and forward-only migration guarantees are preserved.
+
+---
+
+## 10. Release publication and VPS update (authorized follow-up)
+
+User explicitly authorized commit/push, publishing a release, and updating the server after implementation, using the stored credentials/token directly.
+
+### 10.1 Git and release
+
+- Implementation commit: `12a04f6e2a2e3940d53997daa777d51942d40752` — pushed to `origin master`.
+- Installer version-bump commit: `fe7e8034eed1f84f3574d809efe6782e0b252f8b` — `install.sh` now targets `1.0.0-m13.9`; pushed to `origin master`.
+- Release tag: `v1.0.0-m13.9` (points to `fe7e8034eed1f84f3574d809efe6782e0b252f8b`).
+- GitHub pre-release: `https://github.com/AhmadGolbooee/h2mp/releases/tag/v1.0.0-m13.9` — 17 uploaded assets.
+- Build: clean local clone in WSL (`release-src-m139`), two independent builds (`dist-m139-a`, `dist-m139-b`), `REPRODUCIBLE`, all verify/checksum/content-separation checks exit 0, version/commit/date `1.0.0-m13.9` / `fe7e803...` / `2026-12-26T01:25:51Z`, pinned Core `v2.14.1` hash `a6890bfd...53db2` size `25313440`.
+
+Release checksums (`release-assets.sha256` staged at `D:\Project\hy\dist\release-assets-m13.9`):
+- Standalone tar: `836672c995931900057c8612bbfc4e38cab637c4e03c48773e935e18bcb42fb8` (45,891,662 bytes)
+- Agent tar: `740aef64226e2c5213e3b1841721ed27f17a14d0f207d448b529369866081be8` (36,623,794 bytes)
+- Standalone manifest: `4d1c824766aab205a2687bf5cd8533588d6266c7cdd017fd25a8af653752f7d1`; signature `9111143b8d6a8b33df3abe8f4934a80993971da4aa5953d89954a64a7f6b8670`
+- Agent manifest: `648f1d64a3be3f0294325688be6b498bcc287b56fca61ac45e675e952b3bc693`; signature `97c7f8ccafe5b251ebb725aece2de1fbe926ebc6f423ffea911f15cda54bb223`
+- `install.sh`: `4203bf08a0a6d43d916f75f8082a9cac71f3096496ef677d5ad9127c42e2d858`
+
+### 10.2 VPS update (`185.230.137.46` / `panel.jol.mom`)
+
+- Pre-state: `1.0.0-m13.7`, schema 13, all services + `h2mp-instance@edge` active, local/public health 200, Core `v2.14.1` UDP `*:443` running.
+- VPS downloaded the exact GitHub Release standalone tarball, verified SHA-256 `836672...42fb8`, verified signature with `/root/trusted-release-m13.4.pub`, then upgraded with the **new bundle helper**:
+  `"/root/h2mp-1.0.0-m13.9-linux-amd64/bin/h2mp-helper" upgrade --bundle /root/h2mp-1.0.0-m13.9-linux-amd64 --public-key /root/trusted-release-m13.4.pub --confirm --mode standalone --json`
+- Result: `upgraded 1.0.0-m13.7 -> 1.0.0-m13.9 (schema 14)`, pre-upgrade backup `/var/lib/h2mp/backups/pre-upgrade-1.0.0-m13.7-20261226T013301Z.h2mpbak`, `services_started: true`, Core hash unchanged `a6890bfd...53db2`.
+- Post-state: `h2mp-server`, `h2mp-agent`, `h2mp-authd`, `h2mp-helper`, `h2mp-instance@edge` all `active`; `h2mp-server version` and `h2mp-wizard version` = `1.0.0-m13.9`; `install.json` = version `1.0.0-m13.9`, schema 14; SQLite `schema_migrations` max 14, `installation_row=(14, '1.0.0-m13.9')`, `PRAGMA integrity_check=ok`; local/public `/healthz` = 200; listener set preserved (UDP `*:443`, loopback stats `127.0.0.1:29031`, TCP `*:443`/`*:80`/`*:8443`); `h2mp-helper doctor --json` `ok: true`; OpenAPI exposes `/api/v1/subscriptions/{id}/diagnostics`; embedded SPA serves rebuilt `SubscriptionDetailView-ukccc-Ou.js` containing `Variant diagnostics` and `InstanceDetailView-Q66MCE-M.js` containing ECH editor UI.
+- Existing VPS instance config was preserved (no server config mutation was performed by this deployment; ECH/advanced settings remain available in the editor for future revisions).
