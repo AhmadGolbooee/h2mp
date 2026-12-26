@@ -100,7 +100,18 @@ func xrayHopInterval(s renderedServer) string {
 }
 
 func xrayFinalMask(s renderedServer, v nativeVariant, fragment bool) map[string]any {
+	// Xray v26.12.22 NewFinalMask reverses the configured UDP mask list
+	// internally, and DialUDP requires the dial-handling mask (udphop) at
+	// internal index 0. Emit outer-to-inner JSON order: salamander (Gecko)
+	// first, udphop last, so the runtime order is [udphop, salamander].
 	udp := make([]any, 0, 2)
+	if s.ObfsType != "" {
+		settings := map[string]any{"password": s.ObfsPassword}
+		if s.ObfsType == "gecko" {
+			settings["packetSize"] = fmt.Sprintf("%d-%d", s.ObfsMinPacketSize, s.ObfsMaxPacketSize)
+		}
+		udp = append(udp, map[string]any{"type": "salamander", "settings": settings})
+	}
 	if v.Hop && s.hasHop() {
 		settings := map[string]any{
 			"mode":        "intervalremote",
@@ -110,13 +121,6 @@ func xrayFinalMask(s renderedServer, v nativeVariant, fragment bool) map[string]
 			settings["interval"] = interval
 		}
 		udp = append(udp, map[string]any{"type": "udphop", "settings": settings})
-	}
-	if s.ObfsType != "" {
-		settings := map[string]any{"password": s.ObfsPassword}
-		if s.ObfsType == "gecko" {
-			settings["packetSize"] = fmt.Sprintf("%d-%d", s.ObfsMinPacketSize, s.ObfsMaxPacketSize)
-		}
-		udp = append(udp, map[string]any{"type": "salamander", "settings": settings})
 	}
 	quicParams := map[string]any{}
 	switch v.Kind {
@@ -272,7 +276,11 @@ func xrayCompleteConfig(entries []nativeEntry, remarks string, aggregate bool, f
 		"dns": map[string]any{
 			"servers": []any{
 				map[string]any{"address": "https://1.1.1.1/dns-query", "tag": "remote-dns"},
-				map[string]any{"address": "1.1.1.1", "domains": directDNSDomains, "skipFallback": true},
+				// Xray's special "localhost" DNS server uses the host system
+				// resolver. It resolves the Hysteria server hostname before
+				// the tunnel exists, avoiding a bootstrap DNS loop when public
+				// DoH/UDP resolvers are blocked on the client network.
+				map[string]any{"address": "localhost", "domains": directDNSDomains, "skipFallback": true},
 			},
 			"queryStrategy": "UseIP",
 		},
@@ -586,6 +594,8 @@ func renderMihomo(servers []renderedServer) ([]byte, error) {
 	b.WriteString("  nameserver:\n")
 	b.WriteString("    - https://1.1.1.1/dns-query\n")
 	b.WriteString("    - https://8.8.8.8/dns-query\n")
+	b.WriteString("  proxy-server-nameserver:\n")
+	b.WriteString("    - system://\n")
 	b.WriteString("  fallback:\n")
 	b.WriteString("    - https://1.1.1.1/dns-query\n")
 	b.WriteString("proxies:\n")

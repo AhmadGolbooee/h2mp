@@ -602,7 +602,7 @@ func buildFormatDiagnostics() []FormatDiagnostic {
 			Format: domain.SubscriptionFormatXray, Label: "Xray JSON complete configuration",
 			ExactRepresentation: true, Deprecated: false,
 			Warnings: []VariantWarning{
-				{Code: "xray_quic_udphop_mask", Message: "Port hopping uses the pinned-source finalmask.udp udphop mask; quicParams.udpHop is absent in Xray v26.12.22."},
+				{Code: "xray_quic_udphop_mask", Message: "Port hopping uses the pinned-source finalmask.udp udphop mask; quicParams.udpHop is absent in Xray v26.12.22. H2MP emits salamander then udphop in JSON because Xray reverses the UDP mask list internally so udphop becomes the dial-handling base mask."},
 				{Code: "tls_fragment_inert_for_quic", Message: "The xray-fragment alias emits finalmask.tcp.fragment for backward compatibility only; it is deprecated and inert for Hysteria2 QUIC/UDP."},
 				external,
 			},

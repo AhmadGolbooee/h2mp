@@ -132,7 +132,14 @@ editor) and API; routine management does not require SSH/CLI.
   `server_ports: ["N:N", "start:end"]`/`hop_interval`; Mihomo
   `ports: "port1,port2,start-end"`/`hop-interval`; legacy JSON
   `port_set`/`port_ranges`). The base listen port may be included and is served
-  directly by Core.
+  directly by Core. Xray v26.12.22 reverses the configured UDP mask list
+  internally and requires the dial-handling `udphop` mask at internal index 0,
+  so H2MP emits `salamander` (Gecko) first and `udphop` last in JSON; Xray
+  base-vs-hopping configs are also validated with real Xray data-plane traffic.
+  Xray uses its special `localhost` DNS server (system resolver) to bootstrap
+  the Hysteria server hostname before the tunnel exists; Mihomo includes
+  `proxy-server-nameserver: [system://]` for the same bootstrap purpose while
+  keeping its DoH nameservers for proxied user DNS.
 
 New fields live inside the existing encrypted config revision document and flow
 unchanged through API -> Agent desired state -> Helper-rendered Hysteria YAML in

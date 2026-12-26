@@ -8,7 +8,7 @@
           "tag": "remote-dns"
         },
         {
-          "address": "1.1.1.1",
+          "address": "localhost",
           "domains": [
             "full:203.0.113.10"
           ],
@@ -211,7 +211,7 @@
           "tag": "remote-dns"
         },
         {
-          "address": "1.1.1.1",
+          "address": "localhost",
           "domains": [
             "full:203.0.113.10"
           ],
@@ -414,7 +414,7 @@
           "tag": "remote-dns"
         },
         {
-          "address": "1.1.1.1",
+          "address": "localhost",
           "domains": [
             "full:203.0.113.10"
           ],
@@ -617,7 +617,7 @@
           "tag": "remote-dns"
         },
         {
-          "address": "1.1.1.1",
+          "address": "localhost",
           "domains": [
             "full:203.0.113.10"
           ],
@@ -819,7 +819,7 @@
           "tag": "remote-dns"
         },
         {
-          "address": "1.1.1.1",
+          "address": "localhost",
           "domains": [
             "full:203.0.113.10"
           ],
@@ -1023,7 +1023,7 @@
           "tag": "remote-dns"
         },
         {
-          "address": "1.1.1.1",
+          "address": "localhost",
           "domains": [
             "full:203.0.113.10"
           ],
@@ -1082,18 +1082,18 @@
             "udp": [
               {
                 "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              },
+              {
+                "settings": {
                   "interval": "30",
                   "mode": "intervalremote",
                   "remotePorts": "20000-20010"
                 },
                 "type": "udphop"
-              },
-              {
-                "settings": {
-                  "packetSize": "512-1200",
-                  "password": "obfs-secret-2026"
-                },
-                "type": "salamander"
               }
             ]
           },
@@ -1234,7 +1234,7 @@
           "tag": "remote-dns"
         },
         {
-          "address": "1.1.1.1",
+          "address": "localhost",
           "domains": [
             "full:203.0.113.10"
           ],
@@ -1293,18 +1293,18 @@
             "udp": [
               {
                 "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              },
+              {
+                "settings": {
                   "interval": "30",
                   "mode": "intervalremote",
                   "remotePorts": "20000-20010"
                 },
                 "type": "udphop"
-              },
-              {
-                "settings": {
-                  "packetSize": "512-1200",
-                  "password": "obfs-secret-2026"
-                },
-                "type": "salamander"
               }
             ]
           },
@@ -1445,7 +1445,7 @@
           "tag": "remote-dns"
         },
         {
-          "address": "1.1.1.1",
+          "address": "localhost",
           "domains": [
             "full:203.0.113.10"
           ],
@@ -1504,18 +1504,18 @@
             "udp": [
               {
                 "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              },
+              {
+                "settings": {
                   "interval": "30",
                   "mode": "intervalremote",
                   "remotePorts": "20000-20010"
                 },
                 "type": "udphop"
-              },
-              {
-                "settings": {
-                  "packetSize": "512-1200",
-                  "password": "obfs-secret-2026"
-                },
-                "type": "salamander"
               }
             ]
           },
@@ -1656,7 +1656,7 @@
           "tag": "remote-dns"
         },
         {
-          "address": "1.1.1.1",
+          "address": "localhost",
           "domains": [
             "full:203.0.113.10"
           ],
@@ -1714,18 +1714,18 @@
             "udp": [
               {
                 "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              },
+              {
+                "settings": {
                   "interval": "30",
                   "mode": "intervalremote",
                   "remotePorts": "20000-20010"
                 },
                 "type": "udphop"
-              },
-              {
-                "settings": {
-                  "packetSize": "512-1200",
-                  "password": "obfs-secret-2026"
-                },
-                "type": "salamander"
               }
             ]
           },
@@ -1866,7 +1866,7 @@
           "tag": "remote-dns"
         },
         {
-          "address": "1.1.1.1",
+          "address": "localhost",
           "domains": [
             "full:203.0.113.10"
           ],
@@ -1926,18 +1926,18 @@
             "udp": [
               {
                 "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              },
+              {
+                "settings": {
                   "interval": "30",
                   "mode": "intervalremote",
                   "remotePorts": "20000-20010"
                 },
                 "type": "udphop"
-              },
-              {
-                "settings": {
-                  "packetSize": "512-1200",
-                  "password": "obfs-secret-2026"
-                },
-                "type": "salamander"
               }
             ]
           },
@@ -2078,7 +2078,7 @@
           "tag": "remote-dns"
         },
         {
-          "address": "1.1.1.1",
+          "address": "localhost",
           "domains": [
             "full:203.0.113.10"
           ],
@@ -2395,18 +2395,18 @@
             "udp": [
               {
                 "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              },
+              {
+                "settings": {
                   "interval": "30",
                   "mode": "intervalremote",
                   "remotePorts": "20000-20010"
                 },
                 "type": "udphop"
-              },
-              {
-                "settings": {
-                  "packetSize": "512-1200",
-                  "password": "obfs-secret-2026"
-                },
-                "type": "salamander"
               }
             ]
           },
@@ -2453,18 +2453,18 @@
             "udp": [
               {
                 "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              },
+              {
+                "settings": {
                   "interval": "30",
                   "mode": "intervalremote",
                   "remotePorts": "20000-20010"
                 },
                 "type": "udphop"
-              },
-              {
-                "settings": {
-                  "packetSize": "512-1200",
-                  "password": "obfs-secret-2026"
-                },
-                "type": "salamander"
               }
             ]
           },
@@ -2511,18 +2511,18 @@
             "udp": [
               {
                 "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              },
+              {
+                "settings": {
                   "interval": "30",
                   "mode": "intervalremote",
                   "remotePorts": "20000-20010"
                 },
                 "type": "udphop"
-              },
-              {
-                "settings": {
-                  "packetSize": "512-1200",
-                  "password": "obfs-secret-2026"
-                },
-                "type": "salamander"
               }
             ]
           },
@@ -2568,18 +2568,18 @@
             "udp": [
               {
                 "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              },
+              {
+                "settings": {
                   "interval": "30",
                   "mode": "intervalremote",
                   "remotePorts": "20000-20010"
                 },
                 "type": "udphop"
-              },
-              {
-                "settings": {
-                  "packetSize": "512-1200",
-                  "password": "obfs-secret-2026"
-                },
-                "type": "salamander"
               }
             ]
           },
@@ -2627,18 +2627,18 @@
             "udp": [
               {
                 "settings": {
+                  "packetSize": "512-1200",
+                  "password": "obfs-secret-2026"
+                },
+                "type": "salamander"
+              },
+              {
+                "settings": {
                   "interval": "30",
                   "mode": "intervalremote",
                   "remotePorts": "20000-20010"
                 },
                 "type": "udphop"
-              },
-              {
-                "settings": {
-                  "packetSize": "512-1200",
-                  "password": "obfs-secret-2026"
-                },
-                "type": "salamander"
               }
             ]
           },

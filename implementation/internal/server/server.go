@@ -222,6 +222,30 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		_ = data.Close()
 		return nil, fmt.Errorf("server: migrate database: %w", migrateErr)
 	}
+	// Keep the persisted installation metadata aligned with the live migrated
+	// schema and running build (direct deployments and startup migrations may
+	// otherwise leave installation.schema_version stale).
+	if inst, getErr := data.Installation().Get(ctx); getErr == nil {
+		liveSchema, schemaErr := data.SchemaVersion(ctx)
+		if schemaErr == nil && (inst.SchemaVersion != liveSchema || (strings.TrimSpace(cfg.Version) != "" && inst.ProductVersion != cfg.Version)) {
+			inst.SchemaVersion = liveSchema
+			if strings.TrimSpace(cfg.Version) != "" {
+				inst.ProductVersion = cfg.Version
+			}
+			if cfg.Clock != nil {
+				inst.UpdatedAt = cfg.Clock.Now().UTC()
+			} else {
+				inst.UpdatedAt = time.Now().UTC()
+			}
+			if updateErr := data.Installation().Update(ctx, inst); updateErr != nil {
+				_ = data.Close()
+				return nil, fmt.Errorf("server: update installation metadata: %w", updateErr)
+			}
+		}
+	} else if !domain.IsCode(getErr, domain.ProblemNotFound) {
+		_ = data.Close()
+		return nil, fmt.Errorf("server: read installation metadata: %w", getErr)
+	}
 	appCfg := cfg.AppConfig
 	if appCfg.PasswordParams == (crypto.PasswordParams{}) {
 		appCfg = app.DefaultConfig()

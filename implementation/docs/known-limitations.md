@@ -244,6 +244,48 @@ checklist.
   unlimited subscriptions keep existing offline snapshot behavior. Lowering a
   limit blocks new authentications while existing connections continue until
   disconnect/expiry/release. PostgreSQL runtime repository/migration execution
-  for migration 0015 is **BLOCKED** in this environment (no PostgreSQL server
-  binary and `H2MP_TEST_POSTGRES_DSN` unset); SQL parity and checksum/parity
-  tests pass.
+  for migration 0015 was **BLOCKED** in the M14 build environment (no
+  PostgreSQL server binary); post-deployment remediation provisioned an
+  isolated PostgreSQL 16 cluster and executed the migration chain and runtime
+  integration tests (see `research/m14-post-deployment-remediation-report.md`).
+
+## Post-deployment remediation (1.0.0-m14 build, schema 16)
+
+- **Arbitrary UDP Port Sets:** migration `0016_hopping_port_sets` adds
+  `hopping_profiles.port_set` and backfills existing range profiles. Port sets
+  accept individual ports, inclusive ranges, and combinations, normalize
+  duplicates/overlaps, allow the base listen port (served directly by Core),
+  and create one managed redirect rule per non-base contiguous interval.
+  Redirect rules carry `iifname != "lo"` so loopback services such as
+  systemd-resolved on 127.0.0.53/54:53 are never hijacked.
+- **Firewall boot restore:** the Helper persists the last successfully applied
+  desired `inet h2mp` script (`/var/lib/h2mp/helper/firewall/desired.json`,
+  root-only, digest/shape validated) and restores it on startup when the
+  runtime table is absent after a reboot. Unrelated tables are never touched.
+- **Client format data-plane fixes:** Xray FinalMask UDP mask order is emitted
+  as `salamander`, then `udphop` (Xray reverses internally; both base and
+  hopping/Brutal configs verified with real Xray traffic), Xray server-hostname
+  bootstrap uses the special `localhost` system DNS server, and Mihomo adds
+  `proxy-server-nameserver: [system://]` so the proxy server hostname resolves
+  even when public DoH is blocked. Official Hysteria URI multi-port host syntax
+  is supported by the pinned Hysteria fork parser; third-party URI importers
+  using a standard RFC 3986 parser may reject comma/range ports, so native
+  formats are recommended for sing-box/Xray/Mihomo clients.
+- **Brutal activation:** server `bandwidth.up_mbps`/`down_mbps` and access
+  profile `bandwidth_up_mbps`/`bandwidth_down_mbps` are explicit operator
+  inputs; H2MP never guesses rates. On the test VPS, conservative measured
+  values (client up 20 / down 30 Mbps; server up 30 / down 20 Mbps with
+  `ignoreClientBandwidth=false`) were applied and verified negotiated
+  (`tx=3750000` bytes/s in Core connect logs). Brutal throughput is bounded by
+  the configured rates and Gecko overhead and is not guaranteed higher than
+  BBR/Salamander/Gecko paths on loss-free links; measure in the target network.
+- **UDP/53 candidate port:** server redirect rules/host listeners are safe
+  (loopback excluded), but inbound UDP/53 may be blocked by a hosting provider
+  or test network path; per-candidate reachability must be verified from the
+  intended client networks and failed/blocked candidates excluded from active
+  Port Sets or reported as failures.
+- **Acceptance boundaries:** GUI client handshakes, full host reboot,
+  PostgreSQL runtime, live offline restore cutover and forced abrupt-loss
+  lease expiry were exercised during post-deployment remediation as documented
+  in the remediation report; live cutover requires an explicit maintenance
+  window and remains a separate owner-approved operation.

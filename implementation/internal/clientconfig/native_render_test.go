@@ -151,9 +151,15 @@ func TestNativeRenderCuratedVariantsAndSafety(t *testing.T) {
 		if len(udp) == 0 {
 			t.Fatalf("xray variant %s missing obfs finalmask", tag)
 		}
-		obfsMask := udp[len(udp)-1].(map[string]any)
-		if obfsMask["type"] != "salamander" {
-			t.Fatalf("xray gecko must use salamander mask with packetSize: %+v", obfsMask)
+		var obfsMask map[string]any
+		for _, rawMask := range udp {
+			mask := rawMask.(map[string]any)
+			if mask["type"] == "salamander" {
+				obfsMask = mask
+			}
+		}
+		if obfsMask == nil {
+			t.Fatalf("xray gecko must use salamander mask with packetSize: %+v", udp)
 		}
 		obfsSettings := obfsMask["settings"].(map[string]any)
 		if obfsSettings["password"] != "obfs-secret-2026" || obfsSettings["packetSize"] != "512-1200" {
@@ -186,10 +192,28 @@ func TestNativeRenderCuratedVariantsAndSafety(t *testing.T) {
 	if _, ok := xray["observatory"]; !ok {
 		t.Fatalf("xray missing observatory")
 	}
-	if _, ok := xray["dns"]; !ok {
+	xrayDNS, ok := xray["dns"].(map[string]any)
+	if !ok {
 		t.Fatalf("xray missing dns")
 	}
-	// Hopping variant carries the exact server range and interval.
+	hasSystemBootstrap := false
+	for _, rawServer := range xrayDNS["servers"].([]any) {
+		srv := rawServer.(map[string]any)
+		if srv["address"] == "localhost" {
+			domains, _ := srv["domains"].([]any)
+			for _, d := range domains {
+				if d == "full:203.0.113.10" {
+					hasSystemBootstrap = true
+				}
+			}
+		}
+	}
+	if !hasSystemBootstrap {
+		t.Fatalf("xray missing system-DNS bootstrap server for server hostname: %+v", xrayDNS)
+	}
+	// Hopping variant carries the exact server range and interval. Xray
+	// reverses the JSON UDP mask list internally, so udphop must be emitted
+	// after salamander to become the dial-handling base mask at runtime.
 	hopFound := false
 	for _, raw := range outbounds {
 		ob := raw.(map[string]any)
@@ -197,7 +221,10 @@ func TestNativeRenderCuratedVariantsAndSafety(t *testing.T) {
 			continue
 		}
 		udp := ob["streamSettings"].(map[string]any)["finalmask"].(map[string]any)["udp"].([]any)
-		hopMask := udp[0].(map[string]any)
+		if len(udp) != 2 || udp[0].(map[string]any)["type"] != "salamander" || udp[1].(map[string]any)["type"] != "udphop" {
+			t.Fatalf("xray hopping mask order must be salamander,udphop: %+v", udp)
+		}
+		hopMask := udp[len(udp)-1].(map[string]any)
 		if hopMask["type"] != "udphop" {
 			t.Fatalf("xray hopping mask=%+v", hopMask)
 		}
@@ -349,6 +376,11 @@ func TestNativeRenderCuratedVariantsAndSafety(t *testing.T) {
 	}
 	if mihomo["dns"] == nil || mihomo["rules"] == nil {
 		t.Fatalf("mihomo missing dns/rules")
+	}
+	mihomoDNS := mihomo["dns"].(map[string]any)
+	proxyNS, _ := mihomoDNS["proxy-server-nameserver"].([]any)
+	if len(proxyNS) != 1 || proxyNS[0] != "system://" {
+		t.Fatalf("mihomo missing system proxy-server-nameserver bootstrap: %+v", mihomoDNS)
 	}
 }
 

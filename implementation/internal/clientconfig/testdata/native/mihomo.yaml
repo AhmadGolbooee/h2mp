@@ -18,6 +18,8 @@ dns:
   nameserver:
     - https://1.1.1.1/dns-query
     - https://8.8.8.8/dns-query
+  proxy-server-nameserver:
+    - system://
   fallback:
     - https://1.1.1.1/dns-query
 proxies:
