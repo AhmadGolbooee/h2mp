@@ -195,7 +195,7 @@ func TestCartesianConditionalDimensions(t *testing.T) {
 			break
 		}
 	}
-	if hop.Effective.Hopping.Mode != "random" || hop.Effective.Hopping.MinIntervalSeconds != 15 || hop.Effective.Hopping.MaxIntervalSeconds != 45 || hop.Effective.Hopping.PortRange != "20000-20010" {
+	if hop.Effective.Hopping.Mode != "random" || hop.Effective.Hopping.MinIntervalSeconds != 15 || hop.Effective.Hopping.MaxIntervalSeconds != 45 || hop.Effective.Hopping.PortRange != "20000-20010" || hop.Effective.Hopping.PortSet != "20000-20010" || len(hop.Effective.Hopping.PortRanges) != 1 || hop.Effective.Hopping.PortRanges[0] != "20000-20010" {
 		t.Fatalf("random hopping effective=%+v", hop.Effective.Hopping)
 	}
 	body, _, err := Render(in)

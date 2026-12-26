@@ -184,6 +184,11 @@ func Compile(rules FirewallRules) (string, error) {
 
 func compileRule(rule FirewallRule) string {
 	var parts []string
+	if rule.Action == "redirect" {
+		// Inbound client traffic is redirected; local loopback traffic (for
+		// example systemd-resolved on 127.0.0.53:53) must never be hijacked.
+		parts = append(parts, `iifname != "lo"`)
+	}
 	if rule.SourcePrefix != "" {
 		prefix, _ := netip.ParsePrefix(rule.SourcePrefix)
 		if prefix.Addr().Is4() {

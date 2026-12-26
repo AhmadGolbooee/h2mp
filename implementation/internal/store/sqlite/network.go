@@ -545,7 +545,7 @@ func (r firewallStateRepo) Upsert(ctx context.Context, scope domain.TenantScope,
 
 // --- hopping profiles ---
 
-const hoppingColumns = `id, tenant_id, server_id, instance_id, name, protocol, port_start, port_end, interval_mode, interval_seconds, min_interval_seconds, max_interval_seconds, enabled, status, version, last_error, applied_at, last_snapshot_id, created_at, updated_at, deleted_at`
+const hoppingColumns = `id, tenant_id, server_id, instance_id, name, protocol, port_set, port_start, port_end, interval_mode, interval_seconds, min_interval_seconds, max_interval_seconds, enabled, status, version, last_error, applied_at, last_snapshot_id, created_at, updated_at, deleted_at`
 
 func scanHopping(row interface{ Scan(...any) error }) (domain.HoppingProfile, error) {
 	var p domain.HoppingProfile
@@ -554,7 +554,7 @@ func scanHopping(row interface{ Scan(...any) error }) (domain.HoppingProfile, er
 	var enabled int
 	var lastErr sql.NullString
 	var created, updated string
-	if err := row.Scan(&p.ID, &p.TenantID, &p.ServerID, &p.InstanceID, &p.Name, &p.Protocol, &p.PortStart, &p.PortEnd, &p.IntervalMode, &interval, &minInt, &maxInt, &enabled, &p.Status, &p.Version, &lastErr, &applied, &lastSnapshot, &created, &updated, &deleted); err != nil {
+	if err := row.Scan(&p.ID, &p.TenantID, &p.ServerID, &p.InstanceID, &p.Name, &p.Protocol, &p.PortSet, &p.PortStart, &p.PortEnd, &p.IntervalMode, &interval, &minInt, &maxInt, &enabled, &p.Status, &p.Version, &lastErr, &applied, &lastSnapshot, &created, &updated, &deleted); err != nil {
 		return p, store.MapError(err)
 	}
 	p.LastSnapshotID = lastSnapshot.String
@@ -592,9 +592,9 @@ func (r hoppingRepo) Create(ctx context.Context, scope domain.TenantScope, p dom
 		return domain.ValidationError("tenant_id", "hopping tenant mismatch")
 	}
 	_, err := r.s.q().ExecContext(ctx, `INSERT INTO hopping_profiles
-		(id, tenant_id, server_id, instance_id, name, protocol, port_start, port_end, interval_mode, interval_seconds, min_interval_seconds, max_interval_seconds, enabled, status, version, last_error, applied_at, last_snapshot_id, created_at, updated_at, deleted_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		string(p.ID), string(scope.TenantID), string(p.ServerID), string(p.InstanceID), p.Name, p.Protocol, p.PortStart, p.PortEnd, p.IntervalMode,
+		(id, tenant_id, server_id, instance_id, name, protocol, port_set, port_start, port_end, interval_mode, interval_seconds, min_interval_seconds, max_interval_seconds, enabled, status, version, last_error, applied_at, last_snapshot_id, created_at, updated_at, deleted_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(p.ID), string(scope.TenantID), string(p.ServerID), string(p.InstanceID), p.Name, p.Protocol, p.PortSet, p.PortStart, p.PortEnd, p.IntervalMode,
 		nullableInt(p.IntervalSeconds), nullableInt(p.MinIntervalSeconds), nullableInt(p.MaxIntervalSeconds), boolInt(p.Enabled), p.Status, p.Version, nullString(p.LastError), nullableTime(p.AppliedAt), nullString(p.LastSnapshotID), formatTS(p.CreatedAt), formatTS(p.UpdatedAt), nullableTime(p.DeletedAt))
 	return store.MapError(err)
 }
@@ -643,8 +643,8 @@ func (r hoppingRepo) Update(ctx context.Context, scope domain.TenantScope, p dom
 	if err := scope.Validate(); err != nil {
 		return err
 	}
-	res, err := r.s.q().ExecContext(ctx, `UPDATE hopping_profiles SET name=?, protocol=?, port_start=?, port_end=?, interval_mode=?, interval_seconds=?, min_interval_seconds=?, max_interval_seconds=?, enabled=?, status=?, version=?, last_error=?, applied_at=?, last_snapshot_id=?, updated_at=?, deleted_at=? WHERE tenant_id=? AND id=?`,
-		p.Name, p.Protocol, p.PortStart, p.PortEnd, p.IntervalMode, nullableInt(p.IntervalSeconds), nullableInt(p.MinIntervalSeconds), nullableInt(p.MaxIntervalSeconds), boolInt(p.Enabled), p.Status, p.Version, nullString(p.LastError), nullableTime(p.AppliedAt), nullString(p.LastSnapshotID), formatTS(p.UpdatedAt), nullableTime(p.DeletedAt), string(scope.TenantID), string(p.ID))
+	res, err := r.s.q().ExecContext(ctx, `UPDATE hopping_profiles SET name=?, protocol=?, port_set=?, port_start=?, port_end=?, interval_mode=?, interval_seconds=?, min_interval_seconds=?, max_interval_seconds=?, enabled=?, status=?, version=?, last_error=?, applied_at=?, last_snapshot_id=?, updated_at=?, deleted_at=? WHERE tenant_id=? AND id=?`,
+		p.Name, p.Protocol, p.PortSet, p.PortStart, p.PortEnd, p.IntervalMode, nullableInt(p.IntervalSeconds), nullableInt(p.MinIntervalSeconds), nullableInt(p.MaxIntervalSeconds), boolInt(p.Enabled), p.Status, p.Version, nullString(p.LastError), nullableTime(p.AppliedAt), nullString(p.LastSnapshotID), formatTS(p.UpdatedAt), nullableTime(p.DeletedAt), string(scope.TenantID), string(p.ID))
 	if err != nil {
 		return store.MapError(err)
 	}

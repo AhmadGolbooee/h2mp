@@ -698,6 +698,10 @@ func (s *Service) subscriptionInstancesTx(ctx context.Context, tx store.Store, s
 			ci.CertificateTrusted = true
 		}
 		if hop, hopErr := tx.Hopping().GetActiveForInstance(ctx, scope, inst.ID); hopErr == nil && hop.Enabled && hop.Status == "active" {
+			ci.HopPortSet = hop.PortSet
+			if ci.HopPortSet == "" && hop.PortStart >= 1 && hop.PortEnd >= hop.PortStart {
+				ci.HopPortSet = domain.PortSetFromRange(hop.PortStart, hop.PortEnd)
+			}
 			ci.HopPortStart = hop.PortStart
 			ci.HopPortEnd = hop.PortEnd
 			if hop.IntervalMode == "fixed" && hop.IntervalSeconds != nil {

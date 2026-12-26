@@ -134,7 +134,7 @@ function effectiveSummary(e: any): string {
   else if (e.congestion === 'brutal') parts.push(`Brutal ${e.brutal?.up_mbps || 0}/${e.brutal?.down_mbps || 0} Mbps`)
   if (e.hopping?.enabled) {
     const iv = e.hopping.mode === 'random' ? `${e.hopping.min_interval_seconds}-${e.hopping.max_interval_seconds}s` : `${e.hopping.interval_seconds || 0}s`
-    parts.push(`hop ${e.hopping.port_range} @ ${iv}`)
+    parts.push(`hop ${e.hopping.port_set || e.hopping.port_range} @ ${iv}`)
   }
   if (e.obfs?.type && e.obfs.type !== 'none') {
     parts.push(e.obfs.type === 'gecko' ? `gecko ${e.obfs.min_packet_size}-${e.obfs.max_packet_size}` : e.obfs.type)

@@ -19,7 +19,7 @@ const busy = ref(false)
 const formError = ref('')
 const editOpen = ref(false)
 const editing = ref<HoppingProfile | null>(null)
-const form = ref<any>({ name: '', instance_id: '', port_start: 20000, port_end: 20100, interval_mode: 'fixed', interval_seconds: 30, min_interval_seconds: 15, max_interval_seconds: 45, enabled: true })
+const form = ref<any>({ name: '', instance_id: '', port_set: '20000-20100', interval_mode: 'fixed', interval_seconds: 30, min_interval_seconds: 15, max_interval_seconds: 45, enabled: true })
 const previewOpen = ref(false)
 const preview = ref<HoppingPreview | null>(null)
 
@@ -45,18 +45,21 @@ async function load() {
 }
 function openCreate() {
   editing.value = null; formError.value = ''
-  form.value = { name: '', instance_id: instances.value[0]?.instance.id || '', port_start: 20000, port_end: 20100, interval_mode: 'fixed', interval_seconds: 30, min_interval_seconds: 15, max_interval_seconds: 45, enabled: true }
+  form.value = { name: '', instance_id: instances.value[0]?.instance.id || '', port_set: '20000-20100', interval_mode: 'fixed', interval_seconds: 30, min_interval_seconds: 15, max_interval_seconds: 45, enabled: true }
   editOpen.value = true
+}
+function profilePortSet(p: HoppingProfile) {
+  return p.port_set || (p.port_start === p.port_end ? String(p.port_start) : `${p.port_start}-${p.port_end}`)
 }
 function openEdit(p: HoppingProfile) {
   editing.value = p; formError.value = ''
-  form.value = { name: p.name, instance_id: p.instance_id, port_start: p.port_start, port_end: p.port_end, interval_mode: p.interval_mode, interval_seconds: p.interval_seconds ?? 30, min_interval_seconds: p.min_interval_seconds ?? 15, max_interval_seconds: p.max_interval_seconds ?? 45, enabled: p.enabled }
+  form.value = { name: p.name, instance_id: p.instance_id, port_set: profilePortSet(p), interval_mode: p.interval_mode, interval_seconds: p.interval_seconds ?? 30, min_interval_seconds: p.min_interval_seconds ?? 15, max_interval_seconds: p.max_interval_seconds ?? 45, enabled: p.enabled }
   editOpen.value = true
 }
 async function save() {
   formError.value = ''; busy.value = true
   try {
-    const body: any = { name: form.value.name, instance_id: form.value.instance_id, port_start: Number(form.value.port_start), port_end: Number(form.value.port_end), interval_mode: form.value.interval_mode, enabled: form.value.enabled }
+    const body: any = { name: form.value.name, instance_id: form.value.instance_id, port_set: form.value.port_set, interval_mode: form.value.interval_mode, enabled: form.value.enabled }
     if (form.value.interval_mode === 'fixed') body.interval_seconds = Number(form.value.interval_seconds)
     else { body.min_interval_seconds = Number(form.value.min_interval_seconds); body.max_interval_seconds = Number(form.value.max_interval_seconds) }
     if (editing.value) await api.patch(`/hopping-profiles/${editing.value.id}`, body)
@@ -69,13 +72,13 @@ async function openPreview(p: HoppingProfile) {
   catch (err) { ui.error('Preview failed', errorMessage(err)) }
 }
 async function apply(p: HoppingProfile) {
-  const ok = await ui.confirm({ title: 'Apply hopping profile', message: `Apply ${p.name} (UDP ${p.port_start}–${p.port_end})?`, resource: instanceName(p.instance_id), impact: 'Reserves the UDP range, creates a managed redirect rule in inet h2mp and applies it through the Agent/Helper with snapshot/rollback. Client subscriptions include the range only after apply succeeds.', danger: true, confirmLabel: 'Apply hopping' })
+  const ok = await ui.confirm({ title: 'Apply hopping profile', message: `Apply ${p.name} (UDP ${profilePortSet(p)})?`, resource: instanceName(p.instance_id), impact: 'Reserves the non-base UDP ports, creates managed redirect rules in inet h2mp and applies them through the Agent/Helper with snapshot/rollback. The base listen port is served directly by Core. Client subscriptions include the port set only after apply succeeds.', danger: true, confirmLabel: 'Apply hopping' })
   if (!ok) return
   busy.value = true
   try {
     const task = await api.post<OperationAccepted>(`/hopping-profiles/${p.id}/apply`, { confirm: true })
     const op = await waitTask(task)
-    if (op?.status === 'succeeded') ui.success('Hopping applied', 'Managed redirect verified by Helper; client configs now include the range.')
+    if (op?.status === 'succeeded') ui.success('Hopping applied', 'Managed redirects verified by Helper; client configs now include the port set.')
     else ui.warning('Hopping apply failed/pending', op?.error_message || 'Check operations history')
     await load()
   } catch (err) { ui.error('Apply failed', errorMessage(err)) } finally { busy.value = false }
@@ -119,20 +122,20 @@ onMounted(load)
 <template>
   <div>
     <div class="page-header">
-      <div><h1>Port hopping</h1><div class="page-subtitle">Official Hysteria 2 UDP port-hopping profiles. The Core listens on one base port; the Helper redirects the configured range inside inet h2mp; clients receive the range/interval in validated formats.</div></div>
+      <div><h1>Port hopping</h1><div class="page-subtitle">Official Hysteria 2 UDP port-hopping profiles. The Core listens on one base port; the Helper redirects every other configured port inside inet h2mp; clients receive the exact port set/interval in validated formats.</div></div>
       <div class="row"><button type="button" class="btn" :disabled="loading" @click="load">Refresh</button><button v-if="auth.can('firewall:write')" type="button" class="btn btn-primary" @click="openCreate">New hopping profile</button></div>
     </div>
     <div v-if="error" class="alert-banner danger mb-3">{{ error }}</div>
-    <div class="card mb-4"><div class="card-body small muted">Official pinned Core v2.14.1 client behavior: <span class="mono">server: host:start-end</span> (or list) with <span class="mono">transport.udp.hopInterval</span> or <span class="mono">minHopInterval</span>/<span class="mono">maxHopInterval</span> (minimum 5s, default 30s). H2MP deliberately does not let the Core process manage host firewall rules; the Helper-owned redirect is the official manual DNAT/redirect equivalent. URI output can encode the port range but not a custom hop interval; Clash/sing-box/JSON formats include validated hopping fields.</div></div>
+    <div class="card mb-4"><div class="card-body small muted">Official pinned Core v2.14.1 client behavior: <span class="mono">server: host:443,8443,2053-2096</span> (comma-separated ports/ranges) with <span class="mono">transport.udp.hopInterval</span> or <span class="mono">minHopInterval</span>/<span class="mono">maxHopInterval</span> (minimum 5s, default 30s). H2MP deliberately does not let the Core process manage host firewall rules; the Helper-owned nftables redirect is the official manual DNAT/redirect equivalent. The instance base listen port may be included in the set and is served directly by Core; only other ports get redirect rules. sing-box/Mihomo/Xray/URI each use their own exact port-set syntax. URI output can encode the port set but not a custom hop interval; Clash/sing-box/JSON formats include validated hopping fields.</div></div>
     <AppSkeleton v-if="loading && profiles.length === 0" :rows="4" />
     <div v-else class="card">
       <div class="table-wrap"><table class="table">
-        <thead><tr><th>Name</th><th>Instance</th><th>UDP range</th><th>Interval</th><th>Status</th><th>Applied</th><th>Last snapshot</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Name</th><th>Instance</th><th>UDP port set</th><th>Interval</th><th>Status</th><th>Applied</th><th>Last snapshot</th><th>Actions</th></tr></thead>
         <tbody>
           <tr v-for="p in profiles" :key="p.id">
             <td><div class="strong">{{ p.name }}</div><div class="small muted">v{{ p.version }} {{ p.enabled ? 'enabled' : 'disabled' }}</div></td>
             <td class="small">{{ instanceName(p.instance_id) }}</td>
-            <td class="mono small">{{ p.port_start }}–{{ p.port_end }}</td>
+            <td class="mono small">{{ profilePortSet(p) }}</td>
             <td class="small">{{ intervalLabel(p) }}</td>
             <td><AppBadge :status="p.status" /><div v-if="p.last_error" class="small text-danger">{{ p.last_error }}</div></td>
             <td class="small muted">{{ p.applied_at ? formatRelative(p.applied_at) : 'never' }}</td>
@@ -146,10 +149,10 @@ onMounted(load)
               <button v-if="auth.can('firewall:write')" type="button" class="btn btn-sm btn-danger" @click="remove(p)">Delete</button>
             </div></td>
           </tr>
-          <tr v-if="profiles.length === 0"><td colspan="8" class="table-empty">No hopping profiles yet. Create one with a range outside the instance base port, preview, then apply.</td></tr>
+          <tr v-if="profiles.length === 0"><td colspan="8" class="table-empty">No hopping profiles yet. Create one with individual ports and/or ranges (for example 443,8443,2053-2096), preview, then apply.</td></tr>
         </tbody>
       </table></div>
-      <div class="card-body small muted">Range validation: UDP only, 1–65535, start ≤ end, at most 4096 ports, interval ≥5s (fixed or min/max random). Conflicts with active allocations/base port are rejected before any host mutation. All changes are audited; apply uses the DB-backed operations engine with Agent/Helper snapshot/rollback.</div>
+      <div class="card-body small muted">Port Set validation: UDP only, ports 1–65535, individual ports and inclusive ranges separated by commas, duplicates/overlaps normalized, at most 4096 unique ports, interval ≥5s (fixed or min/max random). Including the instance base listen port is allowed (served directly by Core); other ports are redirected by Helper-managed rules. Conflicts with active allocations are rejected before host mutation. All changes are audited; apply uses the DB-backed operations engine with Agent/Helper snapshot/rollback.</div>
     </div>
 
     <AppModal :open="editOpen" :title="editing ? 'Edit hopping profile' : 'New hopping profile'" size="md" @close="editOpen = false">
@@ -157,8 +160,7 @@ onMounted(load)
       <div class="form-grid">
         <div class="form-field"><label for="hop-name">Name</label><input id="hop-name" v-model="form.name" class="input" maxlength="100" /></div>
         <div class="form-field"><label for="hop-instance">Instance</label><select id="hop-instance" v-model="form.instance_id" class="select" :disabled="!!editing"><option v-for="i in instances" :key="i.instance.id" :value="i.instance.id">{{ i.instance.name }} ({{ i.instance.status }})</option></select></div>
-        <div class="form-field"><label for="hop-start">UDP port start</label><input id="hop-start" v-model.number="form.port_start" type="number" min="1" max="65535" class="input" /></div>
-        <div class="form-field"><label for="hop-end">UDP port end</label><input id="hop-end" v-model.number="form.port_end" type="number" min="1" max="65535" class="input" /></div>
+        <div class="form-field"><label for="hop-ports">UDP port set (individual ports and ranges)</label><input id="hop-ports" v-model.trim="form.port_set" class="input mono" placeholder="443,8443,2053-2096" /><span class="form-help">Comma-separated individual ports and inclusive ranges. Example: 443,8443,2053,2083,2087,2096,80,8080. Duplicates are removed; the base listen port may be included and is served directly by Core.</span></div>
         <div class="form-field"><label for="hop-mode">Interval mode</label><select id="hop-mode" v-model="form.interval_mode" class="select"><option value="fixed">Fixed hopInterval</option><option value="random">Random minHopInterval/maxHopInterval</option></select></div>
         <div v-if="form.interval_mode === 'fixed'" class="form-field"><label for="hop-sec">Interval seconds (≥5)</label><input id="hop-sec" v-model.number="form.interval_seconds" type="number" min="5" max="86400" class="input" /></div>
         <template v-else>
@@ -174,7 +176,8 @@ onMounted(load)
       <div v-if="preview" class="stack-sm">
         <dl class="kv-list">
           <dt>Instance</dt><dd>{{ preview.instance_name }} · Core base port {{ preview.base_port }}</dd>
-          <dt>UDP range</dt><dd class="mono">{{ preview.port_range }}</dd>
+          <dt>UDP port set</dt><dd class="mono">{{ preview.port_set || preview.port_range }}</dd>
+          <dt>Redirected ports</dt><dd class="mono">{{ preview.redirect_ports || 'none (base port only)' }}</dd>
           <dt>Interval</dt><dd>{{ preview.interval }}</dd>
           <dt>Allocation</dt><dd>{{ preview.allocation }}</dd>
           <dt>Firewall</dt><dd>{{ preview.firewall_action }}</dd>

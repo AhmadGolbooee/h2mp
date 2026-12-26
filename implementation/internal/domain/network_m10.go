@@ -168,12 +168,17 @@ type PortAllocation struct {
 // HoppingProfile is a validated Hysteria 2 client port-hopping profile. The
 // server Core keeps one base listen port; the helper manages redirect rules.
 type HoppingProfile struct {
-	ID                 ID         `json:"id"`
-	TenantID           ID         `json:"tenant_id"`
-	ServerID           ID         `json:"server_id"`
-	InstanceID         ID         `json:"instance_id"`
-	Name               string     `json:"name"`
-	Protocol           string     `json:"protocol"`
+	ID         ID     `json:"id"`
+	TenantID   ID     `json:"tenant_id"`
+	ServerID   ID     `json:"server_id"`
+	InstanceID ID     `json:"instance_id"`
+	Name       string `json:"name"`
+	Protocol   string `json:"protocol"`
+	// PortSet is the canonical normalized UDP port set (individual ports and
+	// inclusive ranges separated by commas, e.g. "443,8443,2053-2096").
+	// PortStart/PortEnd are compatibility bounds derived from the first and
+	// last port of PortSet; contiguous range semantics come only from PortSet.
+	PortSet            string     `json:"port_set"`
 	PortStart          int        `json:"port_start"`
 	PortEnd            int        `json:"port_end"`
 	IntervalMode       string     `json:"interval_mode"`
@@ -339,8 +344,9 @@ func parseCIDR(raw string) (string, error) {
 }
 
 // ValidateHoppingProfile validates pinned-Core port-hopping semantics:
-// UDP range 1..65535 with start<=end; fixed interval >=5s; random min/max both
-// set with 5 <= min <= max.
+// UDP port set (individual ports/ranges, 1..65535, at most 4096 unique ports);
+// fixed interval >=5s; random min/max both set with 5 <= min <= max.
+// Legacy callers that only supply PortStart/PortEnd are migrated to PortSet.
 func ValidateHoppingProfile(p *HoppingProfile) error {
 	if p == nil {
 		return ValidationError("profile", "profile is required")
@@ -355,12 +361,22 @@ func ValidateHoppingProfile(p *HoppingProfile) error {
 	if p.Protocol != "udp" {
 		return ValidationError("protocol", "only udp port hopping is supported")
 	}
-	if p.PortStart < 1 || p.PortEnd > 65535 || p.PortStart > p.PortEnd {
-		return ValidationError("port_range", "must be a valid UDP port range")
+	if strings.TrimSpace(p.PortSet) == "" {
+		if p.PortStart < 1 || p.PortEnd > 65535 || p.PortStart > p.PortEnd {
+			return ValidationError("port_range", "must be a valid UDP port range")
+		}
+		if p.PortEnd-p.PortStart+1 > MaxHoppingPorts {
+			return ValidationError("port_range", "range may contain at most %d ports", MaxHoppingPorts)
+		}
+		p.PortSet = PortSetFromRange(p.PortStart, p.PortEnd)
 	}
-	if p.PortEnd-p.PortStart+1 > 4096 {
-		return ValidationError("port_range", "range may contain at most 4096 ports")
+	intervals, err := ParsePortSet(p.PortSet)
+	if err != nil {
+		return err
 	}
+	p.PortSet = FormatPortSet(intervals)
+	p.PortStart = intervals[0].Start
+	p.PortEnd = intervals[len(intervals)-1].End
 	switch p.IntervalMode {
 	case "fixed":
 		if p.IntervalSeconds == nil || *p.IntervalSeconds < 5 || *p.IntervalSeconds > 86400 {

@@ -503,6 +503,10 @@ func RenderYAML(input ConfigInput, statsSecret, instanceName string) (string, er
 	}
 	if input.IgnoreClientBandwidth {
 		b.WriteString("ignoreClientBandwidth: true\n")
+	} else if input.Bandwidth != nil {
+		// Explicitly record the ineffective-default false so Brutal
+		// negotiation intent is visible and verifiable in materialized YAML.
+		b.WriteString("ignoreClientBandwidth: false\n")
 	}
 	b.WriteString("trafficStats:\n")
 	b.WriteString("  listen: " + yamlString(fmt.Sprintf("127.0.0.1:%d", input.TrafficStatsPort)) + "\n")

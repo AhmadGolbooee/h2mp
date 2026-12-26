@@ -68,12 +68,53 @@ func TestHoppingRenderRandomAndValidation(t *testing.T) {
 	if err != nil || !strings.Contains(string(body), `hop-interval: "15-45"`) {
 		t.Fatalf("random hopping: %v\n%s", err, body)
 	}
-	// Range containing the base port is rejected.
+	// The base port may be included (served directly by Core) and port sets
+	// are normalized/canonicalized in every format.
 	in = hopInput(domain.SubscriptionFormatClash)
-	in.Instances[0].HopPortStart = 443
-	in.Instances[0].HopPortEnd = 500
-	if _, _, err := Render(in); err == nil {
-		t.Fatal("range containing base port accepted")
+	in.Instances[0].HopPortSet = "443, 8443, 2053-2096, 8443, 500-500"
+	in.Instances[0].HopPortStart, in.Instances[0].HopPortEnd = 0, 0
+	body, _, err = Render(in)
+	if err != nil {
+		t.Fatalf("base-port port set rejected: %v", err)
+	}
+	if !strings.Contains(string(body), `ports: "443,500,2053-2096,8443"`) {
+		t.Fatalf("clash port set output:\n%s", body)
+	}
+	in.Format = domain.SubscriptionFormatURI
+	body, _, err = Render(in)
+	if err != nil {
+		t.Fatalf("uri port set: %v", err)
+	}
+	if !strings.Contains(string(body), "203.0.113.10:443,500,2053-2096,8443") {
+		t.Fatalf("uri port set output: %s", body)
+	}
+	in.Format = domain.SubscriptionFormatSingBox
+	body, _, err = Render(in)
+	if err != nil {
+		t.Fatalf("singbox port set: %v", err)
+	}
+	for _, needle := range []string{`"443:443"`, `"500:500"`, `"2053:2096"`, `"8443:8443"`} {
+		if !strings.Contains(string(body), needle) {
+			t.Fatalf("singbox port set output missing %q:\n%s", needle, body)
+		}
+	}
+	in.Format = domain.SubscriptionFormatJSON
+	body, _, err = Render(in)
+	if err != nil {
+		t.Fatalf("json port set: %v", err)
+	}
+	for _, needle := range []string{`"port_set": "443,500,2053-2096,8443"`, `"port_ranges": [`} {
+		if !strings.Contains(string(body), needle) {
+			t.Fatalf("json port set output missing %q:\n%s", needle, body)
+		}
+	}
+	// A single hopping port must still use sing-box's required start:end syntax.
+	in = hopInput(domain.SubscriptionFormatSingBox)
+	in.Instances[0].HopPortSet = "8443"
+	in.Instances[0].HopPortStart, in.Instances[0].HopPortEnd = 0, 0
+	body, _, err = Render(in)
+	if err != nil || !strings.Contains(string(body), `"8443:8443"`) {
+		t.Fatalf("singbox single-port hopping: %v\n%s", err, body)
 	}
 	// Interval without range is rejected.
 	in = baseInput(domain.SubscriptionFormatClash)

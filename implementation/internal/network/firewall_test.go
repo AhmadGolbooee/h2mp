@@ -25,13 +25,16 @@ func TestCompileDeterministicH2MPTableOnly(t *testing.T) {
 	}
 	for _, needle := range []string{
 		"table inet h2mp {",
-		"udp dport 20000-20010 redirect to :24443",
-		"ip saddr 203.0.113.0/24 udp dport 443 redirect to :24443",
+		`iifname != "lo" udp dport 20000-20010 redirect to :24443`,
+		`iifname != "lo" ip saddr 203.0.113.0/24 udp dport 443 redirect to :24443`,
 		"udp dport 24443 accept",
 	} {
 		if !strings.Contains(script, needle) {
 			t.Fatalf("compiled script missing %q:\n%s", needle, script)
 		}
+	}
+	if strings.Contains(script, `iifname != "lo" udp dport 24443 accept`) {
+		t.Fatalf("accept rule must not carry loopback exclusion:\n%s", script)
 	}
 	if strings.Contains(script, "flush ruleset") || strings.Contains(script, "table ip ") || strings.Contains(script, "table ip6 ") {
 		t.Fatalf("compiled script touches global/unrelated tables:\n%s", script)

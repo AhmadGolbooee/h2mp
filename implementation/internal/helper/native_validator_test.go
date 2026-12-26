@@ -61,6 +61,14 @@ func TestNativeConfigsWithActualCoreValidators(t *testing.T) {
 	}
 	scenarios := map[string]func(*clientconfig.Input){
 		"gecko-hopping-brutal": func(in *clientconfig.Input) {},
+		"gecko-port-set-brutal": func(in *clientconfig.Input) {
+			in.Instances[0].HopPortSet = "443,8443,2053-2096,8443,500"
+			in.Instances[0].HopPortStart, in.Instances[0].HopPortEnd = 0, 0
+		},
+		"gecko-single-port-hop": func(in *clientconfig.Input) {
+			in.Instances[0].HopPortSet = "8443"
+			in.Instances[0].HopPortStart, in.Instances[0].HopPortEnd = 0, 0
+		},
 		"no-obfs-no-hop-no-bw": func(in *clientconfig.Input) {
 			in.Template = clientconfig.Template{}
 			in.Instances[0].ObfsType, in.Instances[0].ObfsPassword = "", ""

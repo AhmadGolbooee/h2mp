@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"h2mp.local/h2mp/internal/domain"
 )
 
 // Native client renderers emit complete, standalone configurations for Xray,
@@ -333,14 +335,22 @@ func renderXray(servers []renderedServer, fragment bool) ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
-func singBoxServerPort(s renderedServer) any {
+// singBoxServerPorts returns the exact sing-box v1.14.11 server_ports list.
+// sing-quic requires every entry to contain ":" (start:end); single ports are
+// encoded as "N:N" and each normalized interval becomes its own list entry.
+func singBoxServerPorts(s renderedServer) []string {
 	if !s.hasHop() {
-		return s.Port
+		return nil
 	}
-	if s.HopPortStart == s.HopPortEnd {
-		return strconv.Itoa(s.HopPortStart)
+	intervals, err := domain.ParsePortSet(s.HopSet)
+	if err != nil {
+		return nil
 	}
-	return fmt.Sprintf("%d:%d", s.HopPortStart, s.HopPortEnd)
+	out := make([]string, 0, len(intervals))
+	for _, interval := range intervals {
+		out = append(out, fmt.Sprintf("%d:%d", interval.Start, interval.End))
+	}
+	return out
 }
 
 func singBoxOutbound(entry nativeEntry, fragment bool) (map[string]any, error) {
@@ -373,7 +383,7 @@ func singBoxOutbound(entry nativeEntry, fragment bool) (map[string]any, error) {
 		"domain_resolver": "dns-direct",
 	}
 	if v.Hop && s.hasHop() {
-		outbound["server_ports"] = []string{fmt.Sprint(singBoxServerPort(s))}
+		outbound["server_ports"] = singBoxServerPorts(s)
 		if s.HopMin > 0 || s.HopMax > 0 {
 			outbound["hop_interval"] = fmt.Sprintf("%ds", s.HopMin)
 			outbound["hop_interval_max"] = fmt.Sprintf("%ds", s.HopMax)

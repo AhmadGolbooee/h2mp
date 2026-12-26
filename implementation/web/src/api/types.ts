@@ -148,7 +148,7 @@ export interface VariantExclusion { core: string; format: string; key: string; k
 export interface VariantEffective {
   core: string; format: string; congestion: string; bbr_profile?: string
   brutal?: { up_mbps: number; down_mbps: number }
-  hopping: { enabled: boolean; port_range?: string; mode?: string; interval_seconds?: number; min_interval_seconds?: number; max_interval_seconds?: number }
+  hopping: { enabled: boolean; port_set?: string; port_range?: string; port_ranges?: string[]; mode?: string; interval_seconds?: number; min_interval_seconds?: number; max_interval_seconds?: number }
   obfs: { type: string; password_configured: boolean; experimental?: boolean; min_packet_size?: number; max_packet_size?: number }
   tls: { verification: string; pin_configured: boolean; pin_kind: string; insecure: boolean; alpn: string[]; sni?: string }
   ech: { enabled: boolean; source: string; config_list_configured: boolean }
@@ -350,14 +350,14 @@ export interface PortAllocation {
 }
 export interface HoppingProfile {
   id: string; tenant_id: string; server_id: string; instance_id: string; name: string
-  protocol: string; port_start: number; port_end: number; interval_mode: string
+  protocol: string; port_set: string; port_start: number; port_end: number; interval_mode: string
   interval_seconds?: number | null; min_interval_seconds?: number | null; max_interval_seconds?: number | null
   enabled: boolean; status: string; version: number; last_error?: string; applied_at?: string | null
   last_snapshot_id?: string; created_at: string; updated_at: string; deleted_at?: string | null
 }
 export interface HoppingPreview {
   profile_id: string; instance_id: string; instance_name: string; base_port: number
-  port_range: string; interval: string; allocation: string; firewall_action: string
+  port_set: string; port_range: string; redirect_ports: string; interval: string; allocation: string; firewall_action: string
   compatible: boolean; warnings: string[]; client_behavior: string; uri_interval_note: string
 }
 

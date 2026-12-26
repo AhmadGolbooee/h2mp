@@ -604,6 +604,7 @@ func (h *Handler) handlePortHistory(w http.ResponseWriter, r *http.Request) {
 type hoppingRequest struct {
 	Name               string `json:"name"`
 	InstanceID         string `json:"instance_id"`
+	PortSet            string `json:"port_set"`
 	PortStart          int    `json:"port_start"`
 	PortEnd            int    `json:"port_end"`
 	IntervalMode       string `json:"interval_mode"`
@@ -643,7 +644,8 @@ func (h *Handler) handleListHoppingProfiles(w http.ResponseWriter, r *http.Reque
 
 func hoppingInput(req hoppingRequest) app.HoppingProfileInput {
 	return app.HoppingProfileInput{
-		Name: req.Name, InstanceID: req.InstanceID, PortStart: req.PortStart, PortEnd: req.PortEnd,
+		Name: req.Name, InstanceID: req.InstanceID, PortSet: req.PortSet,
+		PortStart: req.PortStart, PortEnd: req.PortEnd,
 		IntervalMode: req.IntervalMode, IntervalSeconds: req.IntervalSeconds,
 		MinIntervalSeconds: req.MinIntervalSeconds, MaxIntervalSeconds: req.MaxIntervalSeconds, Enabled: req.Enabled,
 	}

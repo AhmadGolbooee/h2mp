@@ -96,12 +96,12 @@ A database row is **not** proof of availability: new allocations start with
 | Method | Path | Permission | Idempotent | Notes |
 |---|---|---|---|---|
 | GET | `/api/v1/hopping-profiles` | `firewall:read` | - | Filters `instance_id`, `include_deleted`, `limit`. |
-| POST | `/api/v1/hopping-profiles` | `firewall:write` or `instance:config:write` | yes | `{name, instance_id, port_start, port_end, interval_mode, interval_seconds|min_interval_seconds/max_interval_seconds, enabled?}`. UDP only, range <= 4096 ports, fixed >= 5 s, random `5 <= min <= max <= 86400`; one active profile per instance. |
-| GET | `/api/v1/hopping-profiles/{id}` | `firewall:read` | - | Profile state (`pending|active|disabled|failed`), applied time, last snapshot ID, last error. |
+| POST | `/api/v1/hopping-profiles` | `firewall:write` or `instance:config:write` | yes | `{name, instance_id, port_set, interval_mode, interval_seconds|min_interval_seconds/max_interval_seconds, enabled?}`. `port_set` is a comma-separated list of individual UDP ports and/or inclusive ranges (e.g. `443,8443,2053-2096`); duplicates/overlaps are normalized, bounds 1..65535, max 4096 unique ports. Legacy `port_start`/`port_end` input is still accepted and migrated to canonical `port_set`. Fixed interval >= 5 s, random `5 <= min <= max <= 86400`; one active profile per instance. |
+| GET | `/api/v1/hopping-profiles/{id}` | `firewall:read` | - | Profile state (`pending|active|disabled|failed`), canonical `port_set` (plus derived compatibility `port_start`/`port_end`), applied time, last snapshot ID, last error. |
 | PATCH | `/api/v1/hopping-profiles/{id}` | `firewall:write` or `instance:config:write` | yes | Updates and resets status to `pending` (re-apply required). |
-| DELETE | `/api/v1/hopping-profiles/{id}` | `firewall:write` or `instance:config:write` | yes | Soft-deletes after detaching managed hopping rules and releasing its hopping allocation. |
-| POST | `/api/v1/hopping-profiles/{id}/preview` | `firewall:read` | - | Non-mutating compatibility preview: base Core listen port, port range, interval, redirect action, allocation overlap warnings, URI interval limitation note. |
-| POST | `/api/v1/hopping-profiles/{id}/apply` | `firewall:write` or `instance:config:write` | yes | `{confirm:true}` -> `202`. Validates range excludes the Core base listen port, reserves/reuses the UDP hopping allocation, replaces the managed hopping redirect rule (UDP range -> base port) and enqueues `network.firewall.apply`. Profile becomes `active` only when the apply task succeeds. |
+| DELETE | `/api/v1/hopping-profiles/{id}` | `firewall:write` or `instance:config:write` | yes | Soft-deletes after detaching managed hopping rules and releasing its hopping allocations. |
+| POST | `/api/v1/hopping-profiles/{id}/preview` | `firewall:read` | - | Non-mutating compatibility preview: base Core listen port, canonical `port_set`, `redirect_ports` (non-base intervals), interval, per-interval redirect action, allocation overlap warnings, URI interval limitation note. |
+| POST | `/api/v1/hopping-profiles/{id}/apply` | `firewall:write` or `instance:config:write` | yes | `{confirm:true}` -> `202`. The base listen port may be included in the set and is served directly by Core; every other contiguous interval gets a managed UDP redirect rule, reserves/reuses UDP hopping allocation(s) (one per interval), and enqueues `network.firewall.apply`. Profile becomes `active` only when the apply task succeeds. |
 | POST | `/api/v1/hopping-profiles/{id}/disable` | `firewall:write` or `instance:config:write` | yes | `{confirm:true}` -> `202`. Removes managed hopping rules, releases allocation, marks disabled, enqueues firewall apply. |
 | POST | `/api/v1/hopping-profiles/{id}/rollback` | `firewall:write` | yes | `{confirm:true}` -> `202`. Restores the profile's last applied Helper snapshot; `409` if no applied snapshot exists. |
 
@@ -110,13 +110,20 @@ port and never receives root/CAP_NET_ADMIN; the Helper owns the redirect table.
 Client configuration rendering (`internal/clientconfig`) follows official
 pinned semantics:
 
-- **URI**: `host:start-end` range only; official Hysteria 2 URI cannot encode a
-  hop interval, and H2MP does not invent a non-standard query field.
-- **Clash/Mihomo**: `ports: "start-end"`, `hop-interval: <seconds>` (or
-  `"min-max"` for random mode).
-- **sing-box**: `server_ports: ["start:end"]`, `hop_interval: "<n>s"` (range
+- **URI**: `host:port1,port2,start-end` multi-port format; official pinned
+  Hysteria 2 client v2.14.1 parses this (its forked URL parser accepts `-`/`,`).
+  The URI still cannot encode a hop interval, and H2MP does not invent a
+  non-standard query field.
+- **Clash/Mihomo**: `ports: "port1,port2,start-end"`, `hop-interval: <seconds>`
+  (or `"min-max"` for random mode).
+- **sing-box**: `server_ports: ["port:port", "start:end"]` (sing-quic requires
+  `:` in every entry; single ports are `N:N`), `hop_interval: "<n>s"` (range
   when random), no insecure flag.
-- **JSON**: range plus interval metadata (`port_range`, `mode`, `seconds`).
+- **Xray**: `finalmask.udp` `udphop` `remotePorts: "port1,port2,start-end"`
+  (`PortList` accepts comma-separated ports/ranges), `interval: "N"` or
+  `"min-max"`.
+- **JSON**: canonical `port_set`/`port_range`, `port_ranges`, `hop_interval`
+  metadata, plus explicit `brutal` hints when configured and Gecko/TLS fields.
 
 ## 5. Idempotency, audit and redaction
 

@@ -124,10 +124,15 @@ editor) and API; routine management does not require SSH/CLI.
 - **Ignore client bandwidth**: `ignore_client_bandwidth` renders
   `ignoreClientBandwidth: true`; clients use non-Brutal congestion and H2MP omits
   Brutal variants.
-- **Port hopping**: only active hopping profiles with actual range and helper
-  firewall redirect are rendered; the exact range/interval is copied to native
-  configs using each core's syntax (Xray `finalmask.udp` `udphop`,
-  sing-box `server_ports`/`hop_interval`, Mihomo `ports`/`hop-interval`).
+- **Port hopping**: only active hopping profiles with actual canonical
+  `port_set` and helper firewall redirects are rendered; the exact port set
+  (individual ports and ranges) and interval are copied to each format using
+  its own syntax (Hysteria URI `host:port1,port2,start-end`; Xray
+  `finalmask.udp` `udphop` `remotePorts: "port1,port2,start-end"`; sing-box
+  `server_ports: ["N:N", "start:end"]`/`hop_interval`; Mihomo
+  `ports: "port1,port2,start-end"`/`hop-interval`; legacy JSON
+  `port_set`/`port_ranges`). The base listen port may be included and is served
+  directly by Core.
 
 New fields live inside the existing encrypted config revision document and flow
 unchanged through API -> Agent desired state -> Helper-rendered Hysteria YAML in
@@ -203,6 +208,10 @@ VERIFIED** and is not claimed.
 - sing-box selector is only controllable via Clash API; the generated config
   binds it to loopback `127.0.0.1:9090`, and GUI client applicability/port
   conflicts are NOT VERIFIED.
-- URI cannot encode hop interval, Gecko packet bounds, or Brutal rates.
+- URI cannot encode hop interval, Gecko packet bounds, or Brutal rates. The
+  official pinned Hysteria 2 client parses multi-port host syntax
+  (`host:port1,port2,start-end`); some third-party URI importers using a
+  standard RFC 3986 parser may reject comma/range port syntax, so native
+  subscription formats should be used for sing-box/Xray/Mihomo clients.
 - No non-default QUIC window/MTU/keepalive tuning is emitted.
 - No subscription purge job or auto-renewal; revoked/expired rows retained.

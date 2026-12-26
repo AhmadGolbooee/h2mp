@@ -51,12 +51,17 @@ type Instance struct {
 	// set, native client configs emit ECH; when empty, ECH is not emitted.
 	ECHConfigList string `json:"ech_config_list,omitempty"`
 	// Optional active Hysteria 2 UDP port-hopping profile. The server Core
-	// listens on Port; the helper redirects HopPortStart..HopPortEnd to Port.
-	HopPortStart       int `json:"hop_port_start,omitempty"`
-	HopPortEnd         int `json:"hop_port_end,omitempty"`
-	HopIntervalSeconds int `json:"hop_interval_seconds,omitempty"`
-	HopMinInterval     int `json:"hop_min_interval_seconds,omitempty"`
-	HopMaxInterval     int `json:"hop_max_interval_seconds,omitempty"`
+	// listens on Port; the helper redirects every port in HopPortSet (except
+	// the base listen port, which Core serves directly) to Port.
+	// HopPortSet is canonical (individual ports/ranges, comma-separated).
+	// HopPortStart/HopPortEnd are legacy range inputs still accepted by tests
+	// and older callers; HopPortSet takes precedence when both are present.
+	HopPortSet         string `json:"hop_port_set,omitempty"`
+	HopPortStart       int    `json:"hop_port_start,omitempty"`
+	HopPortEnd         int    `json:"hop_port_end,omitempty"`
+	HopIntervalSeconds int    `json:"hop_interval_seconds,omitempty"`
+	HopMinInterval     int    `json:"hop_min_interval_seconds,omitempty"`
+	HopMaxInterval     int    `json:"hop_max_interval_seconds,omitempty"`
 }
 
 // Template is the allowlisted non-secret client template from AccessProfile.
@@ -234,25 +239,21 @@ type renderedServer struct {
 	ECHConfigList         string
 	RequiresClientCert    bool
 
-	HopPortStart int
-	HopPortEnd   int
-	HopFixed     int
-	HopMin       int
-	HopMax       int
+	HopSet   string
+	HopFixed int
+	HopMin   int
+	HopMax   int
 }
 
 func (s renderedServer) hasHop() bool {
-	return s.HopPortStart > 0 && s.HopPortEnd >= s.HopPortStart
+	return s.HopSet != ""
 }
 
 func (s renderedServer) portString() string {
 	if !s.hasHop() {
 		return strconv.Itoa(s.Port)
 	}
-	if s.HopPortStart == s.HopPortEnd {
-		return strconv.Itoa(s.HopPortStart)
-	}
-	return strconv.Itoa(s.HopPortStart) + "-" + strconv.Itoa(s.HopPortEnd)
+	return s.HopSet
 }
 
 func (in Input) servers() ([]renderedServer, error) {
@@ -299,14 +300,19 @@ func (in Input) buildServers(requireCredential bool) ([]renderedServer, error) {
 		if inst.Port < 1 || inst.Port > 65535 {
 			return nil, fmt.Errorf("instance %s has an invalid port", inst.Name)
 		}
-		hopStart, hopEnd := inst.HopPortStart, inst.HopPortEnd
-		if hopStart != 0 || hopEnd != 0 {
-			if hopStart < 1 || hopEnd > 65535 || hopStart > hopEnd || hopEnd-hopStart+1 > 4096 {
+		hopSet := strings.TrimSpace(inst.HopPortSet)
+		if hopSet == "" && (inst.HopPortStart != 0 || inst.HopPortEnd != 0) {
+			if inst.HopPortStart < 1 || inst.HopPortEnd > 65535 || inst.HopPortStart > inst.HopPortEnd {
 				return nil, fmt.Errorf("instance %s has an invalid hopping port range", inst.Name)
 			}
-			if hopStart <= inst.Port && inst.Port <= hopEnd {
-				return nil, fmt.Errorf("instance %s hopping range must not contain the base port", inst.Name)
+			hopSet = domain.PortSetFromRange(inst.HopPortStart, inst.HopPortEnd)
+		}
+		if hopSet != "" {
+			intervals, parseErr := domain.ParsePortSet(hopSet)
+			if parseErr != nil {
+				return nil, fmt.Errorf("instance %s has an invalid hopping port set", inst.Name)
 			}
+			hopSet = domain.FormatPortSet(intervals)
 			if inst.HopMinInterval > 0 || inst.HopMaxInterval > 0 {
 				if inst.HopMinInterval < 5 || inst.HopMaxInterval < inst.HopMinInterval || inst.HopMaxInterval > 86400 {
 					return nil, fmt.Errorf("instance %s has an invalid hopping interval", inst.Name)
@@ -315,7 +321,7 @@ func (in Input) buildServers(requireCredential bool) ([]renderedServer, error) {
 				return nil, fmt.Errorf("instance %s has an invalid hopping interval", inst.Name)
 			}
 		} else if inst.HopIntervalSeconds != 0 || inst.HopMinInterval != 0 || inst.HopMaxInterval != 0 {
-			return nil, fmt.Errorf("instance %s has hopping interval without a port range", inst.Name)
+			return nil, fmt.Errorf("instance %s has hopping interval without a port set", inst.Name)
 		}
 		name := in.Template.Name
 		switch {
@@ -404,7 +410,7 @@ func (in Input) buildServers(requireCredential bool) ([]renderedServer, error) {
 			BandwidthUpMbps:       in.Template.BandwidthUpMbps, BandwidthDownMbps: in.Template.BandwidthDownMbps,
 			CertFingerprint: inst.CertificateFingerprint, CertPublicKeySHA256: inst.CertificatePublicKeySHA256,
 			ECHConfigList: echList, RequiresClientCert: inst.RequiresClientCert,
-			HopPortStart: hopStart, HopPortEnd: hopEnd, HopFixed: inst.HopIntervalSeconds,
+			HopSet: hopSet, HopFixed: inst.HopIntervalSeconds,
 			HopMin: inst.HopMinInterval, HopMax: inst.HopMaxInterval,
 		})
 	}
@@ -544,7 +550,7 @@ func renderSingBox(servers []renderedServer) ([]byte, error) {
 			outbound["obfs"] = obfs
 		}
 		if s.hasHop() {
-			outbound["server_ports"] = []string{strings.ReplaceAll(s.portString(), "-", ":")}
+			outbound["server_ports"] = singBoxServerPorts(s)
 			if s.HopMin > 0 || s.HopMax > 0 {
 				outbound["hop_interval"] = fmt.Sprintf("%ds", s.HopMin)
 				outbound["hop_interval_max"] = fmt.Sprintf("%ds", s.HopMax)
@@ -565,17 +571,25 @@ func renderSingBox(servers []renderedServer) ([]byte, error) {
 }
 
 func renderJSON(in Input, servers []renderedServer) ([]byte, error) {
+	type brutalJSON struct {
+		UpMbps   int `json:"up_mbps"`
+		DownMbps int `json:"down_mbps"`
+	}
 	type serverJSON struct {
-		Name        string         `json:"name"`
-		Type        string         `json:"type"`
-		Server      string         `json:"server"`
-		Port        int            `json:"port"`
-		PortRange   string         `json:"port_range,omitempty"`
-		HopInterval map[string]any `json:"hop_interval,omitempty"`
-		Auth        string         `json:"auth"`
-		URI         string         `json:"uri"`
-		TLS         map[string]any `json:"tls"`
-		Obfs        map[string]any `json:"obfs,omitempty"`
+		Name                  string         `json:"name"`
+		Type                  string         `json:"type"`
+		Server                string         `json:"server"`
+		Port                  int            `json:"port"`
+		PortRange             string         `json:"port_range,omitempty"`
+		PortSet               string         `json:"port_set,omitempty"`
+		PortRanges            []string       `json:"port_ranges,omitempty"`
+		HopInterval           map[string]any `json:"hop_interval,omitempty"`
+		Brutal                *brutalJSON    `json:"brutal,omitempty"`
+		IgnoreClientBandwidth bool           `json:"ignore_client_bandwidth,omitempty"`
+		Auth                  string         `json:"auth"`
+		URI                   string         `json:"uri"`
+		TLS                   map[string]any `json:"tls"`
+		Obfs                  map[string]any `json:"obfs,omitempty"`
 	}
 	list := make([]serverJSON, 0, len(servers))
 	for _, s := range servers {
@@ -585,6 +599,10 @@ func renderJSON(in Input, servers []renderedServer) ([]byte, error) {
 		}
 		item := serverJSON{
 			Name: s.Name, Type: "hysteria2", Server: s.Host, Port: s.Port, Auth: s.Auth, URI: uriForServer(s), TLS: tls,
+			IgnoreClientBandwidth: s.IgnoreClientBandwidth,
+		}
+		if !s.IgnoreClientBandwidth && s.BandwidthUpMbps > 0 && s.BandwidthDownMbps > 0 {
+			item.Brutal = &brutalJSON{UpMbps: s.BandwidthUpMbps, DownMbps: s.BandwidthDownMbps}
 		}
 		if s.ObfsType != "" {
 			obfs := map[string]any{"type": s.ObfsType, "password": s.ObfsPassword}
@@ -596,6 +614,12 @@ func renderJSON(in Input, servers []renderedServer) ([]byte, error) {
 		}
 		if s.hasHop() {
 			item.PortRange = s.portString()
+			item.PortSet = s.portString()
+			intervals, _ := domain.ParsePortSet(s.HopSet)
+			item.PortRanges = make([]string, 0, len(intervals))
+			for _, iv := range intervals {
+				item.PortRanges = append(item.PortRanges, domain.FormatPortSet([]domain.PortInterval{iv}))
+			}
 			if s.HopMin > 0 || s.HopMax > 0 {
 				item.HopInterval = map[string]any{"mode": "random", "min_seconds": s.HopMin, "max_seconds": s.HopMax}
 			} else if s.HopFixed > 0 {

@@ -146,28 +146,41 @@ in `docs/helper-protocol.md`; persistence details are in `docs/persistence.md`.
 
 ## 6. Hopping profiles and firewall orchestration
 
-- `HoppingProfile` validation enforces pinned Core semantics: UDP only, valid
-  range <= 4096 ports, fixed interval 5–86400 s, random min/max with
-  `5 <= min <= max <= 86400` and no mixed fixed/random fields; one active
-  profile per instance (partial unique index); name unique per instance.
+- `HoppingProfile` validation enforces arbitrary UDP Port Sets: comma-separated
+  individual ports/ranges normalized (sorted, duplicates/overlaps removed,
+  adjacent intervals merged), max 4096 unique ports, fixed interval 5–86400 s,
+  random min/max with `5 <= min <= max <= 86400` and no mixed fixed/random
+  fields; one active profile per instance (partial unique index); name unique
+  per instance. Migration 0016 adds `port_set` and backfills existing ranges.
 - `PreviewHoppingProfile` reads the instance's rendered config to determine
-  the single Core base listen port, reports the range/interval/redirect plan,
-  checks existing allocations/overlaps, warns if the range includes the base
-  port, and documents that official URI cannot encode a hop interval.
-- `ApplyHoppingProfile` refuses ranges containing the base port, reserves/reuses
-  a UDP hopping allocation for the instance (conflict if a different active
-  hopping allocation exists), replaces the instance's managed hopping redirect
-  rule (`rule_group=hopping`, description `hopping:<profile-id>`, UDP range ->
-  base port) and enqueues the same typed `network.firewall.apply` operation.
-  Profile status transitions to `active` only after the operation succeeds.
+  the single Core base listen port, reports canonical `port_set`,
+  `redirect_ports` (base port subtracted), interval, per-interval redirect
+  plan, checks existing allocations/overlaps, and documents that the URI still
+  cannot encode a hop interval.
+- `ApplyHoppingProfile` allows the base listen port in the set (Core serves it
+  directly and it is never redirected), reserves/reuses UDP hopping
+  allocation(s) per contiguous non-base interval (conflict if a different
+  active hopping allocation exists), replaces managed hopping redirect rules
+  (`rule_group=hopping`, description `hopping:<profile-id>:<interval>`, one
+  rule per contiguous interval -> base port) and enqueues the typed
+  `network.firewall.apply` operation. Redirect rules exclude loopback
+  (`iifname != "lo"`) so local services such as systemd-resolved on port 53
+  are never hijacked. Profile status transitions to `active` only after the
+  operation succeeds.
+- The Helper persists the last successfully applied desired `inet h2mp` script
+  (`firewall/desired.json`, root-only, digest/shape validated) and restores it
+  on startup when the runtime nftables table is absent (for example after a
+  host reboot), without touching unrelated tables or overriding a present
+  table on normal service restart.
 - `DisableHoppingProfile` removes managed hopping rules, releases the hopping
-  allocation, marks the profile disabled and applies the remaining firewall
+  allocations, marks the profile disabled and applies the remaining firewall
   desired rules. `DeleteHoppingProfile` performs the same detach and soft
   deletes. `RollbackHoppingProfile` restores the profile's last applied Helper
   snapshot.
 - Client config rendering was extended in `internal/clientconfig` for URI,
-  Clash/Mihomo, sing-box and JSON as documented in `docs/api-m10.md`. No
-  `insecure` fields are emitted; range/interval validation is shared.
+  Clash/Mihomo, sing-box, Xray native and JSON port sets as documented in
+  `docs/api-m10.md`. No `insecure` fields are emitted; port-set/interval
+  validation is shared.
 
 ## 7. Privilege separation and security controls
 

@@ -82,6 +82,15 @@ func TestM10ValidateHoppingProfileSemantics(t *testing.T) {
 	if err := ValidateHoppingProfile(&random); err != nil {
 		t.Fatalf("valid random profile rejected: %v", err)
 	}
+	portSet := HoppingProfile{
+		Name: "edge set", PortSet: "443,8443,2053-2096", IntervalMode: "fixed", IntervalSeconds: intPtr(30),
+	}
+	if err := ValidateHoppingProfile(&portSet); err != nil {
+		t.Fatalf("valid port set profile rejected: %v", err)
+	}
+	if portSet.PortSet != "443,2053-2096,8443" {
+		t.Fatalf("port set not normalized: %q", portSet.PortSet)
+	}
 	cases := map[string]HoppingProfile{
 		"tcp":                {Name: "x", Protocol: "tcp", PortStart: 20000, PortEnd: 20010, IntervalMode: "fixed", IntervalSeconds: intPtr(30)},
 		"reversed range":     {Name: "x", PortStart: 20010, PortEnd: 20000, IntervalMode: "fixed", IntervalSeconds: intPtr(30)},

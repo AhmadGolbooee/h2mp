@@ -15,6 +15,7 @@ import (
 type HoppingProfileInput struct {
 	Name               string `json:"name"`
 	InstanceID         string `json:"instance_id"`
+	PortSet            string `json:"port_set"`
 	PortStart          int    `json:"port_start"`
 	PortEnd            int    `json:"port_end"`
 	IntervalMode       string `json:"interval_mode"`
@@ -30,7 +31,9 @@ type HoppingPreviewView struct {
 	InstanceID      domain.ID `json:"instance_id"`
 	InstanceName    string    `json:"instance_name"`
 	BasePort        int       `json:"base_port"`
+	PortSet         string    `json:"port_set"`
 	PortRange       string    `json:"port_range"`
+	RedirectPorts   string    `json:"redirect_ports"`
 	Interval        string    `json:"interval"`
 	Allocation      string    `json:"allocation"`
 	FirewallAction  string    `json:"firewall_action"`
@@ -46,8 +49,16 @@ func hoppingInputToDomain(input HoppingProfileInput, base domain.HoppingProfile,
 	p.ServerID = serverID
 	p.Name = input.Name
 	p.Protocol = "udp"
-	p.PortStart = input.PortStart
-	p.PortEnd = input.PortEnd
+	if strings.TrimSpace(input.PortSet) != "" {
+		p.PortSet = input.PortSet
+		p.PortStart = 0
+		p.PortEnd = 0
+	} else if input.PortStart != 0 || input.PortEnd != 0 || p.PortSet == "" {
+		// Legacy range input (or a new profile with only start/end).
+		p.PortSet = ""
+		p.PortStart = input.PortStart
+		p.PortEnd = input.PortEnd
+	}
 	p.IntervalMode = input.IntervalMode
 	p.IntervalSeconds = input.IntervalSeconds
 	p.MinIntervalSeconds = input.MinIntervalSeconds
@@ -170,8 +181,8 @@ func (s *Service) CreateHoppingProfile(ctx context.Context, principal *Principal
 		TenantID: &scope.TenantID, ActorType: principal.ActorType, ActorID: principal.ActorID(),
 		Action: "hopping.profile.created", ResourceType: "hopping_profile", ResourceID: stringPtr(string(id)),
 		Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{
-			"name": profile.Name, "instance_id": string(profile.InstanceID), "port_start": profile.PortStart,
-			"port_end": profile.PortEnd, "interval_mode": profile.IntervalMode,
+			"name": profile.Name, "instance_id": string(profile.InstanceID), "port_set": profile.PortSet,
+			"port_start": profile.PortStart, "port_end": profile.PortEnd, "interval_mode": profile.IntervalMode,
 		}),
 	})
 	return profile, nil
@@ -219,8 +230,8 @@ func (s *Service) UpdateHoppingProfile(ctx context.Context, principal *Principal
 		TenantID: &scope.TenantID, ActorType: principal.ActorType, ActorID: principal.ActorID(),
 		Action: "hopping.profile.updated", ResourceType: "hopping_profile", ResourceID: stringPtr(string(id)),
 		Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{
-			"name": updated.Name, "port_start": updated.PortStart, "port_end": updated.PortEnd,
-			"interval_mode": updated.IntervalMode, "enabled": updated.Enabled,
+			"name": updated.Name, "port_set": updated.PortSet, "port_start": updated.PortStart,
+			"port_end": updated.PortEnd, "interval_mode": updated.IntervalMode, "enabled": updated.Enabled,
 		}),
 	})
 	return updated, nil
@@ -247,43 +258,86 @@ func (s *Service) PreviewHoppingProfile(ctx context.Context, principal *Principa
 	if err != nil {
 		return HoppingPreviewView{}, err
 	}
+	intervals, err := hoppingIntervals(p)
+	if err != nil {
+		return HoppingPreviewView{}, err
+	}
+	portSet := domain.FormatPortSet(intervals)
+	redirects := domain.SubtractPort(intervals, basePort)
+	redirectSet := domain.FormatPortSet(redirects)
+	firewallAction := "Core listens directly on the configured base port; no redirect rule required"
+	if len(redirects) > 0 {
+		firewallAction = "redirect UDP " + redirectSet + " to :" + strconv.Itoa(basePort)
+		if domain.PortSetContains(intervals, basePort) {
+			firewallAction += " (base port " + strconv.Itoa(basePort) + " is served directly by Core)"
+		}
+	}
 	out := HoppingPreviewView{
 		ProfileID: p.ID, InstanceID: p.InstanceID, InstanceName: instance.Name, BasePort: basePort,
-		PortRange:  strconv.Itoa(p.PortStart) + "-" + strconv.Itoa(p.PortEnd),
-		Allocation: "requires new UDP allocation", FirewallAction: "redirect UDP " + strconv.Itoa(p.PortStart) + "-" + strconv.Itoa(p.PortEnd) + " to :" + strconv.Itoa(basePort),
+		PortSet: portSet, PortRange: portSet, RedirectPorts: redirectSet,
+		Allocation: "requires new UDP allocation", FirewallAction: firewallAction,
 		Warnings:        []string{},
-		ClientBehavior:  "Client selects a random port in the range and switches every hop interval using official Hysteria 2 client semantics.",
-		URIIntervalNote: "Official Hysteria 2 URI can encode a port range in host:port but cannot encode a hop interval; use Clash/sing-box/JSON config for custom intervals.",
+		ClientBehavior:  "Client selects a random port from the configured UDP port set and switches every hop interval using official Hysteria 2 client semantics.",
+		URIIntervalNote: "Official Hysteria 2 URI can encode a port set in host:port but cannot encode a hop interval; use Clash/sing-box/JSON config for custom intervals.",
 	}
 	if p.IntervalMode == "fixed" && p.IntervalSeconds != nil {
 		out.Interval = strconv.Itoa(*p.IntervalSeconds) + "s"
 	} else if p.IntervalMode == "random" && p.MinIntervalSeconds != nil && p.MaxIntervalSeconds != nil {
 		out.Interval = strconv.Itoa(*p.MinIntervalSeconds) + "-" + strconv.Itoa(*p.MaxIntervalSeconds) + "s"
 	}
-	if p.PortStart <= basePort && basePort <= p.PortEnd {
-		out.Warnings = append(out.Warnings, "hopping range contains the Core base listen port; choose a range outside the base port")
-	}
-	allocs, _ := s.store.PortInventory().ListAllocations(ctx, scope, store.PortAllocationFilter{ServerID: &p.ServerID, Purpose: "hopping", Status: "active", Limit: 200})
-	allocFree := true
+	allocs, _ := s.store.PortInventory().ListAllocations(ctx, scope, store.PortAllocationFilter{ServerID: &p.ServerID, Status: "active", Limit: 500})
+	own := make([]domain.PortInterval, 0, len(redirects))
+	ownMatched := map[string]bool{}
 	for _, a := range allocs {
-		if a.InstanceID != nil && *a.InstanceID == p.InstanceID && a.PortStart == p.PortStart && a.PortEnd == p.PortEnd {
-			out.Allocation = "existing allocation"
-			allocFree = false
-			break
-		}
-		if a.PortStart <= p.PortEnd && a.PortEnd >= p.PortStart {
-			out.Warnings = append(out.Warnings, "range overlaps an existing port allocation")
-			allocFree = false
+		if a.InstanceID != nil && *a.InstanceID == p.InstanceID && a.Purpose == "hopping" && a.Protocol == "udp" {
+			own = append(own, domain.PortInterval{Start: a.PortStart, End: a.PortEnd})
 		}
 	}
-	if allocFree {
-		hasOverlap, _ := s.store.PortInventory().HasOverlap(ctx, scope, p.ServerID, "udp", p.PortStart, p.PortEnd, nil)
+	if len(own) > 0 {
+		if domain.FormatPortSet(own) == redirectSet {
+			out.Allocation = "existing allocation"
+			for _, interval := range redirects {
+				ownMatched[domain.FormatPortSet([]domain.PortInterval{interval})] = true
+			}
+		} else {
+			out.Warnings = append(out.Warnings, "instance already has a different active hopping port allocation; disable it first")
+		}
+	}
+	for _, interval := range redirects {
+		key := domain.FormatPortSet([]domain.PortInterval{interval})
+		if ownMatched[key] {
+			continue
+		}
+		overlap := false
+		for _, a := range allocs {
+			if a.PortStart <= interval.End && a.PortEnd >= interval.Start {
+				overlap = true
+				break
+			}
+		}
+		if overlap {
+			out.Warnings = append(out.Warnings, "port set range "+key+" overlaps an existing port allocation")
+			continue
+		}
+		hasOverlap, _ := s.store.PortInventory().HasOverlap(ctx, scope, p.ServerID, "udp", interval.Start, interval.End, nil)
 		if hasOverlap {
-			out.Warnings = append(out.Warnings, "range overlaps an active UDP allocation")
+			out.Warnings = append(out.Warnings, "port set range "+key+" overlaps an active UDP allocation")
 		}
 	}
 	out.Compatible = len(out.Warnings) == 0
 	return out, nil
+}
+
+// hoppingIntervals parses the canonical port set (falling back to legacy
+// range bounds for pre-migration rows stored in memory/tests).
+func hoppingIntervals(p domain.HoppingProfile) ([]domain.PortInterval, error) {
+	if strings.TrimSpace(p.PortSet) != "" {
+		return domain.ParsePortSet(p.PortSet)
+	}
+	if p.PortStart >= 1 && p.PortEnd >= p.PortStart && p.PortEnd <= 65535 {
+		return domain.ParsePortSet(domain.PortSetFromRange(p.PortStart, p.PortEnd))
+	}
+	return nil, domain.ValidationError("port_set", "must be a valid UDP port set")
 }
 
 func (s *Service) deleteHoppingRules(ctx context.Context, scope domain.TenantScope, instanceID domain.ID) error {
@@ -329,31 +383,42 @@ func (s *Service) ApplyHoppingProfile(ctx context.Context, principal *Principal,
 	if err != nil {
 		return domain.OperationTask{}, err
 	}
-	if p.PortStart <= basePort && basePort <= p.PortEnd {
-		return domain.OperationTask{}, domain.ValidationError("port_range", "hopping range must not contain the Core base listen port")
-	}
-	now := s.now()
-	// Ensure allocation (same range is idempotent; different active hopping allocation conflicts).
-	allocs, err := s.store.PortInventory().ListAllocations(ctx, scope, store.PortAllocationFilter{ServerID: &p.ServerID, InstanceID: &p.InstanceID, Purpose: "hopping", Status: "active", Limit: 50})
+	intervals, err := hoppingIntervals(p)
 	if err != nil {
 		return domain.OperationTask{}, err
 	}
-	foundSame := false
+	p.PortSet = domain.FormatPortSet(intervals)
+	p.PortStart = intervals[0].Start
+	p.PortEnd = intervals[len(intervals)-1].End
+	redirects := domain.SubtractPort(intervals, basePort)
+	redirectSet := domain.FormatPortSet(redirects)
+	now := s.now()
+	// Ensure allocation (same normalized set is idempotent; a different active
+	// hopping allocation conflicts until the profile is disabled first).
+	allocs, err := s.store.PortInventory().ListAllocations(ctx, scope, store.PortAllocationFilter{ServerID: &p.ServerID, InstanceID: &p.InstanceID, Purpose: "hopping", Status: "active", Limit: 200})
+	if err != nil {
+		return domain.OperationTask{}, err
+	}
+	allocRanges := make([]domain.PortInterval, 0, len(allocs))
 	for _, a := range allocs {
-		if a.Protocol == "udp" && a.PortStart == p.PortStart && a.PortEnd == p.PortEnd {
-			foundSame = true
-			break
+		if a.Protocol == "udp" && a.Purpose == "hopping" {
+			allocRanges = append(allocRanges, domain.PortInterval{Start: a.PortStart, End: a.PortEnd})
 		}
 	}
-	if !foundSame {
-		if len(allocs) > 0 {
+	sameAllocation := domain.FormatPortSet(allocRanges) == redirectSet
+	if !sameAllocation {
+		if len(allocRanges) > 0 {
 			return domain.OperationTask{}, domain.ConflictError("instance already has a different hopping port allocation; disable it first")
 		}
-		if _, err := s.store.PortInventory().ReserveRange(ctx, scope, p.ServerID, &p.InstanceID, "udp", "hopping", p.PortStart, p.PortEnd, now); err != nil {
-			return domain.OperationTask{}, err
+		for _, interval := range redirects {
+			if _, err := s.store.PortInventory().ReserveRange(ctx, scope, p.ServerID, &p.InstanceID, "udp", "hopping", interval.Start, interval.End, now); err != nil {
+				_ = s.store.PortInventory().ReleaseByInstanceAndPurpose(ctx, scope, p.InstanceID, "hopping", now)
+				return domain.OperationTask{}, err
+			}
 		}
 	}
-	// Replace the instance's managed hopping redirect rule.
+	// Replace the instance's managed hopping redirect rules (one rule per
+	// contiguous redirected interval; the base listen port is never redirected).
 	if err := s.deleteHoppingRules(ctx, scope, p.InstanceID); err != nil {
 		return domain.OperationTask{}, err
 	}
@@ -362,18 +427,21 @@ func (s *Service) ApplyHoppingProfile(ctx context.Context, principal *Principal,
 		return domain.OperationTask{}, err
 	}
 	redirectPort := basePort
-	rule := domain.FirewallRule{
-		ID: mustNewID(s), TenantID: scope.TenantID, ServerID: p.ServerID, InstanceID: &p.InstanceID,
-		RuleSetGeneration: gen, RuleGroup: "hopping", Description: "hopping:" + string(p.ID),
-		Priority: 100, Family: "ipv4", Protocol: "udp", PortStart: p.PortStart, PortEnd: p.PortEnd,
-		Action: "redirect", RedirectToPort: &redirectPort, OwnerTag: "h2mp", Enabled: true,
-		CreatedAt: now, UpdatedAt: now,
-	}
-	if err := domain.ValidateFirewallRule(&rule); err != nil {
-		return domain.OperationTask{}, err
-	}
-	if err := s.store.Firewall().CreateRule(ctx, scope, rule); err != nil {
-		return domain.OperationTask{}, err
+	for _, interval := range redirects {
+		rule := domain.FirewallRule{
+			ID: mustNewID(s), TenantID: scope.TenantID, ServerID: p.ServerID, InstanceID: &p.InstanceID,
+			RuleSetGeneration: gen, RuleGroup: "hopping",
+			Description: "hopping:" + string(p.ID) + ":" + domain.FormatPortSet([]domain.PortInterval{interval}),
+			Priority:    100, Family: "ipv4", Protocol: "udp", PortStart: interval.Start, PortEnd: interval.End,
+			Action: "redirect", RedirectToPort: &redirectPort, OwnerTag: "h2mp", Enabled: true,
+			CreatedAt: now, UpdatedAt: now,
+		}
+		if err := domain.ValidateFirewallRule(&rule); err != nil {
+			return domain.OperationTask{}, err
+		}
+		if err := s.store.Firewall().CreateRule(ctx, scope, rule); err != nil {
+			return domain.OperationTask{}, err
+		}
 	}
 	p.Status = "pending"
 	p.LastError = ""
@@ -389,7 +457,8 @@ func (s *Service) ApplyHoppingProfile(ctx context.Context, principal *Principal,
 		TenantID: &scope.TenantID, ActorType: principal.ActorType, ActorID: principal.ActorID(),
 		Action: "hopping.profile.apply.requested", ResourceType: "hopping_profile", ResourceID: stringPtr(string(p.ID)),
 		Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{
-			"instance_id": string(p.InstanceID), "port_start": p.PortStart, "port_end": p.PortEnd,
+			"instance_id": string(p.InstanceID), "port_set": p.PortSet, "redirect_ports": redirectSet,
+			"port_start": p.PortStart, "port_end": p.PortEnd,
 			"base_port": basePort, "operation_id": string(task.ID),
 		}),
 	})
@@ -432,7 +501,7 @@ func (s *Service) DisableHoppingProfile(ctx context.Context, principal *Principa
 	_, _ = s.AppendAudit(ctx, domain.AuditAppend{
 		TenantID: &scope.TenantID, ActorType: principal.ActorType, ActorID: principal.ActorID(),
 		Action: "hopping.profile.disabled", ResourceType: "hopping_profile", ResourceID: stringPtr(string(p.ID)),
-		Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{"instance_id": string(p.InstanceID), "port_start": p.PortStart, "port_end": p.PortEnd}),
+		Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{"instance_id": string(p.InstanceID), "port_set": p.PortSet, "port_start": p.PortStart, "port_end": p.PortEnd}),
 	})
 	return s.ApplyFirewall(ctx, principal, nil, idempotencyKey)
 }

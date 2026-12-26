@@ -301,6 +301,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.socketInfo = info
 	s.connSem = make(chan struct{}, s.cfg.MaxConnections)
 	s.ctx, s.cancel = context.WithCancel(ctx)
+	s.restoreFirewallOnStartup()
 	s.wg.Add(1)
 	go s.acceptLoop()
 	s.logger.Info("helper_started", "socket", s.cfg.SocketPath, "socket_mode", fmt.Sprintf("%o", s.cfg.SocketMode))

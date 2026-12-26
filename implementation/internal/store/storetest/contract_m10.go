@@ -110,7 +110,7 @@ func testM10Contracts(t *testing.T, env *Env) {
 	// Hopping profiles.
 	profile := domain.HoppingProfile{
 		ID: newID(t), TenantID: tenant.ID, ServerID: refs.ServerID, InstanceID: refs.InstanceID, Name: "hop",
-		Protocol: "udp", PortStart: 20000, PortEnd: 20010, IntervalMode: "fixed", IntervalSeconds: ptr(30),
+		Protocol: "udp", PortSet: "20000-20010", PortStart: 20000, PortEnd: 20010, IntervalMode: "fixed", IntervalSeconds: ptr(30),
 		Enabled: true, Status: "pending", Version: 1, CreatedAt: now, UpdatedAt: now,
 	}
 	reqNoErr(t, st.Hopping().Create(ctx, scope, profile), "create hopping profile")
@@ -120,6 +120,7 @@ func testM10Contracts(t *testing.T, env *Env) {
 	gotProfile, err := st.Hopping().Get(ctx, scope, profile.ID)
 	reqNoErr(t, err, "get hopping profile")
 	reqEqual(t, *gotProfile.IntervalSeconds, 30, "hopping interval")
+	reqEqual(t, gotProfile.PortSet, "20000-20010", "hopping port set")
 	active, err := st.Hopping().GetActiveForInstance(ctx, scope, refs.InstanceID)
 	reqNoErr(t, err, "get active hopping")
 	reqEqual(t, active.ID, profile.ID, "active hopping id")

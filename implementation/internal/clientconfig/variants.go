@@ -190,12 +190,14 @@ type BrutalEffective struct {
 }
 
 type HoppingEffective struct {
-	Enabled            bool   `json:"enabled"`
-	PortRange          string `json:"port_range,omitempty"`
-	Mode               string `json:"mode,omitempty"`
-	IntervalSeconds    int    `json:"interval_seconds,omitempty"`
-	MinIntervalSeconds int    `json:"min_interval_seconds,omitempty"`
-	MaxIntervalSeconds int    `json:"max_interval_seconds,omitempty"`
+	Enabled            bool     `json:"enabled"`
+	PortSet            string   `json:"port_set,omitempty"`
+	PortRange          string   `json:"port_range,omitempty"` // compatibility alias of port_set
+	PortRanges         []string `json:"port_ranges,omitempty"`
+	Mode               string   `json:"mode,omitempty"`
+	IntervalSeconds    int      `json:"interval_seconds,omitempty"`
+	MinIntervalSeconds int      `json:"min_interval_seconds,omitempty"`
+	MaxIntervalSeconds int      `json:"max_interval_seconds,omitempty"`
 }
 
 type ObfsEffective struct {
@@ -325,7 +327,13 @@ func effectiveSettings(s renderedServer, v nativeVariant, core, format string) V
 		eff.ECH.ConfigListConfigured = true
 	}
 	if v.Hop && s.hasHop() {
+		eff.Hopping.PortSet = s.portString()
 		eff.Hopping.PortRange = s.portString()
+		if intervals, parseErr := domain.ParsePortSet(s.HopSet); parseErr == nil {
+			for _, iv := range intervals {
+				eff.Hopping.PortRanges = append(eff.Hopping.PortRanges, domain.FormatPortSet([]domain.PortInterval{iv}))
+			}
+		}
 		if s.HopMin > 0 || s.HopMax > 0 {
 			eff.Hopping.Mode = "random"
 			eff.Hopping.MinIntervalSeconds = s.HopMin
@@ -583,7 +591,7 @@ func buildFormatDiagnostics() []FormatDiagnostic {
 	}
 	return []FormatDiagnostic{
 		legacy("uri", "Hysteria 2 legacy URI",
-			"Legacy URI cannot represent Gecko packet-size bounds, hop interval, ECH, BBR profiles/Reno, Brutal rates or multi-variant selection; one URI per instance is emitted."),
+			"Legacy URI encodes comma-separated hopping port sets in host:port but cannot represent Gecko packet-size bounds, hop interval, ECH, BBR profiles/Reno, Brutal rates or multi-variant selection; one URI per instance is emitted."),
 		legacy("clash", "Clash/Mihomo minimal proxy list",
 			"Legacy clash format emits one minimal Hysteria2 proxy per instance: no BBR/Reno/Brutal variants, no ECH, no certificate fingerprint pin (self-signed instances fail unless trusted), no groups/fallback."),
 		legacy("singbox", "sing-box minimal outbounds",

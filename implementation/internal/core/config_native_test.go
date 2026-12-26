@@ -104,6 +104,21 @@ func TestConfigInputCongestionBandwidthRenderRedaction(t *testing.T) {
 		t.Fatalf("redacted config leaked password: %s", raw)
 	}
 
+	brutal := ConfigInput{
+		Listen: ":443", TLS: TLSInput{SNIGuard: "strict"},
+		Auth:             AuthInput{Type: "password", Password: "strong-password-1"},
+		Congestion:       &CongestionInput{Type: "bbr", BBRProfile: "standard"},
+		Bandwidth:        &BandwidthInput{UpMbps: 100, DownMbps: 200},
+		TrafficStatsPort: 19013,
+	}
+	if err := ValidateConfigInput(&brutal); err != nil {
+		t.Fatalf("brutal config rejected: %v", err)
+	}
+	brutalYAML, err := RenderYAML(brutal, strings.Repeat("d", 64), "node-brutal")
+	if err != nil || !strings.Contains(brutalYAML, "ignoreClientBandwidth: false\n") || !strings.Contains(brutalYAML, "bandwidth:\n  up: \"100 mbps\"\n  down: \"200 mbps\"\n") {
+		t.Fatalf("brutal render mismatch: %v\n%s", err, brutalYAML)
+	}
+
 	reno := ConfigInput{
 		Listen: ":443", TLS: TLSInput{SNIGuard: "strict"},
 		Auth:             AuthInput{Type: "password", Password: "strong-password-1"},
