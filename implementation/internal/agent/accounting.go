@@ -357,6 +357,14 @@ func (m *accountingManager) recordStatsFailure(ctx context.Context, target agent
 	m.mu.Lock()
 	m.failCount[target.InstanceID]++
 	count := m.failCount[target.InstanceID]
+	if code == core.StatsCodeUnauthorized {
+		// Core's loopback stats secret is rotated with each applied config
+		// revision. A 401 usually means this cached accounting target is still
+		// using the previous revision's secret; force an immediate targets
+		// refresh before consecutive failures become a durable accounting gap
+		// that would fail-closed all subscriptions/auth.
+		m.targetFetchedAt = time.Time{}
+	}
 	m.mu.Unlock()
 	m.rt.logger.Error("agent_stats_poll_failed", "instance_id", target.InstanceID, "code", code)
 	if count != 3 {

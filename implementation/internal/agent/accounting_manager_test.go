@@ -173,10 +173,15 @@ func TestAgentAccountingManagerPollsCoreUploadsAndPreservesOutageWAL(t *testing.
 	}
 	cp.mu.Unlock()
 	// Invalid Core auth secret produces an explicit stats_unavailable gap
-	// after two consecutive failures (never invents bytes).
+	// after two consecutive failures (never invents bytes). The first 401 must
+	// force the next tick to refresh accounting targets immediately.
 	badTarget := target
 	badTarget.StatsSecret = "ffffffffffffffffffffffffffffffff"
+	m.targetFetchedAt = now
 	m.pollTarget(ctx, badTarget, now.Add(3*time.Second))
+	if !m.targetFetchedAt.IsZero() {
+		t.Fatalf("stats_unauthorized did not force accounting target refresh")
+	}
 	if len(m.wal.PendingGapKinds()) != 0 {
 		t.Fatalf("gap recorded before third failure")
 	}
@@ -188,6 +193,91 @@ func TestAgentAccountingManagerPollsCoreUploadsAndPreservesOutageWAL(t *testing.
 	kinds := m.wal.PendingGapKinds()
 	if len(kinds) != 1 || kinds[0] != "stats_unavailable" {
 		t.Fatalf("stats failure gaps=%v", kinds)
+	}
+}
+
+func TestAccountingUnauthorizedRefreshesTargetsWithoutGap(t *testing.T) {
+	const oldSecret = "0123456789abcdef0123456789abcdef"
+	const newSecret = "fedcba9876543210fedcba9876543210"
+	agentID := mustTestID(t)
+	serverID := mustTestID(t)
+	tenantID := mustTestID(t)
+	instanceID := mustTestID(t)
+	stats := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != newSecret {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/traffic":
+			_ = json.NewEncoder(w).Encode(map[string]any{})
+		case "/online":
+			_ = json.NewEncoder(w).Encode(map[string]int{})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer stats.Close()
+	stateDir := filepath.Join(t.TempDir(), "state")
+	if err := prepareStateDir(stateDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveIdentity(stateDir, identityState{AgentID: string(agentID), ServerID: string(serverID), TenantID: string(tenantID)}); err != nil {
+		t.Fatal(err)
+	}
+	oldTarget := agentproto.AccountingTarget{
+		InstanceID: string(instanceID), InstanceName: "m7node", TenantID: string(tenantID), ServerID: string(serverID),
+		StatsListen: stats.Listener.Addr().String(), StatsSecret: oldSecret, PollIntervalSeconds: 5,
+	}
+	newTarget := oldTarget
+	newTarget.StatsSecret = newSecret
+	cp := &fakeAccountingCP{agentID: string(agentID), serverID: string(serverID), tenantID: string(tenantID), targets: []agentproto.AccountingTarget{newTarget}}
+	cfg := DefaultConfig()
+	cfg.ServerSocket = filepath.Join(t.TempDir(), "agent.sock")
+	cfg.HelperSocket = filepath.Join(t.TempDir(), "helper.sock")
+	cfg.StateDir = stateDir
+	cfg.PollWaitSeconds = 0
+	cfg.LogLevel = "error"
+	rt, err := NewRuntime(Options{Config: cfg, Client: cp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := newAccountingManager(rt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.accounting = m
+	now := time.Now().UTC()
+	m.targets = []agentproto.AccountingTarget{oldTarget}
+	m.targetFetchedAt = now
+	m.nextDue[oldTarget.InstanceID] = now.Add(time.Hour)
+	ctx := context.Background()
+	// A cached old stats secret returns 401; this must not immediately create a gap.
+	m.pollTarget(ctx, oldTarget, now)
+	if m.targetFetchedAt.IsZero() != true {
+		t.Fatalf("unauthorized did not force target refresh")
+	}
+	if len(m.wal.PendingGapKinds()) != 0 {
+		t.Fatalf("unexpected gap after single unauthorized poll: %v", m.wal.PendingGapKinds())
+	}
+	// Next tick refreshes targets from CP and learns the new secret.
+	m.tick(ctx)
+	m.mu.Lock()
+	gotSecret := m.targets[0].StatsSecret
+	m.mu.Unlock()
+	if gotSecret != newSecret {
+		t.Fatalf("target secret not refreshed: got %q", gotSecret)
+	}
+	// A successful poll with the refreshed target resets the failure counter.
+	m.mu.Lock()
+	m.nextDue = map[string]time.Time{}
+	m.mu.Unlock()
+	m.pollTarget(ctx, newTarget, now.Add(time.Second))
+	m.mu.Lock()
+	failCount := m.failCount[newTarget.InstanceID]
+	m.mu.Unlock()
+	if failCount != 0 || len(m.wal.PendingGapKinds()) != 0 {
+		t.Fatalf("refreshed poll failed: failCount=%d gaps=%v", failCount, m.wal.PendingGapKinds())
 	}
 }
 
