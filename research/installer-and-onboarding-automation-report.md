@@ -658,3 +658,78 @@ commit, and published as a GitHub pre-release.
 - Evidence copies live outside git in `dist/m15.1-release-evidence/` and
   `dist/release-assets-m15.1/` (binaries, tarballs and private keys are never
   committed).
+
+---
+
+## 13. Follow-up remediation (`1.0.0-m15.2`)
+
+After live use of `1.0.0-m15.1` on a two-server Control Plane + Remote Node
+deployment, the following gaps were found and fixed:
+
+- **No CLI needed for Remote Node Interfaces:** the Web Panel Create Instance
+  modal and Setup Wizard now load `/api/v1/servers`, show a **Server**
+  selector (local or enrolled Remote Node), default to local when present or
+  the first online Remote Node on Control Plane-only panels, and pass
+  `server_id` on create. Forms warn and block creation when no server is
+  enrolled.
+- **Automatic obfs password on first enable:** the Instance Detail editor
+  now tracks `obfs.password_configured` from redacted config, auto-generates a
+  strong password when Salamander/Gecko is newly enabled, and the API
+  auto-generates a password when a `[REDACTED]` placeholder has no previous
+  stored value (instead of failing with `previous obfs password is
+  unavailable`). Subscriptions automatically receive the generated password.
+- **Control Plane-only DNS ownership:** `panel_only` is sent by the wizard for
+  the `control-plane` profile and persisted in mapping address metadata;
+  Control Plane-only setup creates only panel A/AAAA records (panel A/AAAA
+  remain proxied-optional, apex certificate still issued for the Remote Node).
+  Verification reports `panel_only` and does not require apex DNS on the panel
+  host.
+- **Remote Node DNS ownership:** `install.sh` Remote Node mode asks for the
+  apex domain and Cloudflare token (hidden, 0600 file passed on fd 3); the
+  wizard `enroll --node-side` creates/updates the apex A/AAAA records for the
+  node's public IPv4/IPv6 using Cloudflare `ReplaceAddressRecord` (DNS-only,
+  TTL 300), verifies resolution, updates a single existing record pointing to
+  another host, fails closed on ambiguous conflicts, and explicitly reports
+  missing IPv6. `UpsertAddressRecord` keeps fail-closed conflict semantics for
+  panel/Standalone setup.
+- **Tests added:** `TestControlPlanePanelOnlySetupCreatesOnlyPanelRecords`,
+  `TestObfsPlaceholderWithoutPreviousPasswordAutoGenerates`,
+  `TestReplaceAddressRecordUpdatesSingleConflictWhileUpsertFailsClosed`,
+  `TestEnrollNodeSideAcceptsApexDNSFlags`.
+- **Verification:** full Go suite (`go test ./... -count=1`) PASS, `go vet
+  ./...` PASS, frontend typecheck/lint/26 Vitest tests/build PASS, `bash -n
+  install.sh` PASS, real nftables helper tests PASS.
+
+### Release publication evidence (`1.0.0-m15.2`)
+
+- **Source commit:** `ad80bd165c4954d650eadcc06db11ccff070d8c1`
+  (`feat: no-CLI server selection, obfs auto-password and mode-aware DNS (1.0.0-m15.2)`),
+  pushed to `origin master`.
+- **Release tag:** annotated tag `v1.0.0-m15.2` (tag object
+  `c8551608856f49611eafeaa83415ed6f9f7cbd16` -> commit
+  `ad80bd165c4954d650eadcc06db11ccff070d8c1`), pushed to `origin`.
+- **GitHub pre-release:** <https://github.com/AhmadGolbooee/h2mp/releases/tag/v1.0.0-m15.2>
+  (release ID `499960484`, `draft=false`, `prerelease=true`, 17 uploaded assets).
+- **Reproducible clean-clone builds:** build date `2026-12-27T20:07:54Z`,
+  `dirty=false`; standalone manifest
+  `73ab0daf5a93f0c6b9065e29c0041b866972b5ac5292bce2d74b69c7d2bd6174`,
+  standalone tar
+  `43b36cd87ffd224d2a785bff3193826e97d69e2f4b85b9354874d14aa5ea8cb1`
+  (`46160635` bytes); agent manifest
+  `c7cd35ce173d81293a665d5fc1f4947072959376b912ed1b98bb2faaa919d054`,
+  agent tar
+  `76b6c8775039e2c3d47dce0da9bb341a1c042aaeb8bb689b60106a0717f2f688`
+  (`36720456` bytes); `DIFFERENCES=0`.
+- **Bundle and public verification:** standalone `h2mp update verify` PASS
+  (16 artifacts), agent `release-tool verify` PASS (14 artifacts) and excludes
+  `h2mp-server`; public release API/asset digests and unauthenticated downloads
+  of both tarballs/install.sh/public.key/release-assets.sha256 matched local
+  hashes (`PUBLIC_RELEASE_VERIFY=PASS`).
+- **Key asset SHA-256:** `install.sh`
+  `464cd7a1586c522cb43626fed8bf21ab3adb32a7d0cc88fc959750bfec7723d8`,
+  `public.key`
+  `691a87060db3fb39a7b01bb90eabdc977ad5214a2b3a388e084e98e97b5ff9b5`,
+  `release-assets.sha256`
+  `784ed5024eed183e5e008ef02d0eb20492fc982d6f5e0a23bbdd873968833e0b`.
+- Evidence copies live outside git in `dist/m15.2-release-evidence/` and
+  `dist/release-assets-m15.2/`.
