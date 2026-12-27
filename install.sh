@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# H2MP one-command installer (1.0.0-m15.1) for Standalone, Control Plane only
+# H2MP one-command installer (1.0.0-m15.2) for Standalone, Control Plane only
 # and Remote Node profiles. (All-in-one is a legacy alias for Standalone and is
 # no longer shown as a separate profile.)
 # Downloads and verifies the signed release bundle, installs nftables if needed,
@@ -9,8 +9,8 @@
 set -Eeuo pipefail
 umask 077
 
-VERSION="1.0.0-m15.1"
-TAG="v1.0.0-m15.1"
+VERSION="1.0.0-m15.2"
+TAG="v1.0.0-m15.2"
 REPO="AhmadGolbooee/h2mp"
 STANDALONE_BUNDLE="h2mp-${VERSION}-linux-amd64"
 STANDALONE_TAR="${STANDALONE_BUNDLE}.tar.gz"
@@ -69,6 +69,21 @@ ask_secret() {
     value="$(printf '%s' "$value" | tr -d '\r\n')"
   done
   printf '%s' "$value"
+}
+
+# ---- public IPv4 validation shared by panel and remote-node DNS stages ----
+is_public_ipv4() {
+  local ip="$1" o1 o2
+  printf '%s' "$ip" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || return 1
+  o1="${ip%%.*}"
+  o2="${ip#*.}"; o2="${o2%%.*}"
+  [ "$o1" -ge 1 ] && [ "$o1" -le 223 ] || return 1
+  case "$o1" in 0|10|127) return 1 ;; esac
+  if [ "$o1" -eq 169 ] && [ "$o2" -eq 254 ]; then return 1; fi
+  if [ "$o1" -eq 192 ] && [ "$o2" -eq 168 ]; then return 1; fi
+  if [ "$o1" -eq 172 ] && [ "$o2" -ge 16 ] && [ "$o2" -le 31 ]; then return 1; fi
+  if [ "$o1" -eq 100 ] && [ "$o2" -ge 64 ] && [ "$o2" -le 127 ]; then return 1; fi
+  return 0
 }
 
 # ---- install basic host prerequisites (nftables is mandatory) ----
@@ -140,6 +155,36 @@ if [ "$PROFILE" = "node" ]; then
   chmod 0600 "$TOKEN_FILE"
   unset ENROLL_TOKEN
 
+  APEX_DOMAIN="$(ask 'Configuration/apex domain for Hysteria2 subscriptions (e.g. example.com): ')"
+  APEX_DOMAIN="$(printf '%s' "$APEX_DOMAIN" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/\.$//')"
+  printf '%s' "$APEX_DOMAIN" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' || die "invalid configuration/apex domain: $APEX_DOMAIN"
+  CF_TOKEN="$(ask_secret 'Cloudflare API token (Zone:Read + DNS:Edit; input hidden; used to create apex A/AAAA for this node): ')"
+  CF_TOKEN_FILE="$WORK_DIR/cf-token-node"
+  ( umask 077; printf '%s' "$CF_TOKEN" > "$CF_TOKEN_FILE" )
+  chmod 0600 "$CF_TOKEN_FILE"
+  unset CF_TOKEN
+
+  # Detect this node's public addresses for automatic apex DNS records.
+  local_src4="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1 || true)"
+  PUBLIC_IPV4=""
+  for url in https://api.ipify.org https://ipv4.icanhazip.com https://ifconfig.me/ip; do
+    cand="$(curl -4 --noproxy '*' -fsS --max-time 6 "$url" 2>/dev/null | tr -d '[:space:]' || true)"
+    if is_public_ipv4 "$cand"; then PUBLIC_IPV4="$cand"; break; fi
+  done
+  if [ -z "$PUBLIC_IPV4" ] && is_public_ipv4 "$local_src4"; then PUBLIC_IPV4="$local_src4"; fi
+  if [ -z "$PUBLIC_IPV4" ]; then
+    PUBLIC_IPV4="$(ask 'Public IPv4 address of this Remote Node (or type none to skip apex A record): ')"
+    [ "$PUBLIC_IPV4" = "none" ] && PUBLIC_IPV4=""
+    if [ -n "$PUBLIC_IPV4" ] && ! is_public_ipv4 "$PUBLIC_IPV4"; then die "invalid public IPv4 address: $PUBLIC_IPV4"; fi
+  fi
+  PUBLIC_IPV6=""
+  v6_src="$(ip -6 route get 2606:4700:4700::1111 2>/dev/null | sed -n 's/.* src \([0-9a-fA-F:]*\).*/\1/p' | head -n1 || true)"
+  if [ -n "$v6_src" ] && ! printf '%s' "$v6_src" | grep -Eiq '^(::1$|::|fe80:|fc|fd|ff)'; then
+    if curl -6 --noproxy '*' -ksS --max-time 4 -o /dev/null 'https://[2606:4700:4700::1111]/' 2>/dev/null; then
+      PUBLIC_IPV6="$v6_src"
+    fi
+  fi
+
   say "Downloading signed Agent bundle ${VERSION}..."
   curl -fsSL --retry 3 --connect-timeout 20 -o "$WORK_DIR/$AGENT_TAR" \
     "https://github.com/${REPO}/releases/download/${TAG}/${AGENT_TAR}"
@@ -148,13 +193,17 @@ if [ "$PROFILE" = "node" ]; then
   [ -x "$BUNDLE/bin/h2mp-wizard" ] || die "agent bundle is missing bin/h2mp-wizard"
   ( cd "$BUNDLE" && sha256sum -c SHA256SUMS >/dev/null )
 
-  say "Installing H2MP Remote Node and enrolling with ${CP_URL}..."
+  say "Installing H2MP Remote Node, enrolling with ${CP_URL} and provisioning apex DNS for ${APEX_DOMAIN}..."
+  NODE_DNS_ARGS=(--apex-domain "$APEX_DOMAIN" --cf-token-fd 3)
+  if [ -n "$PUBLIC_IPV4" ]; then NODE_DNS_ARGS+=(--ipv4 "$PUBLIC_IPV4"); fi
+  if [ -n "$PUBLIC_IPV6" ]; then NODE_DNS_ARGS+=(--ipv6 "$PUBLIC_IPV6"); fi
   "$BUNDLE/bin/h2mp-wizard" enroll --node-side \
     --bundle "$BUNDLE" \
     --public-key "$PUBFILE" \
     --control-plane "$CP_URL" \
     --cp-ca-file "$CA_FILE" \
-    --enrollment-token-file "$TOKEN_FILE"
+    --enrollment-token-file "$TOKEN_FILE" \
+    "${NODE_DNS_ARGS[@]}" 3< "$CF_TOKEN_FILE"
   rm -f "$TOKEN_FILE"
   say "Remote Node installation finished!"
   printf '\nVerify on node: /usr/local/lib/h2mp/h2mp-helper doctor --mode agent\nCheck Control Plane: Servers page / h2mp server list\n' >&2
@@ -195,19 +244,6 @@ chmod 0600 "$CF_TOKEN_FILE"
 unset CF_TOKEN
 
 # ---- detect public IPv4/IPv6 (matching the wizard's own checks) ----
-is_public_ipv4() {
-  local ip="$1" o1 o2
-  printf '%s' "$ip" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || return 1
-  o1="${ip%%.*}"
-  o2="${ip#*.}"; o2="${o2%%.*}"
-  [ "$o1" -ge 1 ] && [ "$o1" -le 223 ] || return 1
-  case "$o1" in 0|10|127) return 1 ;; esac
-  if [ "$o1" -eq 169 ] && [ "$o2" -eq 254 ]; then return 1; fi
-  if [ "$o1" -eq 192 ] && [ "$o2" -eq 168 ]; then return 1; fi
-  if [ "$o1" -eq 172 ] && [ "$o2" -ge 16 ] && [ "$o2" -le 31 ]; then return 1; fi
-  if [ "$o1" -eq 100 ] && [ "$o2" -ge 64 ] && [ "$o2" -le 127 ]; then return 1; fi
-  return 0
-}
 local_src4="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1 || true)"
 if is_public_ipv4 "$local_src4"; then WIZARD_DETECTS_IPV4=yes; else WIZARD_DETECTS_IPV4=no; fi
 PUBLIC_IPV4=""

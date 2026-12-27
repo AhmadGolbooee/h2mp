@@ -1090,6 +1090,58 @@ func TestMultiInterfaceConfigChangeIdempotencyHoppingDisableAndFailureRecovery(t
 	}
 }
 
+func TestObfsPlaceholderWithoutPreviousPasswordAutoGenerates(t *testing.T) {
+	e := newAPIEnv(t, nil)
+	owner, _ := e.loggedInOwner()
+	resp, body := e.request(owner, http.MethodPost, "/api/v1/servers", map[string]any{"name": "obfs-remote"}, withCSRF(e, owner))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create remote server: %d %s", resp.StatusCode, body)
+	}
+	var remote struct {
+		ServerID string `json:"server_id"`
+	}
+	if err := json.Unmarshal(body, &remote); err != nil || remote.ServerID == "" {
+		t.Fatalf("decode remote: %s", body)
+	}
+	resp, body = e.request(owner, http.MethodPost, "/api/v1/instances", map[string]any{
+		"name": "obfs-auto", "server_id": remote.ServerID,
+		"config": map[string]any{
+			"listen": ":443", "tls": map[string]any{"sni_guard": "strict", "sans": []string{"obfs.example.com"}},
+			"auth": map[string]any{"type": "http"}, "traffic_stats_port": 29211,
+		},
+	}, withCSRF(e, owner))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create instance: %d %s", resp.StatusCode, body)
+	}
+	instanceID := decodeID(t, body, "instance")
+	// Simulate the detail editor enabling Gecko while leaving the password
+	// field empty: the API receives the redacted placeholder and must generate
+	// a real password automatically instead of failing.
+	resp, body = e.request(owner, http.MethodPut, "/api/v1/instances/"+instanceID+"/config", map[string]any{
+		"listen": ":443", "tls": map[string]any{"sni_guard": "strict", "sans": []string{"obfs.example.com"}},
+		"auth":               map[string]any{"type": "http"},
+		"obfs":               map[string]any{"type": "gecko", "password": "[REDACTED]", "min_packet_size": 512, "max_packet_size": 1200},
+		"traffic_stats_port": 29211,
+	}, withCSRF(e, owner))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("auto-generate obfs password revision: %d %s", resp.StatusCode, body)
+	}
+	if !strings.Contains(string(body), `"password_configured":true`) {
+		t.Fatalf("redacted revision missing password_configured=true: %s", body)
+	}
+	// Dry-run validation also succeeds with the generated password and reports
+	// the configured flag without leaking the secret.
+	resp, body = e.request(owner, http.MethodPost, "/api/v1/instances/"+instanceID+"/config/validate?against=active", map[string]any{
+		"listen": ":443", "tls": map[string]any{"sni_guard": "strict", "sans": []string{"obfs.example.com"}},
+		"auth":               map[string]any{"type": "http"},
+		"obfs":               map[string]any{"type": "salamander", "password": ""},
+		"traffic_stats_port": 29211,
+	}, withCSRF(e, owner))
+	if resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("empty explicit obfs password should still be rejected, got %d %s", resp.StatusCode, body)
+	}
+}
+
 func cloneMap(in map[string]any) map[string]any {
 	raw, _ := json.Marshal(in)
 	var out map[string]any

@@ -1,10 +1,15 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"fmt"
+	"net"
 	"os"
 	"strings"
+	"time"
 
+	"h2mp.local/h2mp/internal/acme"
 	"h2mp.local/h2mp/internal/release"
 )
 
@@ -42,6 +47,8 @@ Usage:
   h2mp-wizard enroll [--api-key-env NAME] [--url CP_URL] [--server NAME] [--ttl SECONDS]
   h2mp-wizard enroll --node-side --bundle DIR --public-key FILE --control-plane URL
                      (--enrollment-token-file FILE | --enrollment-token-fd N)
+                     [--apex-domain DOMAIN --ipv4 ADDR --ipv6 ADDR
+                      (--cf-token-env NAME | --cf-token-fd N)]
 
 CP side: creates a remote server entry + one-time enrollment token (shown
 once, never logged). Node side: installs the agent bundle and enrolls.`)
@@ -142,7 +149,8 @@ Transfer out-of-band to the node host (scp/paste), then run ON THE NODE:
     --bundle /path/to/h2mp-agent-<ver>-linux-amd64 \
     --public-key /path/to/release.pub \
     --control-plane https://<panel-host> \
-    --enrollment-token-file /root/enrollment-token   # 0600, delete after use
+    --enrollment-token-file /root/enrollment-token \
+    --apex-domain <apex-domain> --cf-token-fd 3 3< /root/cf-token   # 0600 files, delete after use
 
 Verification after the node starts:
   - CP:  GET /api/v1/servers/{id}/health  (or `+"`h2mp server health <id>`"+`)
@@ -154,20 +162,63 @@ The node mTLS key is generated ON the node; only the CSR leaves it.
 
 // enrollNodeSide executes the node-side install by delegating to the helper
 // agent-mode verb (the wizard adds no install logic).
+type nodeDNSOptions struct {
+	apexDomain string
+	ipv4       string
+	ipv6       string
+	cfTokenEnv string
+	cfTokenFD  int
+	cfBaseURL  string
+}
+
 func enrollNodeSide(args []string, stderr *os.File) int {
 	bundleDir, publicKeyPath := "", ""
+	rest := make([]string, 0, len(args)+2)
+	var dnsOpts nodeDNSOptions
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
+		case "--node-side":
+			continue
 		case "--bundle":
-			if i+1 < len(args) {
-				bundleDir = args[i+1]
-				i++
+			if i+1 >= len(args) {
+				return usageError("--bundle requires a value")
 			}
+			bundleDir = args[i+1]
+			rest = append(rest, "--bundle", args[i+1])
+			i++
 		case "--public-key":
-			if i+1 < len(args) {
-				publicKeyPath = args[i+1]
-				i++
+			if i+1 >= len(args) {
+				return usageError("--public-key requires a value")
 			}
+			publicKeyPath = args[i+1]
+			rest = append(rest, "--public-key", args[i+1])
+			i++
+		case "--apex-domain", "--ipv4", "--ipv6", "--cf-token-env", "--cf-token-fd", "--cf-base-url":
+			if i+1 >= len(args) {
+				return usageError(args[i] + " requires a value")
+			}
+			value := strings.TrimSpace(args[i+1])
+			switch args[i] {
+			case "--apex-domain":
+				dnsOpts.apexDomain = value
+			case "--ipv4":
+				dnsOpts.ipv4 = value
+			case "--ipv6":
+				dnsOpts.ipv6 = value
+			case "--cf-token-env":
+				dnsOpts.cfTokenEnv = value
+			case "--cf-token-fd":
+				n := 0
+				if _, err := fmt.Sscanf(value, "%d", &n); err != nil || n <= 0 {
+					return usageError("--cf-token-fd requires a positive file descriptor")
+				}
+				dnsOpts.cfTokenFD = n
+			case "--cf-base-url":
+				dnsOpts.cfBaseURL = strings.TrimRight(value, "/")
+			}
+			i++
+		default:
+			rest = append(rest, args[i])
 		}
 	}
 	// Self-bootstrap: verify the signed Agent bundle and install the helper
@@ -175,13 +226,6 @@ func enrollNodeSide(args []string, stderr *os.File) int {
 	if err := ensureHelperReady(bundleDir, publicKeyPath, release.ChannelAgent, os.Stdout); err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
-	}
-	rest := make([]string, 0, len(args)+2)
-	for i := 0; i < len(args); i++ {
-		if args[i] == "--node-side" {
-			continue
-		}
-		rest = append(rest, args[i])
 	}
 	// Map wizard flags 1:1 onto the helper install flags.
 	mapped := []string{"install", "--mode", "agent"}
@@ -211,7 +255,136 @@ func enrollNodeSide(args []string, stderr *os.File) int {
 		return firstNonZero(code, 1)
 	}
 	fmt.Fprintln(os.Stdout, "\nnode install complete; enrollment happens on first agent start.")
+	if dnsOpts.apexDomain != "" {
+		if dnsCode := provisionNodeApexDNS(dnsOpts, os.Stdout, stderr); dnsCode != 0 {
+			return dnsCode
+		}
+	} else {
+		fmt.Fprintln(os.Stdout, "DNS: skipped (no apex domain supplied); apex endpoint A/AAAA records were not created")
+	}
 	fmt.Fprintln(os.Stdout, "verify with: h2mp-helper doctor --mode agent")
+	return 0
+}
+
+// provisionNodeApexDNS creates/updates the Hysteria2 apex A/AAAA endpoint
+// records on the Remote Node itself using the Cloudflare token supplied via a
+// 0600 file descriptor (or env/interactive prompt). Existing single apex
+// records pointing at another host are replaced so a newly enrolled node can
+// take ownership of the apex endpoint; IPv6 is created only when a public
+// address is available/provided and missing IPv6 is reported explicitly.
+func provisionNodeApexDNS(opts nodeDNSOptions, stdout, stderr *os.File) int {
+	apex, err := acme.NormalizeHostname(opts.apexDomain)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: invalid apex domain: %v\n", err)
+		return 2
+	}
+	token := ""
+	switch {
+	case opts.cfTokenEnv != "":
+		t, readErr := readSecretEnv(opts.cfTokenEnv)
+		if readErr != nil {
+			fmt.Fprintf(stderr, "error: %v\n", readErr)
+			return 1
+		}
+		token = t
+	case opts.cfTokenFD > 0:
+		t, readErr := readSecretFD(opts.cfTokenFD)
+		if readErr != nil {
+			fmt.Fprintf(stderr, "error: %v\n", readErr)
+			return 1
+		}
+		token = t
+	default:
+		printTokenGuidance(stdout)
+		t, readErr := readSecretStdin(bufio.NewReader(os.Stdin), stdout, "Cloudflare API token")
+		if readErr != nil {
+			fmt.Fprintf(stderr, "error: %v\n", readErr)
+			return 1
+		}
+		token = t
+	}
+	provider, err := acme.NewCloudflareProvider(token, opts.cfBaseURL)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	zone, err := provider.PreflightZone(ensureCtx2(), apex, true)
+	if err != nil {
+		fmt.Fprintf(stderr, "error: Cloudflare preflight failed: %v\n", redactToken(err.Error(), token))
+		return 1
+	}
+	fmt.Fprintf(stdout, "  preflight ok: zone %s verified (Zone:Read + DNS:Edit probe)\n", zone.Name)
+	ip4 := strings.TrimSpace(opts.ipv4)
+	if ip4 == "" {
+		ip4 = publicIPv4()
+	}
+	ip6 := strings.TrimSpace(opts.ipv6)
+	if ip6 == "" {
+		if detected, v6Err := detectPublicIPv6(func(network, address string) (net.Conn, error) {
+			return net.DialTimeout(network, address, 3*time.Second)
+		}); v6Err == nil {
+			ip6 = detected
+		}
+	}
+	if ip4 == "" && ip6 == "" {
+		fmt.Fprintln(stderr, "error: no public IPv4 or IPv6 address available for apex DNS records")
+		return 1
+	}
+	if ip4 != "" {
+		normalized, valErr := acme.ValidateAddressContent(acme.RecordTypeA, ip4)
+		if valErr != nil {
+			fmt.Fprintf(stderr, "error: invalid public IPv4 address: %v\n", valErr)
+			return 2
+		}
+		ip4 = normalized
+	}
+	if ip6 != "" {
+		normalized, valErr := acme.ValidateAddressContent(acme.RecordTypeAAAA, ip6)
+		if valErr != nil {
+			fmt.Fprintf(stderr, "error: invalid public IPv6 address: %v\n", valErr)
+			return 2
+		}
+		ip6 = normalized
+	}
+	upsert := func(rtype acme.AddressRecordType, content, purpose string) error {
+		opCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		res, upErr := provider.ReplaceAddressRecord(opCtx, apex, rtype, content, false, 300)
+		if upErr != nil {
+			return upErr
+		}
+		state := "verified"
+		if res.Created {
+			state = "created"
+		} else if res.Updated {
+			state = "updated"
+		} else if res.FoundExisting {
+			state = "existing"
+		}
+		verifyCtx, verifyCancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer verifyCancel()
+		if _, verifyErr := acme.CheckAddressRecordResolution(verifyCtx, apex, rtype, content, true, 2*time.Minute); verifyErr != nil {
+			return fmt.Errorf("%s %s did not resolve as expected: %w", rtype, apex, verifyErr)
+		}
+		fmt.Fprintf(stdout, "  DNS %s %s -> %s [%s, proxied=false] purpose: %s\n", rtype, apex, content, state+" verified", purpose)
+		return nil
+	}
+	if ip4 != "" {
+		if err := upsert(acme.RecordTypeA, ip4, "Hysteria2 configuration/apex endpoint (IPv4); used as subscription server address and TLS identity on this Remote Node"); err != nil {
+			fmt.Fprintf(stderr, "error: apex A record failed: %v\n", redactToken(err.Error(), token))
+			return 1
+		}
+	} else {
+		fmt.Fprintln(stdout, "  DNS A records: NOT CREATED (no public IPv4 address provided/detected)")
+	}
+	if ip6 != "" {
+		if err := upsert(acme.RecordTypeAAAA, ip6, "Hysteria2 configuration/apex endpoint (IPv6); used as subscription server address and TLS identity on this Remote Node"); err != nil {
+			fmt.Fprintf(stderr, "error: apex AAAA record failed: %v\n", redactToken(err.Error(), token))
+			return 1
+		}
+	} else {
+		fmt.Fprintln(stdout, "  DNS AAAA records: NOT CREATED (no strict public IPv6 connectivity detected/provided); IPv4-only node")
+	}
 	return 0
 }
 

@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, errorMessage } from '@/api/client'
-import type { ConfigTemplate, InstanceList, InstanceView } from '@/api/types'
+import type { ConfigTemplate, InstanceList, InstanceView, ServerInfo } from '@/api/types'
 import AppTable from '@/components/ui/AppTable.vue'
 import type { TableColumn } from '@/components/ui/AppTable.vue'
 import AppBadge from '@/components/ui/AppBadge.vue'
@@ -24,6 +24,7 @@ const cursorStack = ref<string[]>([])
 const filters = ref({ status: '', enabled: '', sort: 'created_at_desc' })
 const limit = ref(50)
 const templates = ref<ConfigTemplate[]>([])
+const servers = ref<ServerInfo[]>([])
 const columns: TableColumn[] = [
   { key: 'name', label: 'Name' },
   { key: 'status', label: 'Status' },
@@ -35,9 +36,23 @@ const columns: TableColumn[] = [
 ]
 
 const createOpen = ref(false)
-const createForm = ref({ name: '', templateUrl: '', configText: '' })
+const createForm = ref({ name: '', serverId: '', templateUrl: '', configText: '' })
 const createError = ref('')
 const saving = ref(false)
+
+function selectableServers(): ServerInfo[] {
+  return servers.value.filter((s) => s.status !== 'revoked' && s.status !== 'decommissioned')
+}
+function defaultServerId(): string {
+  const list = selectableServers()
+  const local = list.find((s) => s.kind === 'local')
+  if (local) return local.server_id
+  const online = list.find((s) => s.status === 'online')
+  return (online || list[0])?.server_id || ''
+}
+async function loadServers() {
+  try { servers.value = (await api.get<{ items: ServerInfo[] }>('/servers')).items || [] } catch { servers.value = [] }
+}
 
 async function load(cursor = '') {
   loading.value = true; error.value = ''
@@ -59,12 +74,13 @@ function applySavedView(view: { filters: Record<string, any>; sort: string; page
   if (view.page_size) limit.value = view.page_size
   applyFilters()
 }
-function openCreate() {
+async function openCreate() {
   createError.value = ''
+  await loadServers()
   const tpl = templates.value.find((t) => (t.config as any)?.auth?.type === 'http') || templates.value[0]
   const host = window.location.hostname || 'vpn.example.com'
   const defaultConfig = `{\n  "listen": ":24443",\n  "tls": {"sni_guard": "strict", "sans": ["${host}"]},\n  "auth": {"type": "http"},\n  "traffic_stats_port": 29031\n}`
-  createForm.value = { name: '', templateUrl: tpl?.id || '', configText: tpl ? JSON.stringify(tpl.config, null, 2) : defaultConfig }
+  createForm.value = { name: '', serverId: defaultServerId(), templateUrl: tpl?.id || '', configText: tpl ? JSON.stringify(tpl.config, null, 2) : defaultConfig }
   createOpen.value = true
 }
 function chooseTemplate() {
@@ -74,11 +90,12 @@ function chooseTemplate() {
 async function createInstance() {
   createError.value = ''
   if (!createForm.value.name.trim()) { createError.value = 'Name is required'; return }
+  if (!createForm.value.serverId) { createError.value = 'Select a target server (local or an enrolled Remote Node). Enroll a Remote Node first if none is listed.'; return }
   let config: any
   try { config = JSON.parse(createForm.value.configText) } catch { createError.value = 'Config must be valid JSON'; return }
   saving.value = true
   try {
-    const result = await api.post<any>('/instances', { name: createForm.value.name.trim(), config })
+    const result = await api.post<any>('/instances', { name: createForm.value.name.trim(), server_id: createForm.value.serverId, config })
     createOpen.value = false
     ui.success('Instance created', 'Initial config revision 1 validated. Apply it to start the core.')
     await load()
@@ -145,6 +162,8 @@ onMounted(async () => { await loadTemplates(); await load() })
       <div v-if="createError" class="alert-banner danger mb-3">{{ createError }}</div>
       <div class="form-grid">
         <div class="form-field"><label for="i-name">Name</label><input id="i-name" v-model="createForm.name" class="input" maxlength="64" /></div>
+        <div class="form-field"><label for="i-server">Server</label><select id="i-server" v-model="createForm.serverId" class="select"><option v-if="selectableServers().length === 0" value="">No servers available</option><option v-for="s in selectableServers()" :key="s.server_id" :value="s.server_id">{{ s.name }} ({{ s.kind }}, {{ s.status }})</option></select><span class="form-help">Choose the local server or an enrolled Remote Node responsible for this Interface.</span></div>
+        <div v-if="selectableServers().length === 0" class="form-field full"><div class="alert-banner warning">No server is enrolled yet. Enroll a Remote Node from Servers &amp; agents before creating an Interface on a Control Plane-only panel.</div></div>
         <div class="form-field"><label for="i-template">Approved template</label><select id="i-template" v-model="createForm.templateUrl" class="select" @change="chooseTemplate"><option v-for="t in templates" :key="t.id" :value="t.id">{{ t.name }}</option></select></div>
         <div class="form-field full"><label for="i-config">Core config (JSON)</label><textarea id="i-config" v-model="createForm.configText" class="textarea mono" rows="12" /></div>
       </div>

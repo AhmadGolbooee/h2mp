@@ -1045,8 +1045,13 @@ func wizardApexDomainProvision(opts *wizardOptions, state *wizardState, c *wizar
 	if opts.Staging {
 		directory = leStagingDirectory
 	}
-	fmt.Fprintf(stdout, "  provisioning DNS+TLS for apex %s and a random 5-char panel subdomain (this can take a minute)...\n", apex)
-	result, setupErr := c.setupDomainConfiguration(apex, opts.PanelLabel, stored.ID, ip4, ip6, panelProxied, directory, email)
+	panelOnly := opts.Profile == "control-plane"
+	if panelOnly {
+		fmt.Fprintf(stdout, "  provisioning panel DNS+TLS for apex %s and panel subdomain (Control Plane only: only panel A/AAAA records are created here; Remote Node creates apex endpoint records)...\n", apex)
+	} else {
+		fmt.Fprintf(stdout, "  provisioning DNS+TLS for apex %s and panel subdomain (this can take a minute)...\n", apex)
+	}
+	result, setupErr := c.setupDomainConfiguration(apex, opts.PanelLabel, stored.ID, ip4, ip6, panelProxied, panelOnly, directory, email)
 	if setupErr != nil {
 		fmt.Fprintf(stderr, "error: domain provisioning failed: %v\n", setupErr)
 		return 1

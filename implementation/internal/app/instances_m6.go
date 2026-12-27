@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"strings"
 	"time"
 
@@ -150,7 +152,15 @@ func (s *Service) resolveObfsPassword(ctx context.Context, scope domain.TenantSc
 		return err
 	}
 	if prev == "" {
-		return domain.ValidationError("obfs.password", "previous obfs password is unavailable; enter a new obfuscation password")
+		// Newly enabled obfuscation with no stored password: generate a strong
+		// password automatically so UI/API saves never fail or require manual
+		// copy/paste. Subscriptions distribute it automatically.
+		buf := make([]byte, 24)
+		if _, err := rand.Read(buf); err != nil {
+			return domain.NewError(domain.ProblemInternalError, "obfs password generation failed")
+		}
+		input.Obfs.Password = hex.EncodeToString(buf)
+		return nil
 	}
 	input.Obfs.Password = prev
 	return nil

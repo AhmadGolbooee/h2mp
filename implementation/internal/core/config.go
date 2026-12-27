@@ -643,7 +643,10 @@ func RedactedConfig(input ConfigInput) map[string]any {
 		out["tls"].(map[string]any)["client_ca_pem"] = "[REDACTED]"
 	}
 	if input.Obfs != nil && input.Obfs.Type != "" {
-		obfs := map[string]any{"type": input.Obfs.Type, "password": "[REDACTED]"}
+		obfs := map[string]any{
+			"type": input.Obfs.Type, "password": "[REDACTED]",
+			"password_configured": input.Obfs.Password != "" && input.Obfs.Password != "[REDACTED]",
+		}
 		if input.Obfs.Type == "gecko" {
 			obfs["min_packet_size"] = input.Obfs.MinPacketSize
 			obfs["max_packet_size"] = input.Obfs.MaxPacketSize

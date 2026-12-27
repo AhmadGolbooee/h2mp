@@ -533,6 +533,16 @@ func TestEnrollNodeSideReachesBootstrapInsteadOfUnknownFlag(t *testing.T) {
 	}
 }
 
+func TestEnrollNodeSideAcceptsApexDNSFlags(t *testing.T) {
+	code := runWizardEnroll([]string{
+		"--node-side", "--bundle", "/nonexistent-bundle", "--public-key", "/nonexistent-key",
+		"--apex-domain", "example.com", "--ipv4", "203.0.113.10", "--ipv6", "2001:db8::10", "--cf-token-fd", "3",
+	})
+	if code == 2 {
+		t.Fatal("node-side DNS flags were rejected as usage errors")
+	}
+}
+
 func TestFirewallReconcileTaskIDSupportsDomainTaskShape(t *testing.T) {
 	var out firewallReconcileResultOut
 	if err := json.Unmarshal([]byte(`{"report":{},"task":{"id":"op-task-123","status":"queued"}}`), &out); err != nil {

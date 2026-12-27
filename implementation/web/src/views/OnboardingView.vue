@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '@/api/client'
-import type { AccessProfile, CertificateView, ClientUser, DomainConfigurationView, FirewallPortReport, InstanceList, InstanceView, OperationAccepted, Subscription } from '@/api/types'
+import type { AccessProfile, CertificateView, ClientUser, DomainConfigurationView, FirewallPortReport, InstanceList, InstanceView, OperationAccepted, ServerInfo, Subscription } from '@/api/types'
 import AppBadge from '@/components/ui/AppBadge.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppSkeleton from '@/components/ui/AppSkeleton.vue'
@@ -19,6 +19,15 @@ const subscriptions = ref<Subscription[]>([])
 const diagnostics = ref<any>(null)
 const domainConfig = ref<DomainConfigurationView | null>(null)
 const firewallReport = ref<FirewallPortReport | null>(null)
+const servers = ref<ServerInfo[]>([])
+const selectableServers = computed(() => servers.value.filter((s) => s.status !== 'revoked' && s.status !== 'decommissioned'))
+function defaultServerId() {
+  const list = selectableServers.value
+  const local = list.find((s) => s.kind === 'local')
+  if (local) return local.server_id
+  const online = list.find((s) => s.status === 'online')
+  return (online || list[0])?.server_id || ''
+}
 
 const hostname = typeof window !== 'undefined' ? window.location.hostname : ''
 const apexDomain = computed(() => domainConfig.value?.apex_domain || hostname)
@@ -48,6 +57,7 @@ const totalSteps = 7
 
 const form = ref({
   name: 'edge',
+  server_id: '',
   listen: ':443',
   sni_guard: 'strict',
   sans: '',
@@ -234,13 +244,14 @@ async function loadDiagnostics() {
 async function load() {
   loading.value = true; error.value = ''
   try {
-    const [inst, prof, certs, us, subs, dom] = await Promise.all([
+    const [inst, prof, certs, us, subs, dom, srvs] = await Promise.all([
       api.get<InstanceList>('/instances', { query: { limit: 200 } }),
       api.get<{ items: AccessProfile[] }>('/access-profiles').catch(() => ({ items: [] })),
       api.get<{ items: CertificateView[] }>('/certificates').catch(() => ({ items: [] })),
       api.get<{ items: ClientUser[] }>('/users', { query: { limit: 200 } }).catch(() => ({ items: [] })),
       api.get<{ items: Subscription[] }>('/subscriptions', { query: { limit: 200 } }).catch(() => ({ items: [] })),
       api.get<DomainConfigurationView>('/domains/configuration').catch(() => null),
+      api.get<{ items: ServerInfo[] }>('/servers').catch(() => ({ items: [] })),
     ])
     instances.value = inst.items || []
     profiles.value = prof.items || []
@@ -248,6 +259,8 @@ async function load() {
     users.value = us.items || []
     subscriptions.value = subs.items || []
     domainConfig.value = dom
+    servers.value = srvs.items || []
+    if (!form.value.server_id) form.value.server_id = defaultServerId()
     applyDomainDefaults()
   } catch (err) { error.value = errorMessage(err) } finally { loading.value = false }
   await loadDiagnostics()
@@ -257,8 +270,9 @@ async function createInterfaceAndDependencies() {
   formError.value = ''; error.value = ''; busy.value = true
   let createdInstanceId = ''
   try {
+    if (!form.value.server_id) throw new Error('Select a target server. On a Control Plane-only panel, enroll a Remote Node from Servers & agents first.')
     const config = buildInterfaceConfig()
-    const created = await api.post<any>('/instances', { name: form.value.name.trim(), config })
+    const created = await api.post<any>('/instances', { name: form.value.name.trim(), server_id: form.value.server_id, config })
     createdInstanceId = created.instance.id
     const task = await api.post<OperationAccepted>(`/instances/${createdInstanceId}/config/apply`, { generation: 1 }, { headers: { 'Idempotency-Key': crypto.randomUUID() } })
     const op = await waitOperation(task)
@@ -457,6 +471,8 @@ onMounted(load)
             <p class="small muted">No Interface exists yet. Complete every setting below; the platform generates ECH keys, derives the public ECHConfigList, matches obfuscation/congestion/bandwidth settings in subscriptions, creates and applies the Port Hopping profile when enabled, and reconciles all required firewall ports from the generated config.</p>
             <div v-if="formError" class="alert-banner danger">{{ formError }}</div>
             <div class="form-grid">
+              <div class="form-field"><label for="ob-server">Server</label><select id="ob-server" v-model="form.server_id" class="select"><option v-if="selectableServers.length === 0" value="">No servers available</option><option v-for="s in selectableServers" :key="s.server_id" :value="s.server_id">{{ s.name }} ({{ s.kind }}, {{ s.status }})</option></select><span class="form-help">Responsible server/Agent for this Interface. Control Plane-only panels have no local Agent; select an enrolled Remote Node.</span></div>
+              <div v-if="selectableServers.length === 0" class="form-field full"><div class="alert-banner warning">No server is enrolled yet. Open Servers &amp; agents, enroll a Remote Node, then return here to create the Interface on it.</div></div>
               <div class="form-field"><label for="ob-name">Interface name</label><input id="ob-name" v-model="form.name" class="input" maxlength="32" /><span class="form-help">Lowercase letters, digits and hyphens; used for the service unit name.</span></div>
               <div class="form-field"><label for="ob-listen">Listen address and UDP port</label><input id="ob-listen" v-model="form.listen" class="input mono" placeholder=":443" /><span class="form-help">host:port; empty host binds all interfaces. 1-65535. Use :443 unless you intentionally need another port.</span></div>
               <div class="form-field"><label for="ob-sni">SNI guard</label><select id="ob-sni" v-model="form.sni_guard" class="select"><option value="strict">strict - require SNI to match certificate SAN</option><option value="dns-san">dns-san - check DNS SAN when present</option><option value="disable">disable - no SNI guard check</option></select><span class="form-help">Server-side TLS SNI policy. strict is safest; disable weakens hostname checks.</span></div>

@@ -1,3 +1,67 @@
+# H2MP 1.0.0-m15.2 Release Candidate Notes - No-CLI Server Selection & Mode-Aware DNS
+
+## Release identifier and status
+
+- **Version:** `1.0.0-m15.2`
+- **Channel:** `standalone` (`h2mp-1.0.0-m15.2-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m15.2-linux-amd64`), Linux `amd64`.
+- **Schema:** 17 (unchanged from `1.0.0-m15.1`).
+- **Status:** campaign-signed release candidate published on GitHub as a
+  **pre-release** (`v1.0.0-m15.2`). Supersedes `1.0.0-m15.1`.
+- **Baseline:** preserves all `1.0.0-m15.1` and earlier features and the pinned
+  Hysteria 2 Core `v2.14.1`.
+
+## What changed in 1.0.0-m15.2
+
+- **No CLI required for Remote Node interfaces:** the Web Panel **Create
+  instance** modal and the 7-step **Setup Wizard** now load servers and show a
+  **Server** selector (`local` or enrolled Remote Node) and pass `server_id`
+  to `POST /api/v1/instances`. On a Control Plane-only panel with no local
+  Agent the form clearly states to enroll a Remote Node first and prevents
+  creation without a target server.
+- **Obfuscation password automation:** enabling Salamander/Gecko in the
+  Interface editor generates a strong password automatically when no password
+  was previously stored (the UI shows whether a stored password exists); the
+  API also auto-generates a password when a redacted placeholder has no
+  previous value instead of failing with `previous obfs password is
+  unavailable`. Subscriptions automatically receive the generated password.
+- **Control Plane-only DNS ownership:** Control Plane-only domain setup now
+  creates only the panel A/AAAA records (and still issues the apex certificate
+  for Hysteria2 on the Remote Node). The apex A/AAAA endpoint records are no
+  longer created pointing at the panel server. Domain verification reflects
+  `panel_only` and does not require apex DNS on the panel-only host.
+- **Remote Node DNS ownership:** the Remote Node installer now asks for the
+  configuration/apex domain and a Cloudflare API token (hidden, delivered via
+  a `0600` fd) and automatically creates/updates the apex A/AAAA records for
+  that node's public IPv4/IPv6 (DNS-only, TTL 300). Existing single apex
+  records pointing at another host are updated to the node; ambiguous
+  conflicts fail closed. Missing public IPv6 is reported explicitly and only
+  the A record is created. Each record prints purpose/state/verified status.
+- **Regression coverage:** added tests for panel-only DNS (only two panel
+  records, panel_only configuration/verification), obfuscated placeholder
+  auto-generation, Remote Node DNS flags, and Cloudflare `ReplaceAddressRecord`
+  update-vs-conflict behavior.
+
+## Verification summary
+
+- Full `go test ./... -count=1`, `go vet ./...`, frontend typecheck/lint/
+  26 Vitest tests/build PASS; `bash -n install.sh` PASS; real nftables helper
+  tests PASS.
+- Reproducible signed standalone/agent builds from a clean clone of the pushed
+  commit matched with `DIFFERENCES=0`; bundle SHA256SUMS/update/release-tool
+  verification and public GitHub download verification PASS.
+
+## Assets
+
+- `h2mp-1.0.0-m15.2-linux-amd64.tar.gz` — standalone/control-plane bundle
+- `h2mp-agent-1.0.0-m15.2-linux-amd64.tar.gz` — remote node bundle (no
+  `h2mp-server` binary/unit)
+- `install.sh`, `public.key`, `RELEASE-NOTES.md`, `DEPENDENCY-INVENTORY.md`,
+  per-channel `manifest.json`/`manifest.sig`/`SHA256SUMS`/`sbom.json`/
+  `BUILD-INFO.txt`, and `release-assets.sha256`.
+
+---
+
 # H2MP 1.0.0-m15.1 Release Candidate Notes - Firewall Reconcile Task-ID & Resume Fix
 
 ## Release identifier and status

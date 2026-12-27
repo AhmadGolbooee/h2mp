@@ -241,6 +241,7 @@ type UpsertAddressRecordResult struct {
 	Zone          ZoneRef
 	Record        AddressRecord
 	Created       bool
+	Updated       bool
 	FoundExisting bool
 	PrunedDupes   int
 }
@@ -251,6 +252,20 @@ type UpsertAddressRecordResult struct {
 // are never read or modified. Proxied records force TTL auto (1) as the
 // Cloudflare API requires.
 func (p *CloudflareProvider) UpsertAddressRecord(ctx context.Context, hostname string, recordType AddressRecordType, content string, proxied bool, ttl int) (UpsertAddressRecordResult, error) {
+	return p.upsertAddressRecord(ctx, hostname, recordType, content, proxied, ttl, false)
+}
+
+// ReplaceAddressRecord creates/verifies an address record like
+// UpsertAddressRecord, but when exactly one same-type/same-name record exists
+// with a different content it updates that record to the requested content.
+// It is used by Remote Node DNS provisioning so a node can take ownership of
+// the apex endpoint record; ambiguous multiple conflicting records still fail
+// closed.
+func (p *CloudflareProvider) ReplaceAddressRecord(ctx context.Context, hostname string, recordType AddressRecordType, content string, proxied bool, ttl int) (UpsertAddressRecordResult, error) {
+	return p.upsertAddressRecord(ctx, hostname, recordType, content, proxied, ttl, true)
+}
+
+func (p *CloudflareProvider) upsertAddressRecord(ctx context.Context, hostname string, recordType AddressRecordType, content string, proxied bool, ttl int, replace bool) (UpsertAddressRecordResult, error) {
 	var result UpsertAddressRecordResult
 	host, err := NormalizeHostname(hostname)
 	if err != nil {
@@ -285,7 +300,37 @@ func (p *CloudflareProvider) UpsertAddressRecord(ctx context.Context, hostname s
 		for _, rec := range conflicts {
 			contents = append(contents, rec.Content)
 		}
-		return result, &ConflictError{Name: host, Type: recordType, Content: conflicts[0].Content, Extra: contents}
+		if !replace || len(conflicts) != 1 {
+			return result, &ConflictError{Name: host, Type: recordType, Content: conflicts[0].Content, Extra: contents}
+		}
+		existingRec := conflicts[0]
+		if ttl <= 0 {
+			ttl = 300
+		}
+		if proxied {
+			ttl = 1
+		}
+		var out struct {
+			Result AddressRecord `json:"result"`
+		}
+		body := map[string]any{
+			"type": string(recordType), "name": host, "content": ip, "ttl": ttl, "proxied": proxied,
+		}
+		if err := p.do(ctx, http.MethodPut, "/zones/"+url.PathEscape(zone.ID)+"/dns_records/"+url.PathEscape(existingRec.RecordID), body, &out); err != nil {
+			return result, fmt.Errorf("update %s record for %s failed: %w", recordType, host, err)
+		}
+		if out.Result.RecordID == "" {
+			out.Result.RecordID = existingRec.RecordID
+		}
+		out.Result.ZoneID = zone.ID
+		out.Result.Name = host
+		out.Result.Type = recordType
+		out.Result.Content = ip
+		out.Result.Proxied = proxied
+		out.Result.TTL = ttl
+		result.Record = out.Result
+		result.Updated = true
+		return result, nil
 	}
 	if len(matches) > 0 {
 		result.Record = matches[0]

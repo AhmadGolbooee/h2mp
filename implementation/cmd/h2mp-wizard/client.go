@@ -599,11 +599,12 @@ type domainSetupResultOut struct {
 	InstanceMigrations []domainInstanceMigrationOut `json:"instance_migrations"`
 }
 
-func (c *wizardAPIClient) setupDomainConfiguration(apex, panelLabel, providerID, ipv4, ipv6 string, panelProxied bool, directory, email string) (domainSetupResultOut, error) {
+func (c *wizardAPIClient) setupDomainConfiguration(apex, panelLabel, providerID, ipv4, ipv6 string, panelProxied, panelOnly bool, directory, email string) (domainSetupResultOut, error) {
 	var out domainSetupResultOut
 	body := map[string]any{
 		"apex_domain": apex, "dns_provider_id": providerID,
 		"ipv4": ipv4, "ipv6": ipv6, "panel_proxied": panelProxied,
+		"panel_only":    panelOnly,
 		"directory_url": directory, "contact_email": email,
 		"auto_renew": true, "verify_dns": true, "dns_timeout": "2m",
 	}

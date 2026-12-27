@@ -264,7 +264,7 @@ export interface DomainMapping {
   dns_addresses: string[]; verified_at?: string | null; created_at: string; updated_at: string; version: number
 }
 export interface DomainConfigurationView {
-  configured: boolean; mapping?: DomainMapping | null; panel_url?: string; apex_domain?: string; panel_hostname?: string
+  configured: boolean; mapping?: DomainMapping | null; panel_url?: string; apex_domain?: string; panel_hostname?: string; panel_only?: boolean
 }
 export interface DomainDNSRecord { hostname: string; type: string; content: string; proxied: boolean; created: boolean; existing: boolean; purpose?: string; verified?: boolean }
 export interface DomainInstanceMigration { instance_id: string; instance_name: string; generation: number; previous_generation?: number; applied: boolean; operation_id?: string; apply_error?: string }
@@ -274,7 +274,7 @@ export interface DomainSetupResult {
 }
 export interface DomainInstanceCheck { instance_id: string; instance_name: string; generation?: number; has_apex_san: boolean; certificate_ok: boolean; status: string; detail?: string }
 export interface DomainVerificationView {
-  configured: boolean; apex_domain?: string; panel_hostname?: string; panel_url?: string; subscription_url_base?: string
+  configured: boolean; apex_domain?: string; panel_hostname?: string; panel_url?: string; subscription_url_base?: string; panel_only?: boolean
   apex_dns_ok: boolean; panel_dns_ok: boolean; apex_addresses: string[]; panel_addresses: string[]; dns_errors: string[]
   panel_certificate: CertificateView; apex_certificate: CertificateView; certificate_errors: string[]
   instances: DomainInstanceCheck[]; valid: boolean

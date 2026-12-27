@@ -292,6 +292,94 @@ func TestDomainSeparationProvisioningApexSubscriptionsAndRegeneration(t *testing
 	}
 }
 
+func TestControlPlanePanelOnlySetupCreatesOnlyPanelRecords(t *testing.T) {
+	t.Setenv("H2MP_ACME_ALLOW_LOOPBACK", "1")
+	t.Setenv("H2MP_ACME_SKIP_DNS_PROPAGATION", "1")
+	e := newAPIEnv(t, nil)
+	owner, _ := e.loggedInOwner()
+	dns := newMockCloudflare(t)
+	cfServer := httptest.NewServer(dns)
+	defer cfServer.Close()
+	caServer := httptest.NewServer(newMockDNS01CA(t, dns, e.clock.Now()))
+	defer caServer.Close()
+
+	resp, body := e.request(owner, http.MethodPost, "/api/v1/dns-providers", map[string]any{
+		"name": "domain-cf-panel-only", "type": "cloudflare",
+		"credentials": map[string]any{"api_token": "test-cf-token", "api_base": cfServer.URL},
+	}, withCSRF(e, owner))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create provider: %d %s", resp.StatusCode, body)
+	}
+	var provider struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(body, &provider); err != nil || provider.ID == "" {
+		t.Fatalf("provider: %s", body)
+	}
+	setupBody := map[string]any{
+		"apex_domain": "localhost.test", "panel_label": "panel", "dns_provider_id": provider.ID,
+		"ipv4": "203.0.113.10", "ipv6": "2001:db8::10", "panel_only": true,
+		"directory_url": caServer.URL + "/directory", "contact_email": "ops@example.com",
+		"auto_renew": true, "verify_dns": false,
+	}
+	resp, body = e.request(owner, http.MethodPut, "/api/v1/domains/configuration", setupBody, withCSRF(e, owner))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("panel-only setup: %d %s", resp.StatusCode, body)
+	}
+	var setup app.DomainSetupResult
+	if err := json.Unmarshal(body, &setup); err != nil {
+		t.Fatalf("decode setup: %v body=%s", err, body)
+	}
+	if len(setup.DNSRecords) != 2 {
+		t.Fatalf("panel-only must create only panel records, got %d: %+v", len(setup.DNSRecords), setup.DNSRecords)
+	}
+	for _, rec := range setup.DNSRecords {
+		if rec.Hostname != setup.Mapping.PanelHostname {
+			t.Fatalf("panel-only created non-panel record: %+v", rec)
+		}
+		if rec.Purpose == "" {
+			t.Fatalf("record missing purpose: %+v", rec)
+		}
+	}
+	if setup.Mapping.PanelHostname != "panel.localhost.test" {
+		t.Fatalf("panel hostname=%q", setup.Mapping.PanelHostname)
+	}
+	// Apex certificate is still issued for Hysteria2 on the remote node.
+	if len(setup.ApexCertificate.SANs) != 1 || setup.ApexCertificate.SANs[0] != "localhost.test" {
+		t.Fatalf("apex cert SANs=%v", setup.ApexCertificate.SANs)
+	}
+	resp, body = e.request(owner, http.MethodGet, "/api/v1/domains/configuration", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("get config: %d %s", resp.StatusCode, body)
+	}
+	var cfgView app.DomainConfigurationView
+	if err := json.Unmarshal(body, &cfgView); err != nil || !cfgView.PanelOnly {
+		t.Fatalf("configuration panel_only=%v err=%v body=%s", cfgView.PanelOnly, err, body)
+	}
+	// Re-run preserves panel-only semantics and does not create apex records.
+	resp, body = e.request(owner, http.MethodPut, "/api/v1/domains/configuration", setupBody, withCSRF(e, owner))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("panel-only idempotent setup: %d %s", resp.StatusCode, body)
+	}
+	var setup2 app.DomainSetupResult
+	if err := json.Unmarshal(body, &setup2); err != nil || len(setup2.DNSRecords) != 2 {
+		t.Fatalf("panel-only rerun records=%+v err=%v", setup2.DNSRecords, err)
+	}
+	resp, body = e.request(owner, http.MethodGet, "/api/v1/domains/verification", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("verify domain: %d %s", resp.StatusCode, body)
+	}
+	var verify app.DomainVerificationView
+	if err := json.Unmarshal(body, &verify); err != nil || !verify.PanelOnly {
+		t.Fatalf("verification panel_only=%v err=%v body=%s", verify.PanelOnly, err, body)
+	}
+	for _, errMsg := range verify.DNSErrors {
+		if strings.Contains(errMsg, "localhost.test") && !strings.Contains(errMsg, "panel.localhost.test") {
+			t.Fatalf("panel-only verification must not require apex DNS: %+v", verify.DNSErrors)
+		}
+	}
+}
+
 func TestDomainSetupCreatesFourPurposefulRecordsAndExplicitPanelSubdomain(t *testing.T) {
 	t.Setenv("H2MP_ACME_ALLOW_LOOPBACK", "1")
 	t.Setenv("H2MP_ACME_SKIP_DNS_PROPAGATION", "1")
@@ -314,7 +402,9 @@ func TestDomainSetupCreatesFourPurposefulRecordsAndExplicitPanelSubdomain(t *tes
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create provider: %d %s", resp.StatusCode, body)
 	}
-	var provider struct{ ID string `json:"id"` }
+	var provider struct {
+		ID string `json:"id"`
+	}
 	if err := json.Unmarshal(body, &provider); err != nil || provider.ID == "" {
 		t.Fatalf("provider: %s", body)
 	}

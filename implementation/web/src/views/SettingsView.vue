@@ -152,7 +152,7 @@ onMounted(load)
               <dt>Subscription URL base</dt><dd class="mono small">{{ domainVerification?.subscription_url_base || `https://${domainConfig.mapping.panel_hostname}/sub/v1/` }}</dd>
             </dl>
             <dl class="kv-list">
-              <dt>DNS verification</dt><dd>Apex {{ domainVerification?.apex_dns_ok ? 'OK' : 'unresolved' }} · Panel {{ domainVerification?.panel_dns_ok ? 'OK' : 'unresolved' }}</dd>
+              <dt>DNS verification</dt><dd>Apex {{ domainVerification?.panel_only ? 'managed by Remote Node (not created here)' : (domainVerification?.apex_dns_ok ? 'OK' : 'unresolved') }} · Panel {{ domainVerification?.panel_dns_ok ? 'OK' : 'unresolved' }}</dd>
               <dt>Panel certificate</dt><dd>{{ domainVerification?.panel_certificate?.verification_status || '-' }} · expires {{ domainVerification?.panel_certificate?.not_after || '-' }}</dd>
               <dt>Apex certificate</dt><dd>{{ domainVerification?.apex_certificate?.verification_status || '-' }} · expires {{ domainVerification?.apex_certificate?.not_after || '-' }}</dd>
               <dt>Instances using apex</dt><dd>{{ (domainVerification?.instances || []).filter((i) => i.status === 'pass').length }} / {{ (domainVerification?.instances || []).length }} pass</dd>

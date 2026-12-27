@@ -18,6 +18,7 @@ type domainSetupRequest struct {
 	IPv4          string `json:"ipv4"`
 	IPv6          string `json:"ipv6"`
 	PanelProxied  bool   `json:"panel_proxied"`
+	PanelOnly     bool   `json:"panel_only"`
 	ACMEAccountID string `json:"acme_account_id"`
 	DirectoryURL  string `json:"directory_url"`
 	ContactEmail  string `json:"contact_email"`
@@ -35,6 +36,7 @@ func (req domainSetupRequest) toInput() (app.DomainSetupInput, error) {
 	in.IPv4 = strings.TrimSpace(req.IPv4)
 	in.IPv6 = strings.TrimSpace(req.IPv6)
 	in.PanelProxied = req.PanelProxied
+	in.PanelOnly = req.PanelOnly
 	in.DirectoryURL = strings.TrimSpace(req.DirectoryURL)
 	in.ContactEmail = strings.TrimSpace(req.ContactEmail)
 	in.VerifyDNS = req.VerifyDNS

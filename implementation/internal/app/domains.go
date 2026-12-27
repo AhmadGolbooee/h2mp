@@ -32,6 +32,10 @@ type DomainSetupInput struct {
 	IPv4          string
 	IPv6          string
 	PanelProxied  bool
+	// PanelOnly indicates a Control Plane-only installation: only panel
+	// A/AAAA records are managed here; apex/Hysteria2 records are created by
+	// the Remote Node installer pointing at the responsible node.
+	PanelOnly     bool
 	ACMEAccountID domain.ID
 	DirectoryURL  string
 	ContactEmail  string
@@ -80,6 +84,7 @@ type DomainConfigurationView struct {
 	PanelURL      string                      `json:"panel_url,omitempty"`
 	ApexDomain    string                      `json:"apex_domain,omitempty"`
 	PanelHostname string                      `json:"panel_hostname,omitempty"`
+	PanelOnly     bool                        `json:"panel_only,omitempty"`
 }
 
 func generatePanelLabel() (string, error) {
@@ -123,18 +128,32 @@ func normalizeApexDomain(raw string) (string, error) {
 
 func parseMappingAddresses(m domain.TenantDomainMapping) (ipv4, ipv6 string) {
 	for _, raw := range m.DNSAddresses {
+		value := strings.TrimPrefix(raw, "panel:")
 		switch {
-		case strings.HasPrefix(raw, "A:"):
+		case strings.HasPrefix(value, "A:"):
 			if ipv4 == "" {
-				ipv4 = strings.TrimPrefix(raw, "A:")
+				ipv4 = strings.TrimPrefix(value, "A:")
 			}
-		case strings.HasPrefix(raw, "AAAA:"):
+		case strings.HasPrefix(value, "AAAA:"):
 			if ipv6 == "" {
-				ipv6 = strings.TrimPrefix(raw, "AAAA:")
+				ipv6 = strings.TrimPrefix(value, "AAAA:")
 			}
 		}
 	}
 	return ipv4, ipv6
+}
+
+// mappingPanelOnly reports whether the mapping was provisioned for a
+// Control Plane-only host (panel address records only; apex records belong to
+// the Remote Node). Panel-only entries are stored with a "panel:" prefix so no
+// extra schema column is required and legacy mappings stay full-stack.
+func mappingPanelOnly(m domain.TenantDomainMapping) bool {
+	for _, raw := range m.DNSAddresses {
+		if strings.HasPrefix(raw, "panel:") {
+			return true
+		}
+	}
+	return false
 }
 
 // GetDomainConfiguration returns the current mapping (or configured=false).
@@ -163,6 +182,7 @@ func (s *Service) GetDomainConfiguration(ctx context.Context, principal *Princip
 	view.ApexDomain = m.ApexDomain
 	view.PanelHostname = m.PanelHostname
 	view.PanelURL = "https://" + m.PanelHostname
+	view.PanelOnly = mappingPanelOnly(m)
 	return view, nil
 }
 
@@ -374,12 +394,14 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 		}
 	}
 
-	// Upsert the four required address records for the separated configuration
-	// (apex/Hysteria2) and panel domains: apex A/AAAA and panel A/AAAA when the
-	// corresponding public address family exists. Apex is always DNS-only
-	// because Hysteria2 uses QUIC/UDP; the panel can optionally be CDN-proxied.
-	// Every record carries its exact purpose so wizard/API/report output never
-	// presents an opaque record list.
+	// Panel-only (Control Plane only) mode manages only panel A/AAAA records;
+	// apex/Hysteria2 records belong to the responsible Remote Node and are
+	// created by the Remote Node installer. Full/Standalone mode manages both
+	// apex and panel records. Apex is always DNS-only because Hysteria2 uses
+	// QUIC/UDP; the panel can optionally be CDN-proxied. Every record carries
+	// its exact purpose so wizard/API/report output never presents an opaque
+	// record list.
+	panelOnly := input.PanelOnly || (hasExisting && mappingPanelOnly(existing))
 	var records []DomainDNSRecordResult
 	upsert := func(host string, rtype acme.AddressRecordType, content string, proxied bool, purpose string) error {
 		res, upErr := cf.UpsertAddressRecord(ctx, host, rtype, content, proxied, 300)
@@ -393,16 +415,20 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 		return nil
 	}
 	if ipv4 != "" {
-		if err := upsert(apex, acme.RecordTypeA, ipv4, false, "Hysteria2 configuration/apex endpoint (IPv4); used as subscription server address and TLS identity"); err != nil {
-			return result, err
+		if !panelOnly {
+			if err := upsert(apex, acme.RecordTypeA, ipv4, false, "Hysteria2 configuration/apex endpoint (IPv4); used as subscription server address and TLS identity"); err != nil {
+				return result, err
+			}
 		}
 		if err := upsert(panelHost, acme.RecordTypeA, ipv4, input.PanelProxied, "Panel HTTPS, subscription delivery and ACME DNS-01 hostname (IPv4)"); err != nil {
 			return result, err
 		}
 	}
 	if ipv6 != "" {
-		if err := upsert(apex, acme.RecordTypeAAAA, ipv6, false, "Hysteria2 configuration/apex endpoint (IPv6); used as subscription server address and TLS identity"); err != nil {
-			return result, err
+		if !panelOnly {
+			if err := upsert(apex, acme.RecordTypeAAAA, ipv6, false, "Hysteria2 configuration/apex endpoint (IPv6); used as subscription server address and TLS identity"); err != nil {
+				return result, err
+			}
 		}
 		if err := upsert(panelHost, acme.RecordTypeAAAA, ipv6, input.PanelProxied, "Panel HTTPS, subscription delivery and ACME DNS-01 hostname (IPv6)"); err != nil {
 			return result, err
@@ -468,11 +494,15 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 	}
 
 	addresses := make([]string, 0, 2)
+	addressPrefix := ""
+	if panelOnly {
+		addressPrefix = "panel:"
+	}
 	if ipv4 != "" {
-		addresses = append(addresses, "A:"+ipv4)
+		addresses = append(addresses, addressPrefix+"A:"+ipv4)
 	}
 	if ipv6 != "" {
-		addresses = append(addresses, "AAAA:"+ipv6)
+		addresses = append(addresses, addressPrefix+"AAAA:"+ipv6)
 	}
 	providerCopy := providerID
 	panelCertCopy := panelCert.ID
@@ -690,6 +720,7 @@ type DomainVerificationView struct {
 	PanelHostname       string                `json:"panel_hostname,omitempty"`
 	PanelURL            string                `json:"panel_url,omitempty"`
 	SubscriptionURLBase string                `json:"subscription_url_base,omitempty"`
+	PanelOnly           bool                  `json:"panel_only,omitempty"`
 	ApexDNSOK           bool                  `json:"apex_dns_ok"`
 	PanelDNSOK          bool                  `json:"panel_dns_ok"`
 	ApexAddresses       []string              `json:"apex_addresses"`
@@ -734,6 +765,7 @@ func (s *Service) VerifyDomainConfiguration(ctx context.Context, principal *Prin
 	out.PanelHostname = m.PanelHostname
 	out.PanelURL = "https://" + m.PanelHostname
 	out.SubscriptionURLBase = "https://" + m.PanelHostname + "/sub/v1/"
+	out.PanelOnly = mappingPanelOnly(m)
 	out.ApexAddresses = []string{}
 	out.PanelAddresses = []string{}
 	out.DNSErrors = []string{}
@@ -749,7 +781,9 @@ func (s *Service) VerifyDomainConfiguration(ctx context.Context, principal *Prin
 		}
 		return addrs, true
 	}
-	out.ApexAddresses, out.ApexDNSOK = lookup(m.ApexDomain)
+	if !out.PanelOnly {
+		out.ApexAddresses, out.ApexDNSOK = lookup(m.ApexDomain)
+	}
 	out.PanelAddresses, out.PanelDNSOK = lookup(m.PanelHostname)
 
 	checkCert := func(id *domain.ID, host string, view *CertificateView) bool {
@@ -832,7 +866,7 @@ func (s *Service) VerifyDomainConfiguration(ctx context.Context, principal *Prin
 		}
 		out.Instances = append(out.Instances, check)
 	}
-	out.Valid = out.Configured && out.ApexDNSOK && out.PanelDNSOK && panelOK && apexOK && len(out.CertificateErrors) == 0 && instancesOK
+	out.Valid = out.Configured && (out.PanelOnly || out.ApexDNSOK) && out.PanelDNSOK && panelOK && apexOK && len(out.CertificateErrors) == 0 && instancesOK
 	return out, nil
 }
 

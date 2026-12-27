@@ -25,7 +25,7 @@ const configForm = ref({
   listen: ':443', sni_guard: 'strict', sans: '', auth_type: 'http', password: '',
   ech_enabled: false, ech_public_name: '', ech_config_id: -1, ech_max_name_length: 0,
   ech_aeads: 'aes-128-gcm', ech_key_pem: '', ech_key_configured: false, ech_rotate: false, ech_config_list: '',
-  obfs_type: '', obfs_password: '', obfs_min_packet_size: 512, obfs_max_packet_size: 1200,
+  obfs_type: '', obfs_password: '', obfs_password_configured: false, obfs_min_packet_size: 512, obfs_max_packet_size: 1200,
   congestion_type: 'bbr', congestion_bbr_profile: 'standard',
   bandwidth_up_mbps: 0, bandwidth_down_mbps: 0, bandwidth_disable_loss_compensation: false,
   ignore_client_bandwidth: false,
@@ -39,6 +39,26 @@ const diagnosticsError = ref('')
 
 const instance = computed(() => view.value?.instance)
 const latestRevision = computed(() => revisions.value[0] || null)
+
+function randomSecret(bytes = 24) {
+  const buf = new Uint8Array(bytes)
+  crypto.getRandomValues(buf)
+  return Array.from(buf).map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function onObfsTypeChange() {
+  // Enabling obfuscation for the first time generates a strong password
+  // automatically so saving never fails and subscriptions stay compatible.
+  if (configForm.value.obfs_type && !configForm.value.obfs_password.trim() && !configForm.value.obfs_password_configured) {
+    configForm.value.obfs_password = randomSecret(24)
+  }
+}
+
+function ensureObfsPassword() {
+  if (configForm.value.obfs_type && !configForm.value.obfs_password.trim() && !configForm.value.obfs_password_configured) {
+    configForm.value.obfs_password = randomSecret(24)
+  }
+}
 const configJson = computed(() => {
   const sans = configForm.value.sans.split(',').map((s) => s.trim()).filter(Boolean)
   const auth = configForm.value.auth_type === 'http' ? { type: 'http' } : { type: 'password', password: configForm.value.password }
@@ -101,6 +121,7 @@ async function load() {
         ech_key_pem: '', ech_key_configured: !!input.tls?.ech?.key_configured,
         ech_rotate: false, ech_config_list: input.tls?.ech?.ech_config_list || '',
         obfs_type: input.obfs?.type || '', obfs_password: '',
+        obfs_password_configured: !!input.obfs?.password_configured,
         obfs_min_packet_size: input.obfs?.min_packet_size || 512, obfs_max_packet_size: input.obfs?.max_packet_size || 1200,
         congestion_type: input.congestion?.type || 'bbr', congestion_bbr_profile: input.congestion?.bbr_profile || 'standard',
         bandwidth_up_mbps: input.bandwidth?.up_mbps || 0, bandwidth_down_mbps: input.bandwidth?.down_mbps || 0,
@@ -131,12 +152,14 @@ async function runAction(actionName: string) {
 }
 async function validateConfig() {
   validationError.value = ''; validation.value = null
+  ensureObfsPassword()
   try {
     validation.value = await api.post<any>(`/instances/${id.value}/config/validate`, configJson.value, { query: { against: 'active' } })
   } catch (err) { validationError.value = errorMessage(err) }
 }
 async function saveConfig() {
   validationError.value = ''
+  ensureObfsPassword()
   busy.value = true
   try {
     const meta = await api.put<any>(`/instances/${id.value}/config`, configJson.value)
@@ -218,8 +241,8 @@ onMounted(async () => { await load(); await loadDiagnostics() })
               </template>
               <div class="form-field"><label for="ic-auth">Auth mode</label><select id="ic-auth" v-model="configForm.auth_type" class="select"><option value="http">HTTP auth callback (platform managed)</option><option value="password">Static password</option></select></div>
               <div v-if="configForm.auth_type === 'password'" class="form-field"><label for="ic-pass">Static password</label><input id="ic-pass" v-model="configForm.password" type="password" class="input" autocomplete="new-password" placeholder="Required when saving password auth" /></div>
-              <div class="form-field"><label for="ic-obfs">QUIC obfuscation (obfs)</label><select id="ic-obfs" v-model="configForm.obfs_type" class="select"><option value="">None</option><option value="salamander">Salamander</option><option value="gecko">Gecko (experimental)</option></select><span class="form-help">Salamander hides Hysteria 2 from ISP DPI; Gecko additionally fragments/pads QUIC handshake packets. All subscription variants match the server obfuscation.</span></div>
-              <div v-if="configForm.obfs_type" class="form-field"><label for="ic-obfs-pass">{{ configForm.obfs_type === 'gecko' ? 'Gecko' : 'Salamander' }} password</label><input id="ic-obfs-pass" v-model="configForm.obfs_password" type="password" class="input" autocomplete="new-password" placeholder="Leave empty to keep the stored obfs password" /><span class="form-help">Minimum 8 characters; shared automatically with subscription clients.</span></div>
+              <div class="form-field"><label for="ic-obfs">QUIC obfuscation (obfs)</label><select id="ic-obfs" v-model="configForm.obfs_type" class="select" @change="onObfsTypeChange"><option value="">None</option><option value="salamander">Salamander</option><option value="gecko">Gecko (experimental)</option></select><span class="form-help">Salamander hides Hysteria 2 from ISP DPI; Gecko additionally fragments/pads QUIC handshake packets. All subscription variants match the server obfuscation.</span></div>
+              <div v-if="configForm.obfs_type" class="form-field"><label for="ic-obfs-pass">{{ configForm.obfs_type === 'gecko' ? 'Gecko' : 'Salamander' }} password</label><input id="ic-obfs-pass" v-model="configForm.obfs_password" type="password" class="input" autocomplete="new-password" :placeholder="configForm.obfs_password_configured ? 'Leave empty to keep the stored obfs password' : 'Auto-generated when enabling obfuscation'" /><span class="form-help">{{ configForm.obfs_password_configured ? 'Leave empty to keep the stored password, or type a new one (minimum 8 characters).' : 'A strong password is generated automatically; you can override it (minimum 8 characters). Shared automatically with subscription clients.' }}</span></div>
               <template v-if="configForm.obfs_type === 'gecko'">
                 <div class="form-field"><label for="ic-gecko-min">Gecko min packet size (bytes)</label><input id="ic-gecko-min" v-model.number="configForm.obfs_min_packet_size" type="number" min="1" max="2048" class="input" /><span class="form-help">Default 512; must be ≤ max.</span></div>
                 <div class="form-field"><label for="ic-gecko-max">Gecko max packet size (bytes)</label><input id="ic-gecko-max" v-model.number="configForm.obfs_max_packet_size" type="number" min="1" max="2048" class="input" /><span class="form-help">Default 1200; maximum 2048.</span></div>

@@ -11,7 +11,7 @@ The main installation walkthrough is in the root
 A release consists of:
 
 - `h2mp-<version>-linux-amd64/` and deterministic
-  `h2mp-<version>-linux-amd64.tar.gz` — **standalone bundle** used for the
+  `h2mp-<version>-linux-amd64.tar.gz` â€” **standalone bundle** used for the
   Standalone and Control Plane profiles (legacy `all-in-one` is accepted as an
   alias for Standalone). It contains:
   - six static Go binaries: `h2mp`, `h2mp-server`, `h2mp-agent`, `h2mp-helper`,
@@ -22,7 +22,7 @@ A release consists of:
   - `manifest.json`, `manifest.sig`, `SHA256SUMS`, `public.key`, `sbom.json`,
     and `docs/` (`BUILD-INFO.txt`, `DEPENDENCY-INVENTORY.md`,
     `RELEASE-NOTES.md`).
-- `h2mp-agent-<version>-linux-amd64/` and matching `.tar.gz` — **agent bundle**
+- `h2mp-agent-<version>-linux-amd64/` and matching `.tar.gz` â€” **agent bundle**
   used for the Remote Node profile. It contains five static Go binaries
   (`h2mp`, `h2mp-agent`, `h2mp-helper`, `h2mp-authd`, `h2mp-wizard`), the
   pinned Core, and the Agent/helper/authd/instance unit templates. It contains
@@ -40,7 +40,7 @@ owner-controlled (`release-ceremony.md`). For build/verification commands see
 ## 2. Prerequisites
 
 - Linux amd64 (x86_64): Ubuntu 22.04/24.04 LTS, Debian 12+, or Rocky/RHEL-family
-  9, with systemd running (tested systemd 249–255).
+  9, with systemd running (tested systemd 249â€“255).
 - `nftables` installed (`/usr/sbin/nft`):
   `sudo apt-get install -y nftables` (Debian/Ubuntu) or
   `sudo dnf install -y nftables` (RHEL-family).
@@ -116,10 +116,10 @@ path.
 
 Cloudflare token guidance (also printed by the wizard):
 
-1. Open <https://dash.cloudflare.com/profile/api-tokens> → Create Token →
+1. Open <https://dash.cloudflare.com/profile/api-tokens> â†’ Create Token â†’
    Custom token.
-2. Permissions: Zone → Zone → Read **and** Zone → DNS → Edit.
-3. Zone Resources: Include → Specific zone.
+2. Permissions: Zone â†’ Zone â†’ Read **and** Zone â†’ DNS â†’ Edit.
+3. Zone Resources: Include â†’ Specific zone.
 4. Copy the token once; H2MP never stores it in plaintext or logs.
 
 The A-record prompt is opt-in (`n` is the default; type `y` to let H2MP create
@@ -160,7 +160,7 @@ chmod 0600 /root/h2mp-admin-secret.txt
   pinned Core identity, unit hardening, rejects unknown/extra runtime files,
   symlinks and conflicting foreign files, checks nftables/platform/disk, creates
   fixed users/directories/keys/configs, applies forward-only migrations
-  `0001`–`0012`, bootstraps the installation atomically, starts services and
+  `0001`â€“`0012`, bootstraps the installation atomically, starts services and
   verifies health plus fixed units.
 
 ### Idempotent/repeated install
@@ -204,7 +204,7 @@ The standalone/full layout installs:
 | `/run/h2mp-agent/` | `h2mp-agent:h2mp-agent` | `0755` | accounting IPC socket `0660` (full profiles only) |
 | `/etc/systemd/system/h2mp*.service` | `root:root` | `0644` | Hardened units, verified from bundle |
 
-Fixed service accounts: `h2mp`, `h2mp-agent`, `h2mp-authd`, `hysteria` — system
+Fixed service accounts: `h2mp`, `h2mp-agent`, `h2mp-authd`, `hysteria` â€” system
 users (`-r -U -M`, home `/nonexistent`, shell `/usr/sbin/nologin`). Only
 `h2mp-helper` runs as root; the server, Agent, authd and Core instances never
 run as root. Control Plane only does not install the Agent binary/unit/config or
@@ -281,7 +281,7 @@ VMs with real Cloudflare and Let's Encrypt staging passed for P1 standalone,
 P2 control-plane (panel-only), P3 remote node, P4 all-in-one, mid-run resume,
 nftables preflight failure and real Cloudflare A/AAAA upsert; see
 `research/installer-remediation-evidence/` and
-`research/installer-implementation-report.md` §7.
+`research/installer-implementation-report.md` Â§7.
 
 `1.0.0-m13.8` additionally verified on a live disposable test server: wizard
 Let's Encrypt production panel certificate, H2MP-managed `inet h2mp` apply/

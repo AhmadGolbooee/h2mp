@@ -8,7 +8,7 @@ loopback panel API, and the `h2mp` CLI — and holds no install logic of its own
 It never performs privileged mutation outside the helper verbs, and it never
 runs a parallel install engine. The release build stamps the binary's version
 with `-X main.version=<release version>`; `h2mp-wizard version` reports the
-bundle release version (`1.0.0-m15.1` for the current candidate).
+bundle release version (`1.0.0-m15.2` for the current candidate).
 
 ## 1. Commands
 
@@ -48,7 +48,7 @@ Install flags:
 |---|---|---|---|
 | P1 `standalone` | `install --mode standalone` | full stack incl. local agent | yes (apex+panel DNS/TLS + local firewall reconcile) |
 | P2 `control-plane` | `install --mode standalone --panel-only` (D4 resolved: panel-only) | panel only — **no local Agent binary/service/config, no Hysteria core or instance unit**; remote nodes enroll later | yes (panel/DNS/TLS); local firewall honestly `BLOCKED` on panel-only host, remote node ports reconciled on responsible node |
-| P3 `node` | `enroll` (agent-only; `h2mp-helper install --mode agent` on the node); `install --profile node` is intentionally rejected and points to `enroll` | agent + core only | no panel domain; no DNS-01 on nodes; enrolls via CP URL + one-time token |
+| P3 `node` | `enroll` (agent-only; `h2mp-helper install --mode agent` on the node); `install --profile node` is intentionally rejected and points to `enroll` | agent + core only | no panel domain/DNS-01 on nodes; enrolls via CP URL + one-time token; asks apex domain + Cloudflare token and creates/updates its own apex A/AAAA records |
 | Legacy `all-in-one` | `install --mode standalone` | identical full stack to `standalone` | yes |
 
 The user-facing installer menu shows only the three profiles above.
@@ -100,7 +100,10 @@ silently rewritten).
      DNS-only, panel A/AAAA TTL 300), verifies resolution, issues/reuses
      separate trusted certificates for apex and panel, stores the separated
      mapping, migrates existing instance configs to the apex SAN/certificate,
-     and prints each record with its purpose and verified state. Missing IPv6
+     and prints each record with its purpose and verified state. In
+     **Control Plane only** mode (`panel_only=true`) only the panel A/AAAA
+     records are created here; apex endpoint A/AAAA records are created by the
+     Remote Node installer so they point at the responsible node. Missing IPv6
      is reported as `DNS AAAA records: NOT CREATED` with an IPv4-only notice.
      After restart, the firewall stage reconciles panel HTTP/HTTPS and Agent
      gateway rules through `POST /api/v1/firewall/reconcile` and prints each
@@ -199,7 +202,10 @@ then used for the profile install verb and all later `doctor`/`status` calls.
 
 `enroll` (CP side) creates the remote server entry + one-time enrollment
 token; `enroll --node-side` maps its flags onto
-`h2mp-helper install --mode agent` after self-bootstrapping the helper. On the
+`h2mp-helper install --mode agent` after self-bootstrapping the helper, then
+(optionally, when `--apex-domain` is supplied by `install.sh`) creates/updates
+the apex A/AAAA endpoint records with the Cloudflare token supplied via
+`--cf-token-fd`/`--cf-token-env` and verifies resolution. On the
 CP, stage 3 wires the remote Agent Gateway (`H2MP_SERVE_AGENT_LISTEN` /
 `H2MP_SERVE_AGENT_CA_DIR`), verifies the listener, and the firewall stage
 opens TCP 8443, so P3 needs no manual flags-file edits. `/var/lib/h2mp/agent-ca`
@@ -208,7 +214,10 @@ is allowed by the helper's `checkNoForeignFiles` upgrade check.
 ## 5.1 Web Panel onboarding after install
 
 After the wizard finishes, open `https://<panel-hostname>/` and use **Setup
-wizard** (`/onboarding`, also linked from the Dashboard). It verifies panel
+wizard** (`/onboarding`, also linked from the Dashboard). Both the Setup
+wizard and the Instances Create modal include a **Server** selector (local or
+enrolled Remote Node) so Control Plane-only panels target the responsible
+node without any CLI step. The wizard verifies panel
 TLS/DNS, collects the full Interface configuration (SNI guard, SANs, ECH
 enable/key/public name/config list/rotation, auth, Salamander/Gecko obfs,
 BBR/Reno/profiles, directional bandwidth, Brutal loss compensation,
