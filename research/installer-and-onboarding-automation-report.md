@@ -602,6 +602,59 @@ commit, and published as a GitHub pre-release.
   - `release-assets.sha256`: `b14f4a34209be7cd7d9cbc1479078b4afe039915c2de0ba416b8d624684a280a`
   - standalone `SHA256SUMS`: `cedced53e4d52f9496b8806bc4c68a3b9278c05f00784ccc3aa1c2074588b327`
   - agent `SHA256SUMS`: `40602402167aaca48de505380f1980830bddf31fe312eafd8663f729f67f3b72`
-- Evidence copies live outside git in `dist/m15-release-evidence/` and
-  `dist/release-assets-m15/` (binaries, tarballs and private keys are never
+
+---
+
+## 12. Release publication evidence (`1.0.0-m15.1`)
+
+Authorized by the owner after completion: changes were committed, pushed to
+`origin master`, tagged, built reproducibly from a clean clone of the pushed
+commit, and published as a GitHub pre-release.
+
+- **Source commit:** `1915d52d197df43817b12d033b23922cbfa5c1e1`
+  (`fix(wizard): handle firewall reconcile task id and warn-continue (1.0.0-m15.1)`),
+  pushed to `origin master`.
+- **Release tag:** annotated tag `v1.0.0-m15.1` (tag object
+  `e6cca2246c9f37e03e61cfd26a31560f69ab589f` -> commit
+  `1915d52d197df43817b12d033b23922cbfa5c1e1`), pushed to `origin`.
+- **GitHub pre-release:** <https://github.com/AhmadGolbooee/h2mp/releases/tag/v1.0.0-m15.1>
+  (release ID `499090064`, `draft=false`, `prerelease=true`, 17 uploaded assets).
+- **Clean-clone build:** cloned from the committed repository into a clean
+  temporary directory (`HEAD=1915d52d197df43817b12d033b23922cbfa5c1e1`,
+  `git status --porcelain` empty), build date `2026-12-27T02:08:10Z`,
+  `dirty=false`; standalone and agent channels each built twice into separate
+  output directories:
+  - `release-reproducibility.log`: **DIFFERENCES=0**; every bundle file
+    compared (standalone 20 files, agent 18 files); both `.tar.gz` files
+    byte-identical across builds.
+  - Standalone manifest SHA-256
+    `a0fe358ff372f01c653050bdef18e167d72b75d837f8094be37f4fda46470e6f`,
+    standalone tar SHA-256
+    `37739c3a08e0809b553b76525d5d9ac63b6b3029c9704bf2b2f5a6fed4194d7d`
+    (size `46149108`).
+  - Agent manifest SHA-256
+    `61afb09ac4c3987fcd2cbfdf4abd1f09f56f7c7e1d54d4b2ede727aad7baa608`,
+    agent tar SHA-256
+    `4f6913de1c8d8fa33dca0426921bfc5c1684a5ac7f44a55fa5be7491a2eba739`
+    (size `36709732`).
+- **Bundle verification (`bundle-verify.log`):** standalone extracted
+  `sha256sum -c SHA256SUMS` all OK and `h2mp update verify --bundle .
+  --public-key public.key` PASS (`artifacts=16`, `ok=true`); agent extracted
+  `sha256sum -c SHA256SUMS` all OK, `bin/h2mp-server` and
+  `units/h2mp-server.service` absent (`AGENT_BUNDLE_EXCLUDES_SERVER=pass`), and
+  `release-tool verify` PASS (`artifacts=14`); `BUNDLE_VERIFY_ALL=pass`.
+- **Public download/API verification (`public-download-verify.log`,
+  `github-release-public-verify.json`):** unauthenticated GitHub release API
+  shows 17 assets with GitHub digests matching local SHA-256 values for all 16
+  listed assets (`release-assets.sha256` itself present but not self-listed);
+  unauthenticated public downloads of both tarballs, `install.sh`, `public.key`
+  and `release-assets.sha256` matched local hashes (`PUBLIC_RELEASE_VERIFY=PASS`).
+- **Key asset SHA-256 values:**
+  - `install.sh`: `6b024925ed9fb88cdf1ab512e3f899577f6e0a643537f79023c959821c898763`
+  - `public.key`: `691a87060db3fb39a7b01bb90eabdc977ad5214a2b3a388e084e98e97b5ff9b5`
+  - `release-assets.sha256`: `9ee64ba550efccf163490a144788caf388103787affbb3f321ee1f08a9943b84`
+  - standalone `SHA256SUMS`: `1bc3d456bb47488ce08846203ba6d9c2d62885e9fad2a5f274a4695bc1539980`
+  - agent `SHA256SUMS`: `5fdf1139a1a1d48c1f6ed99bcf8ee9b8c3ee28f1b857e762fc6af41b0b3f7a0a`
+- Evidence copies live outside git in `dist/m15.1-release-evidence/` and
+  `dist/release-assets-m15.1/` (binaries, tarballs and private keys are never
   committed).
