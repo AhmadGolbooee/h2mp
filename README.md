@@ -6,7 +6,7 @@ hardened control panel, manages Hysteria 2 server instances, issues and renews
 TLS certificates through Cloudflare DNS-01, and can manage remote worker nodes
 from one control plane.
 
-**Current release candidate:** `1.0.0-m15` (Linux amd64, schema 17).
+**Current release candidate:** `1.0.0-m15.1` (Linux amd64, schema 17).
 
 **Status:** release candidate published on GitHub as a pre-release. The bundles
 are signed with a disposable campaign Ed2..19 test key; the production
@@ -100,7 +100,10 @@ public.
 > full first-run Interface wizard (SNI guard, ECH key/public-config/rotation,
 > Salamander/Gecko, BBR/Reno profiles, directional Brutal limits, Port
 > Hopping), and automatic subscription derivation with ECH/obfs/hopping and
-> explicit variant counts/exclusions. A live sing-box client tunnel (direct,
+> explicit variant counts/exclusions. `1.0.0-m15.1` fixes the wizard firewall
+> reconcile task-id parsing (`id` vs `operation_id`), makes firewall-stage
+> warnings non-fatal so a live panel is never discarded, and reads the panel
+> hostname from wizard state on resume. A live sing-box client tunnel (direct,
 > no VPN), Let's Encrypt production panel certificate, local `inet h2mp` apply
 > and a signed bundle upgrade from a wizard-TLS server were verified on a
 > disposable test server in earlier campaigns. Physical/bare-metal hosts,
@@ -119,9 +122,9 @@ commands there.
 
 | Profile | Use it when | What gets installed | Bundle to download |
 |---|---|---|---|
-| **Standalone** | One server runs the panel and Hysteria 2 instances. This is the most common choice. | Panel + local Agent + Hysteria core + instance units | `h2mp-1.0.0-m15-linux-amd64.tar.gz` |
-| **Control Plane only** | You want a web panel that only manages separate remote nodes. | Panel only (`h2mp`, `h2mp-helper`, `h2mp-authd`, `h2mp-server`); **no** `h2mp-agent`, **no** Hysteria core, **no** local instance units | `h2mp-1.0.0-m15-linux-amd64.tar.gz` |
-| **Remote Node** | You are adding a worker server to an existing Control Plane. | Agent + authd + helper + Hysteria core + instance units; **no** `h2mp-server` | `h2mp-agent-1.0.0-m15-linux-amd64.tar.gz` |
+| **Standalone** | One server runs the panel and Hysteria 2 instances. This is the most common choice. | Panel + local Agent + Hysteria core + instance units | `h2mp-1.0.0-m15.1-linux-amd64.tar.gz` |
+| **Control Plane only** | You want a web panel that only manages separate remote nodes. | Panel only (`h2mp`, `h2mp-helper`, `h2mp-authd`, `h2mp-server`); **no** `h2mp-agent`, **no** Hysteria core, **no** local instance units | `h2mp-1.0.0-m15.1-linux-amd64.tar.gz` |
+| **Remote Node** | You are adding a worker server to an existing Control Plane. | Agent + authd + helper + Hysteria core + instance units; **no** `h2mp-server` | `h2mp-agent-1.0.0-m15.1-linux-amd64.tar.gz` |
 
 The standalone bundle is used for Standalone and Control Plane only profiles,
 and contains the full binary set; the Control Plane profile installs only the
@@ -155,7 +158,7 @@ For panel profiles (1 and 2) the script asks only for the profile-specific input
 5. Cloudflare API token (hidden; needs Zone:Read + DNS:Edit, delivered to the wizard over a private file descriptor, never argv/env/log)
 
 It then automatically installs `nftables` and basic prerequisites if needed,
-downloads and verifies the signed standalone bundle `1.0.0-m15`, creates or
+downloads and verifies the signed standalone bundle `1.0.0-m15.1`, creates or
 verifies all required DNS records (apex A/AAAA and panel A/AAAA when the
 corresponding public address family is available, with exact per-record
 purpose), issues separate trusted certificates through Let's Encrypt DNS-01
@@ -474,7 +477,7 @@ CLI commands remain available as an advanced/debugging alternative:
 - [Backup and disaster recovery](implementation/docs/backup-and-recovery.md)
 - [Troubleshooting](implementation/docs/troubleshooting.md)
 - [Release artifacts and reproducible builds](implementation/docs/release-artifacts.md)
-- [Release notes 1.0.0-m15](implementation/docs/release-notes-m13.md)
+- [Release notes 1.0.0-m15.1](implementation/docs/release-notes-m13.md)
 - [Installer and first-run automation report](research/installer-and-onboarding-automation-report.md)
 - [Security runbook](implementation/docs/security-runbook.md)
 - [Known limitations](implementation/docs/known-limitations.md)
@@ -485,15 +488,21 @@ CLI commands remain available as an advanced/debugging alternative:
 ## Known limitations
 
 These are honest boundaries of the current release candidate
-`1.0.0-m15`:
+`1.0.0-m15.1`:
 
 - **Signing/ceremony:** bundles are signed with a disposable campaign Ed2..19
   key outside the repository. The production key ceremony and out-of-band trust
   root distribution have **not** been executed. Do not present these campaign
   bundles as production-signed releases until the owner completes
   [`implementation/docs/release-ceremony.md`](implementation/docs/release-ceremony.md).
-- **Pre-release:** `v1.0.0-m15` is published on GitHub as a pre-release; it
+- **Pre-release:** `v1.0.0-m15.1` is published on GitHub as a pre-release; it
   is campaign-signed and not a production-signed GA release.
+- **New in 1.0.0-m15.1:** fixes the Stage 3b wizard failure
+  (`firewall apply did not succeed: no operation id`) caused by reading the
+  reconcile `task.id` field as `operation_id`; firewall-stage failures/conflicts
+  now print a clear warning and continue so an already-live panel remains
+  usable, and `install.sh` reads the panel hostname from wizard state on resume.
+  The Onboarding UI also accepts both `task.id` and `task.operation_id`.
 - **New in 1.0.0-m15 (verification boundaries):** installer DNS/four-record
   creation and certificate SAN coverage were verified with provider test
   fixtures and real Core; local `inet h2mp` per-port apply/observe/reboot
@@ -551,4 +560,4 @@ These are honest boundaries of the current release candidate
   and non-Cloudflare automatic DNS providers are not implemented.
 
 Repository: <https://github.com/AhmadGolbooee/h2mp> (published history up to
-`v1.0.0-m15`, a campaign-signed pre-release).
+`v1.0.0-m15.1`, a campaign-signed pre-release).

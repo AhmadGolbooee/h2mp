@@ -8,7 +8,7 @@ loopback panel API, and the `h2mp` CLI — and holds no install logic of its own
 It never performs privileged mutation outside the helper verbs, and it never
 runs a parallel install engine. The release build stamps the binary's version
 with `-X main.version=<release version>`; `h2mp-wizard version` reports the
-bundle release version (`1.0.0-m15` for the current candidate).
+bundle release version (`1.0.0-m15.1` for the current candidate).
 
 ## 1. Commands
 

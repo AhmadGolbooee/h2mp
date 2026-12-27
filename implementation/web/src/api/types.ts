@@ -358,7 +358,7 @@ export interface FirewallPortReport {
   applied_sha256?: string; drift: boolean; warnings: string[]
 }
 export interface FirewallReconcileResult {
-  report: FirewallPortReport; task?: { operation_id: string; status: string }; conflicts: string[]
+  report: FirewallPortReport; task?: { id?: string; operation_id?: string; status: string }; conflicts: string[]
 }
 export interface PortAllocation {
   id: string; tenant_id: string; server_id: string; instance_id?: string | null

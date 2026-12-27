@@ -409,7 +409,18 @@ func (c *wizardAPIClient) applyFirewall() (operationOut, error) {
 
 type operationOut struct {
 	OperationID string `json:"operation_id"`
+	ID          string `json:"id"`
 	Status      string `json:"status"`
+}
+
+// taskID returns the operation identifier from either the API accepted
+// envelope ({"operation_id":...}) or a serialized domain.OperationTask
+// ({"id":...}), as returned by /firewall/reconcile's task field.
+func (o operationOut) taskID() string {
+	if o.OperationID != "" {
+		return o.OperationID
+	}
+	return o.ID
 }
 
 func (c *wizardAPIClient) getOperation(id string) (map[string]any, error) {

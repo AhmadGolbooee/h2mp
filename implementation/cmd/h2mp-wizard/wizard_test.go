@@ -533,6 +533,23 @@ func TestEnrollNodeSideReachesBootstrapInsteadOfUnknownFlag(t *testing.T) {
 	}
 }
 
+func TestFirewallReconcileTaskIDSupportsDomainTaskShape(t *testing.T) {
+	var out firewallReconcileResultOut
+	if err := json.Unmarshal([]byte(`{"report":{},"task":{"id":"op-task-123","status":"queued"}}`), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Task == nil || out.Task.taskID() != "op-task-123" {
+		t.Fatalf("reconcile task id not decoded from domain OperationTask shape: %+v", out.Task)
+	}
+	var accepted operationOut
+	if err := json.Unmarshal([]byte(`{"operation_id":"op-accepted-456","status":"queued"}`), &accepted); err != nil {
+		t.Fatal(err)
+	}
+	if accepted.taskID() != "op-accepted-456" {
+		t.Fatalf("accepted operation_id shape changed: %+v", accepted)
+	}
+}
+
 // ---- helpers ----
 
 func readJSONBody(r *http.Request, out any) error {

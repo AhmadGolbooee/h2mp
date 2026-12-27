@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# H2MP one-command installer (1.0.0-m15) for Standalone, Control Plane only
+# H2MP one-command installer (1.0.0-m15.1) for Standalone, Control Plane only
 # and Remote Node profiles. (All-in-one is a legacy alias for Standalone and is
 # no longer shown as a separate profile.)
 # Downloads and verifies the signed release bundle, installs nftables if needed,
@@ -9,8 +9,8 @@
 set -Eeuo pipefail
 umask 077
 
-VERSION="1.0.0-m15"
-TAG="v1.0.0-m15"
+VERSION="1.0.0-m15.1"
+TAG="v1.0.0-m15.1"
 REPO="AhmadGolbooee/h2mp"
 STANDALONE_BUNDLE="h2mp-${VERSION}-linux-amd64"
 STANDALONE_TAR="${STANDALONE_BUNDLE}.tar.gz"
@@ -286,6 +286,9 @@ if [ "$WIZARD_RC" -ne 0 ]; then
 fi
 unset ADMIN_PASSWORD ADMIN_PASSWORD_CONFIRM
 PANEL_HOST="$(sed -n 's/^  panel hostname: *\([^ ]*\).*/\1/p' "$WIZARD_LOG" | head -n1 || true)"
+if [ -z "$PANEL_HOST" ] && [ -r /var/lib/h2mp/wizard-state.json ]; then
+  PANEL_HOST="$(sed -n 's/.*"hostname": *"\([^"]*\)".*/\1/p' /var/lib/h2mp/wizard-state.json | head -n1 || true)"
+fi
 if [ -z "$PANEL_HOST" ]; then
   if [ -n "$PANEL_SUBDOMAIN" ]; then PANEL_HOST="${PANEL_SUBDOMAIN}.${APEX_DOMAIN}"; else PANEL_HOST="${APEX_DOMAIN}"; fi
 fi

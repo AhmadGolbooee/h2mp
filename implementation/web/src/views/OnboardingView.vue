@@ -200,6 +200,10 @@ function buildInterfaceConfig() {
   return out
 }
 
+function reconcileTask(id: string | undefined, status: string | undefined): OperationAccepted | null {
+  return id ? { operation_id: id, status: status || '' } : null
+}
+
 async function waitOperation(task: OperationAccepted, timeoutMs = 90000) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
@@ -290,8 +294,9 @@ async function createInterfaceAndDependencies() {
       server_id: created.instance.server_id, include_panel: false, confirm: true,
     }, { headers: { 'Idempotency-Key': crypto.randomUUID() } })
     if (reconcile?.conflicts?.length) throw new Error(`firewall conflict: ${reconcile.conflicts.join('; ')}`)
-    if (reconcile?.task?.operation_id) {
-      const fwOp = await waitOperation(reconcile.task, 90000)
+    const fwTask = reconcileTask(reconcile?.task?.id || reconcile?.task?.operation_id, reconcile?.task?.status)
+    if (fwTask) {
+      const fwOp = await waitOperation(fwTask, 90000)
       if (!fwOp || fwOp.status !== 'succeeded') throw new Error(fwOp?.error_message || `firewall reconcile operation ${fwOp?.status || 'timed out'}`)
     }
     if (reconcile?.report) firewallReport.value = reconcile.report
@@ -336,8 +341,9 @@ async function reconcileFirewallForInstance() {
       server_id: instance.value.instance.server_id, include_panel: false, confirm: true,
     }, { headers: { 'Idempotency-Key': crypto.randomUUID() } })
     if (result?.conflicts?.length) throw new Error(`firewall conflict: ${result.conflicts.join('; ')}`)
-    if (result?.task?.operation_id) {
-      const op = await waitOperation(result.task, 90000)
+    const fwTask = reconcileTask(result?.task?.id || result?.task?.operation_id, result?.task?.status)
+    if (fwTask) {
+      const op = await waitOperation(fwTask, 90000)
       if (!op || op.status !== 'succeeded') throw new Error(op?.error_message || `firewall reconcile ${op?.status || 'timed out'}`)
     }
     await loadFirewallReport(instance.value.instance.server_id)

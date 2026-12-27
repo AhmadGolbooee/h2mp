@@ -862,17 +862,16 @@ func wizardTLSStage(opts *wizardOptions, state *wizardState, client **wizardAPIC
 					PanelHTTPPort: 80, PanelHTTPSPort: panelHTTPSPort, AgentGatewayPort: 8443, IncludePanel: true,
 				})
 				if recErr != nil {
-					fmt.Fprintf(stderr, "error: firewall reconciliation failed: %v\nrecovery: review Infrastructure -> Firewall and re-run the wizard\n", recErr)
-					return 1
-				}
-				if len(rec.Conflicts) > 0 {
-					fmt.Fprintf(stderr, "error: firewall conflict detected: %s\n", strings.Join(rec.Conflicts, "; "))
-					return 1
-				}
-				if rec.Task != nil {
-					if waitErr := c.waitOperation(rec.Task.OperationID, 60*time.Second); waitErr != nil {
-						fmt.Fprintf(stderr, "error: firewall apply did not succeed: %v\nrecovery: review Operations/Firewall and re-run reconciliation\n", waitErr)
-						return 1
+					// The panel, DNS and TLS are already live. A firewall
+					// automation problem must be reported honestly without
+					// hiding the working panel or crashing onboarding; the
+					// operator can retry reconcile from Infrastructure -> Firewall.
+					fmt.Fprintf(stderr, "warning: firewall reconciliation did not complete: %v\nrecovery: open the panel Infrastructure -> Firewall (or POST /api/v1/firewall/reconcile) and re-run reconciliation\n", recErr)
+				} else if len(rec.Conflicts) > 0 {
+					fmt.Fprintf(stderr, "warning: firewall conflict detected: %s\nrecovery: resolve the conflicting rule in Infrastructure -> Firewall and re-run reconciliation\n", strings.Join(rec.Conflicts, "; "))
+				} else if rec.Task != nil {
+					if waitErr := c.waitOperation(rec.Task.taskID(), 60*time.Second); waitErr != nil {
+						fmt.Fprintf(stderr, "warning: firewall apply did not confirm success: %v\nrecovery: review Operations/Firewall and re-run reconciliation from the panel\n", waitErr)
 					}
 				}
 				report, reportErr := c.firewallReconciliationReport("")

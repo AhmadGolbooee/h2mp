@@ -1,3 +1,62 @@
+# H2MP 1.0.0-m15.1 Release Candidate Notes - Firewall Reconcile Task-ID & Resume Fix
+
+## Release identifier and status
+
+- **Version:** `1.0.0-m15.1`
+- **Channel:** `standalone` (`h2mp-1.0.0-m15.1-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m15.1-linux-amd64`), Linux `amd64`.
+- **Schema:** 17 (unchanged from `1.0.0-m15`).
+- **Status:** campaign-signed release candidate published on GitHub as a
+  **pre-release** (`v1.0.0-m15.1`). Supersedes `1.0.0-m15`.
+- **Baseline:** preserves all `1.0.0-m15` and earlier features and the pinned
+  Hysteria 2 Core `v2.14.1`.
+
+## What changed in 1.0.0-m15.1
+
+- **Fix Stage 3b wizard failure (`firewall apply did not succeed: no operation
+  id`):** `POST /api/v1/firewall/reconcile` returns its queued task in the
+  `domain.OperationTask` JSON shape (`task.id`), while the wizard decoded only
+  `operation_id` and therefore aborted even though DNS, certificates and HTTPS
+  had already succeeded. The wizard now accepts both `task.id` and
+  `operation_id` and waits on the real operation. The Web Onboarding UI has the
+  same dual-field fix.
+- **Warn and continue on firewall problems:** firewall reconciliation errors,
+  conflicts, or unconfirmed applies now print an explicit warning with recovery
+  guidance and let the wizard finish so the already-live panel is usable. The
+  panel's per-port report still reports every status honestly (provider layer
+  remains `BLOCKED/NOT VERIFIED`); the operator can retry reconciliation from
+  Infrastructure -> Firewall.
+- **Resume panel hostname fix:** when a resumed wizard run skips Stage 3 and
+  prints no `panel hostname:` line, `install.sh` now reads the panel hostname
+  from `/var/lib/h2mp/wizard-state.json` instead of falling back to the apex
+  domain.
+- Reminder for installations that failed at Stage 3b under `1.0.0-m15`: the
+  1.0.0-m15 wizard state already records `tls` complete, so rerunning the
+  `1.0.0-m15.1` installer completes cleanly and the running panel is kept; if
+  the firewall task did not apply, run Reconcile from Infrastructure ->
+  Firewall or POST `/api/v1/firewall/reconcile`.
+
+## Verification summary
+
+- Added `TestFirewallReconcileTaskIDSupportsDomainTaskShape` for both task JSON
+  shapes; existing onboarding/firewall API tests PASS.
+- Full `go test ./... -count=1`, `go vet ./...`, frontend typecheck/lint/
+  26 Vitest tests/build PASS.
+- Reproducible signed standalone/agent builds from a clean clone of the pushed
+  commit matched with `DIFFERENCES=0`; bundle SHA256SUMS/update/release-tool
+  verification and public GitHub download verification PASS.
+
+## Assets
+
+- `h2mp-1.0.0-m15.1-linux-amd64.tar.gz` — standalone/control-plane bundle
+- `h2mp-agent-1.0.0-m15.1-linux-amd64.tar.gz` — remote node bundle (no
+  `h2mp-server` binary/unit)
+- `install.sh`, `public.key`, `RELEASE-NOTES.md`, `DEPENDENCY-INVENTORY.md`,
+  per-channel `manifest.json`/`manifest.sig`/`SHA256SUMS`/`sbom.json`/
+  `BUILD-INFO.txt`, and `release-assets.sha256`.
+
+---
+
 # H2MP 1.0.0-m15 Release Candidate Notes - Complete Installer & First-Run Automation
 
 ## Release identifier and status
