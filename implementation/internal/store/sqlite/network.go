@@ -514,9 +514,9 @@ func (r firewallStateRepo) Get(ctx context.Context, scope domain.TenantScope, se
 	}
 	var st domain.FirewallState
 	var present int
-	var sha, desired, src, errText, observed sql.NullString
-	err := r.s.q().QueryRowContext(ctx, `SELECT server_id, tenant_id, table_present, actual_sha256, desired_sha256, observed_at, source, last_error FROM firewall_state WHERE tenant_id=? AND server_id=?`, string(scope.TenantID), string(serverID)).
-		Scan(&st.ServerID, &st.TenantID, &present, &sha, &desired, &observed, &src, &errText)
+	var sha, desired, src, errText, observed, verification sql.NullString
+	err := r.s.q().QueryRowContext(ctx, `SELECT server_id, tenant_id, table_present, actual_sha256, desired_sha256, observed_at, source, last_error, verification_json FROM firewall_state WHERE tenant_id=? AND server_id=?`, string(scope.TenantID), string(serverID)).
+		Scan(&st.ServerID, &st.TenantID, &present, &sha, &desired, &observed, &src, &errText, &verification)
 	if err != nil {
 		return st, store.MapError(err)
 	}
@@ -526,6 +526,9 @@ func (r firewallStateRepo) Get(ctx context.Context, scope domain.TenantScope, se
 	st.Source = src.String
 	st.LastError = errText.String
 	st.ObservedAt = parseNullableTime(observed)
+	if verification.Valid && verification.String != "" && verification.String != "{}" {
+		_ = json.Unmarshal([]byte(verification.String), &st.Verification)
+	}
 	return st, nil
 }
 
@@ -536,10 +539,16 @@ func (r firewallStateRepo) Upsert(ctx context.Context, scope domain.TenantScope,
 	if st.TenantID != scope.TenantID {
 		return domain.ValidationError("tenant_id", "firewall state tenant mismatch")
 	}
-	_, err := r.s.q().ExecContext(ctx, `INSERT INTO firewall_state (server_id, tenant_id, table_present, actual_sha256, desired_sha256, observed_at, source, last_error)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(server_id) DO UPDATE SET table_present=excluded.table_present, actual_sha256=excluded.actual_sha256, desired_sha256=excluded.desired_sha256, observed_at=excluded.observed_at, source=excluded.source, last_error=excluded.last_error`,
-		string(st.ServerID), string(scope.TenantID), boolInt(st.TablePresent), nullString(st.ActualSHA256), nullString(st.DesiredSHA256), nullableTime(st.ObservedAt), st.Source, nullString(st.LastError))
+	verification := "{}"
+	if len(st.Verification) > 0 {
+		if raw, marshalErr := json.Marshal(st.Verification); marshalErr == nil {
+			verification = string(raw)
+		}
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO firewall_state (server_id, tenant_id, table_present, actual_sha256, desired_sha256, observed_at, source, last_error, verification_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(server_id) DO UPDATE SET table_present=excluded.table_present, actual_sha256=excluded.actual_sha256, desired_sha256=excluded.desired_sha256, observed_at=excluded.observed_at, source=excluded.source, last_error=excluded.last_error, verification_json=excluded.verification_json`,
+		string(st.ServerID), string(scope.TenantID), boolInt(st.TablePresent), nullString(st.ActualSHA256), nullString(st.DesiredSHA256), nullableTime(st.ObservedAt), st.Source, nullString(st.LastError), verification)
 	return store.MapError(err)
 }
 

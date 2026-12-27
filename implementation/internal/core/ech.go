@@ -300,7 +300,7 @@ func normalizeECHInput(input *ConfigInput) error {
 		input.TLS.ECH = nil
 		return nil
 	}
-	ech.PublicName = strings.TrimSpace(ech.PublicName)
+	ech.PublicName = strings.ToLower(strings.TrimSpace(ech.PublicName))
 	aeads, err := normalizeECHAEADs(ech.AEADs)
 	if err != nil {
 		return err
@@ -312,12 +312,12 @@ func normalizeECHInput(input *ConfigInput) error {
 	if ech.ConfigID != nil && (*ech.ConfigID < 0 || *ech.ConfigID > 255) {
 		return errors.New("core: ech.config_id must be between 0 and 255")
 	}
+	if err := validateECHPublicName(ech.PublicName); err != nil {
+		return err
+	}
 	if ech.KeyPEM == "[REDACTED]" {
 		// Placeholder accepted only so the API update path can resolve the
 		// stored key from the previous revision before generating a document.
-		if err := validateECHPublicName(ech.PublicName); err != nil && ech.PublicName != "" {
-			return err
-		}
 		return nil
 	}
 	if strings.TrimSpace(ech.KeyPEM) == "" {

@@ -185,8 +185,9 @@ type VariantExclusion struct {
 }
 
 type BrutalEffective struct {
-	UpMbps   int `json:"up_mbps"`
-	DownMbps int `json:"down_mbps"`
+	UpMbps   int    `json:"up_mbps"`   // client upload (server download)
+	DownMbps int    `json:"down_mbps"` // client download (server upload)
+	Source   string `json:"source,omitempty"`
 }
 
 type HoppingEffective struct {
@@ -257,6 +258,13 @@ type VariantDescriptor struct {
 	Warnings      []VariantWarning         `json:"warnings"`
 }
 
+type VariantCounts struct {
+	Variants     int `json:"variants"`
+	Excluded     int `json:"excluded"`
+	Experimental int `json:"experimental"`
+	Formats      int `json:"formats,omitempty"`
+}
+
 type CoreVariantDiagnostics struct {
 	Core        string              `json:"core"`
 	Format      string              `json:"format"`
@@ -264,6 +272,7 @@ type CoreVariantDiagnostics struct {
 	Excluded    []VariantExclusion  `json:"excluded"`
 	Warnings    []VariantWarning    `json:"warnings"`
 	Limitations []string            `json:"limitations"`
+	Counts      VariantCounts       `json:"counts"`
 }
 
 type FormatDiagnostic struct {
@@ -279,6 +288,7 @@ type VariantDiagnostics struct {
 	Cores   []CoreVariantDiagnostics `json:"cores"`
 	Formats []FormatDiagnostic       `json:"formats"`
 	Notes   []string                 `json:"notes"`
+	Counts  VariantCounts            `json:"counts"`
 }
 
 func coreLimitations(core string) []string {
@@ -359,7 +369,7 @@ func effectiveSettings(s renderedServer, v nativeVariant, core, format string) V
 		eff.Congestion = "reno"
 	case "brutal":
 		eff.Congestion = "brutal"
-		eff.Brutal = &BrutalEffective{UpMbps: s.BandwidthUpMbps, DownMbps: s.BandwidthDownMbps}
+		eff.Brutal = &BrutalEffective{UpMbps: s.BandwidthUpMbps, DownMbps: s.BandwidthDownMbps, Source: s.BandwidthSource}
 	}
 	if s.Pin != "" {
 		eff.TLS.PinConfigured = true
@@ -562,10 +572,20 @@ func Diagnose(in Input) (VariantDiagnostics, error) {
 			addCoreWarning("ech_matches_server",
 				"Server ECH key material is configured; native client configs emit the matching ECHConfigList for this core.")
 		}
+		coreDiag.Counts = VariantCounts{Variants: len(coreDiag.Variants), Excluded: len(coreDiag.Excluded)}
+		for _, v := range coreDiag.Variants {
+			if v.Compatibility.Experimental {
+				coreDiag.Counts.Experimental++
+			}
+		}
+		out.Counts.Variants += coreDiag.Counts.Variants
+		out.Counts.Excluded += coreDiag.Counts.Excluded
+		out.Counts.Experimental += coreDiag.Counts.Experimental
 		// Keep diagnostics deterministic even when multiple instances exist.
 		out.Cores = append(out.Cores, coreDiag)
 	}
 	out.Formats = buildFormatDiagnostics()
+	out.Counts.Formats = len(out.Formats)
 	out.Notes = []string{
 		"Hysteria2 transport is QUIC/UDP. Xray finalmask.tcp.fragment and sing-box tls.fragment/record_fragment are TCP/TLS-only and inert for Hysteria2; they are never generated as effective Hysteria2 variants.",
 		"Gecko is the only protocol-native Hysteria2 QUIC handshake fragmentation/padding option (experimental) and is matched to server password and packet-size bounds.",
@@ -591,13 +611,13 @@ func buildFormatDiagnostics() []FormatDiagnostic {
 	}
 	return []FormatDiagnostic{
 		legacy("uri", "Hysteria 2 legacy URI",
-			"Legacy URI encodes comma-separated hopping port sets in host:port but cannot represent Gecko packet-size bounds, hop interval, ECH, BBR profiles/Reno, Brutal rates or multi-variant selection; one URI per instance is emitted."),
+			"Legacy URI encodes comma-separated hopping port sets in host:port but cannot represent Gecko packet-size bounds, hop interval, ECH, BBR profiles/Reno, Brutal rates or multi-variant selection; one URI per instance is emitted. Omitted settings are listed here rather than silently invented."),
 		legacy("clash", "Clash/Mihomo minimal proxy list",
-			"Legacy clash format emits one minimal Hysteria2 proxy per instance: no BBR/Reno/Brutal variants, no ECH, no certificate fingerprint pin (self-signed instances fail unless trusted), no groups/fallback."),
+			"Legacy clash format emits one minimal Hysteria2 proxy per instance with ECH when configured, but no BBR/Reno/Brutal variants, no certificate fingerprint pin (self-signed instances fail unless trusted), no groups/fallback; BBR/Reno/Brutal selection is excluded."),
 		legacy("singbox", "sing-box minimal outbounds",
-			"Legacy sing-box format emits one minimal Hysteria2 outbound per instance: no BBR/Reno/Brutal variants, no ECH, no SPKI certificate pin (self-signed instances fail unless trusted), no selector/urltest."),
+			"Legacy sing-box format emits one minimal Hysteria2 outbound per instance with ECH when configured, but no BBR/Reno/Brutal variants, no SPKI certificate pin (self-signed instances fail unless trusted), no selector/urltest; BBR/Reno/Brutal selection is excluded."),
 		legacy("json", "H2MP metadata JSON",
-			"Metadata/reference JSON includes URI, obfs bounds, hopping and pin metadata but no BBR/Reno/Brutal variants, ECH or client selector; not directly importable by a core."),
+			"Metadata/reference JSON includes URI, obfs bounds, hopping, ECHConfigList and pin metadata but no BBR/Reno/Brutal variants or client selector; not directly importable by a core."),
 		{
 			Format: domain.SubscriptionFormatXray, Label: "Xray JSON complete configuration",
 			ExactRepresentation: true, Deprecated: false,

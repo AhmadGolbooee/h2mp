@@ -1,9 +1,22 @@
 # First-Run Setup
 
-This page assumes the signed release `1.0.0-m13.8` was installed with
+This page assumes the signed release `1.0.0-m15` (schema 17) was installed with
 `h2mp-wizard install` (recommended) or `h2mp-helper install` (manual flow). The
 root README contains the complete copy-paste walkthrough; this page summarizes
 first login, initial configuration and verification.
+
+For the recommended installer flow, the panel is reachable only after the
+wizard has created/verified the apex and panel DNS records, issued separate
+trusted certificates, wired TLS and reconciled local panel/Agent firewall
+rules. Missing IPv6 is reported explicitly (`AAAA records NOT CREATED`), and
+provider/network firewall status is always reported `BLOCKED/NOT VERIFIED`.
+Open the panel, run **Setup wizard** (`/onboarding`), complete the Interface
+form (all H2MP/Core settings with automatic ECH/obfs/congestion/bandwidth/
+hopping dependencies and per-port firewall report), create the client user and
+subscription, and verify connectivity diagnostics before sharing the
+subscription. Normal onboarding does not require manual DNS edits, firewall
+port commands, ECH key copying, obfs password sharing, hopping synchronization,
+or SSH.
 
 ## 1. Verify service health
 
@@ -15,14 +28,17 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/healthz
 ```
 
 `h2mp-helper doctor` must report all checks as PASS (35 checks for full
-standalone/all-in-one, 34 for panel-only Control Plane; the latter intentionally
-has no `h2mp-agent` or Hysteria core/instance unit). After the local Agent
+standalone, 34 for panel-only Control Plane; the latter intentionally has no
+`h2mp-agent` or Hysteria core/instance unit; legacy `all-in-one` installs are
+treated as standalone). After the local Agent
 heartbeats, authenticated health reports dependencies `database=ok`,
 `authd=ok`, `local_agent=online`; health reports `degraded` honestly if authd
 cannot be synchronised or the Agent is offline/stale.
 
 For a `--no-tls` loopback-only install, replace the HTTPS check with
-`curl -fsS http://127.0.0.1:8080/healthz`.
+`curl -fsS http://127.0.0.1:8080/healthz`. For the per-port firewall report use
+`GET /api/v1/firewall/reconciliation`; provider/network-layer status is always
+`blocked`/`not_verified` until the provider firewall is checked externally.
 
 ## 2. First login and password
 

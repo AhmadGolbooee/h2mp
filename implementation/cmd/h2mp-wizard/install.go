@@ -116,6 +116,20 @@ func parseWizardInstallArgs(args []string) (*wizardOptions, int) {
 			}
 			opts.PanelLabel = strings.ToLower(strings.TrimSpace(value))
 			i++
+		case "--ipv4":
+			if !hasValue() {
+				return opts, usageError("--ipv4 requires a value")
+			}
+			opts.IPv4 = strings.TrimSpace(value)
+			i++
+		case "--ipv6":
+			if !hasValue() {
+				return opts, usageError("--ipv6 requires a value")
+			}
+			opts.IPv6 = strings.TrimSpace(value)
+			i++
+		case "--panel-proxied":
+			opts.PanelProxied = true
 		case "--cf-token-env":
 			if !hasValue() {
 				return opts, usageError("--cf-token-env requires a variable name")
@@ -183,9 +197,15 @@ func parseWizardInstallArgs(args []string) (*wizardOptions, int) {
 		}
 	}
 	switch opts.Profile {
-	case "standalone", "control-plane", "node", "all-in-one":
+	case "standalone", "control-plane", "node":
+	case "all-in-one":
+		// Legacy stored/scripted value: All-in-one is the same full stack as
+		// Standalone. Keep the explicit requested value in wizard state (so
+		// existing records are not silently rewritten) while treating the
+		// installation behavior identically to standalone.
+		fmt.Fprintln(os.Stderr, "note: --profile all-in-one is a legacy alias for standalone (identical full-stack install); preserving the requested profile label in wizard state")
 	default:
-		return opts, usageError("--profile must be one of standalone|control-plane|node|all-in-one")
+		return opts, usageError("--profile must be one of standalone|control-plane|node (legacy all-in-one is accepted as an alias for standalone)")
 	}
 	return opts, 0
 }
@@ -267,7 +287,11 @@ func wizardInstallRun(opts *wizardOptions, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "  DNS+TLS:        skipped (--no-tls; loopback-only install)")
 	} else {
 		if opts.ApexDomain != "" {
-			fmt.Fprintf(stdout, "  DNS+TLS:        apex=%s panel=<random-5-char>.%s directory=%s\n", opts.ApexDomain, opts.ApexDomain, map[bool]string{true: leStagingDirectory, false: "(chosen at the DNS stage)"}[opts.Staging])
+			panelDesc := opts.PanelLabel + "." + opts.ApexDomain
+			if opts.PanelLabel == "" {
+				panelDesc = "<generated-panel-subdomain>." + opts.ApexDomain
+			}
+			fmt.Fprintf(stdout, "  DNS+TLS:        configuration/apex=%s panel=%s directory=%s\n", opts.ApexDomain, panelDesc, map[bool]string{true: leStagingDirectory, false: "(chosen at the DNS stage)"}[opts.Staging])
 		} else {
 			fmt.Fprintf(stdout, "  DNS+TLS:        hostname=%s directory=%s\n", opts.Hostname, map[bool]string{true: leStagingDirectory, false: "(chosen at the DNS stage)"}[opts.Staging])
 		}
@@ -814,33 +838,48 @@ func wizardTLSStage(opts *wizardOptions, state *wizardState, client **wizardAPIC
 	c = c.withBase("https://127.0.0.1:" + port)
 	*client = c
 
-	// Firewall (optional).
-	if !opts.NoFirewall && !state.isDone(stageFirewall) {
+	// Firewall reconciliation. Standalone has a local Agent and can apply and
+	// verify inet h2mp rules. Control Plane only has no local Agent, so local
+	// panel firewall automation is honestly reported BLOCKED; remote node
+	// Interface ports are reconciled/applied on the responsible node.
+	if !state.isDone(stageFirewall) {
 		fmt.Fprintln(stdout, "== Stage 3b: firewall ==")
-		ans := promptLine(opts.Stdin, stdout, "Open 80/443 and the Agent gateway 8443 (TCP, IPv4+IPv6) in the H2MP-managed firewall? SSH rules are untouched [Y/n]", "y")
-		if strings.EqualFold(strings.TrimSpace(ans), "y") {
-			created := 0
-			for _, family := range []string{"ipv4", "ipv6"} {
-				for _, port := range []int{80, 443, 8443} {
-					desc := fmt.Sprintf("wizard: panel web %s %d", family, port)
-					if port == 8443 {
-						desc = fmt.Sprintf("wizard: agent gateway %s %d", family, port)
-					}
-					if _, err := c.createFirewallRule("tcp", family, "accept", port, desc); err != nil {
-						fmt.Fprintf(stderr, "warning: firewall rule %s/%d failed: %v\n", family, port, err)
-						continue
-					}
-					created++
-				}
+		if opts.Profile == "control-plane" {
+			fmt.Fprintln(stdout, "  firewall: BLOCKED on this Control Plane-only host (no local Agent service); open TCP 80/443/8443 in the provider/host firewall. Remote node Interface and hopping ports are applied and verified on the responsible node.")
+		} else if opts.NoFirewall {
+			fmt.Fprintln(stdout, "  firewall: skipped (--no-firewall); H2MP-managed local rules were not changed")
+		} else {
+			ans := "y"
+			if !opts.Yes {
+				ans = promptLine(opts.Stdin, stdout, "Reconcile H2MP-managed firewall rules for the panel HTTP/HTTPS and Agent gateway TCP ports? SSH rules and unrelated tables are untouched [Y/n]", "y")
 			}
-			if created > 0 {
-				op, applyErr := c.applyFirewall()
-				if applyErr != nil {
-					fmt.Fprintf(stderr, "warning: firewall apply failed: %v (rules remain desired-only; nothing was enforced)\n", applyErr)
-				} else if waitErr := c.waitOperation(op.OperationID, 60*time.Second); waitErr != nil {
-					fmt.Fprintf(stderr, "warning: firewall apply did not confirm in time: %v\n", waitErr)
+			if strings.EqualFold(strings.TrimSpace(ans), "y") {
+				panelHTTPSPort, convErr := strconv.Atoi(strings.TrimSpace(port))
+				if convErr != nil || panelHTTPSPort < 1 || panelHTTPSPort > 65535 {
+					panelHTTPSPort = 443
+				}
+				rec, recErr := c.reconcileFirewall(firewallReconcileRequest{
+					PanelHTTPPort: 80, PanelHTTPSPort: panelHTTPSPort, AgentGatewayPort: 8443, IncludePanel: true,
+				})
+				if recErr != nil {
+					fmt.Fprintf(stderr, "error: firewall reconciliation failed: %v\nrecovery: review Infrastructure -> Firewall and re-run the wizard\n", recErr)
+					return 1
+				}
+				if len(rec.Conflicts) > 0 {
+					fmt.Fprintf(stderr, "error: firewall conflict detected: %s\n", strings.Join(rec.Conflicts, "; "))
+					return 1
+				}
+				if rec.Task != nil {
+					if waitErr := c.waitOperation(rec.Task.OperationID, 60*time.Second); waitErr != nil {
+						fmt.Fprintf(stderr, "error: firewall apply did not succeed: %v\nrecovery: review Operations/Firewall and re-run reconciliation\n", waitErr)
+						return 1
+					}
+				}
+				report, reportErr := c.firewallReconciliationReport("")
+				if reportErr != nil {
+					fmt.Fprintf(stderr, "warning: firewall reconciliation report unavailable: %v\n", reportErr)
 				} else {
-					fmt.Fprintf(stdout, "  firewall: %d rules applied\n", created)
+					printFirewallReport(stdout, report)
 				}
 			}
 		}
@@ -848,6 +887,27 @@ func wizardTLSStage(opts *wizardOptions, state *wizardState, client **wizardAPIC
 	state.markDone(stageFirewall)
 	saveStateOrWarn(state, opts.StatePath, stderr)
 	return 0
+}
+
+func printFirewallReport(w io.Writer, report firewallPortReportOut) {
+	fmt.Fprintf(w, "  firewall provider/network layer: %s (%s)\n",
+		map[bool]string{true: "supported", false: "NOT SUPPORTED/BLOCKED"}[report.ProviderFirewallSupported], report.ProviderFirewallDetail)
+	for _, p := range report.Ports {
+		portLabel := fmt.Sprintf("%d", p.Port)
+		if p.PortEnd > p.Port && p.PortEnd != p.Port {
+			portLabel = fmt.Sprintf("%d-%d", p.Port, p.PortEnd)
+		}
+		role := p.Role
+		if p.InstanceName != "" {
+			role += "[" + p.InstanceName + "]"
+		}
+		fmt.Fprintf(w, "  port %s/%s (%s): overall=%s local_rule=%s local_listener=%s provider_firewall=%s\n",
+			strings.ToUpper(p.Protocol), portLabel, role, strings.ToUpper(p.OverallStatus),
+			strings.ToUpper(p.LocalRuleStatus), strings.ToUpper(p.LocalListenerStatus), strings.ToUpper(p.ProviderFirewallStatus))
+	}
+	if len(report.Ports) == 0 {
+		fmt.Fprintln(w, "  firewall: no required ports reported yet")
+	}
 }
 
 // wizardApexDomainProvision drives the separated apex/panel domain flow: it
@@ -926,34 +986,52 @@ func wizardApexDomainProvision(opts *wizardOptions, state *wizardState, c *wizar
 	}
 	state.ProviderID = stored.ID
 
-	ip4 := publicIPv4()
+	ip4 := strings.TrimSpace(opts.IPv4)
+	if ip4 == "" {
+		ip4 = publicIPv4()
+	}
 	if ip4 == "" {
 		ip4 = strings.TrimSpace(promptLine(opts.Stdin, stdout, "Public IPv4 address for the apex and panel DNS A records (leave empty if IPv6-only)", ""))
 	}
-	ip6 := ""
-	if detected, v6Err := detectPublicIPv6(func(network, address string) (net.Conn, error) {
-		return net.DialTimeout(network, address, 3*time.Second)
-	}); v6Err == nil {
-		if strings.EqualFold(strings.TrimSpace(promptLine(opts.Stdin, stdout, fmt.Sprintf("Create DNS AAAA records for %s and the panel subdomain -> %s? [Y/n]", apex, detected), "y")), "y") {
-			ip6 = detected
+	if ip4 != "" && !isPublicIPv4(net.ParseIP(ip4)) {
+		fmt.Fprintf(stderr, "error: invalid public IPv4 address: %s\n", ip4)
+		return 2
+	}
+	ip6 := strings.TrimSpace(opts.IPv6)
+	if ip6 == "" {
+		if detected, v6Err := detectPublicIPv6(func(network, address string) (net.Conn, error) {
+			return net.DialTimeout(network, address, 3*time.Second)
+		}); v6Err == nil {
+			if opts.Yes {
+				// Automatic dual-stack provisioning: create all four required
+				// records without an extra prompt in unattended installs.
+				ip6 = detected
+			} else if strings.EqualFold(strings.TrimSpace(promptLine(opts.Stdin, stdout, fmt.Sprintf("Create DNS AAAA records for %s and the panel subdomain -> %s? [Y/n]", apex, detected), "y")), "y") {
+				ip6 = detected
+			}
+		} else {
+			fmt.Fprintf(stdout, "  IPv6: no strict public IPv6 reachability detected (%v); AAAA records will not be created\n", v6Err)
 		}
-	} else {
-		fmt.Fprintf(stdout, "  IPv6: no strict public IPv6 reachability detected (%v); skipping AAAA records\n", v6Err)
 	}
 	if ip4 == "" && ip6 == "" {
 		fmt.Fprintln(stderr, "error: at least one public IPv4 or IPv6 address is required for automatic DNS")
 		return 1
 	}
-	panelProxied := strings.EqualFold(strings.TrimSpace(promptLine(opts.Stdin, stdout, "Proxy the panel subdomain through the Cloudflare edge? (apex stays DNS-only for Hysteria2 UDP) [y/N]", "n")), "y")
+	panelProxied := opts.PanelProxied
+	if !opts.Yes && !panelProxied {
+		panelProxied = strings.EqualFold(strings.TrimSpace(promptLine(opts.Stdin, stdout, "Proxy the panel subdomain through the Cloudflare edge? (apex stays DNS-only for Hysteria2 UDP) [y/N]", "n")), "y")
+	}
 	if panelProxied {
-		ack := promptLine(opts.Stdin, stdout, "  Proxied mode requires zone SSL/TLS = Full (strict) end-to-end. The wizard NEVER changes zone settings. Type 'full-strict' to accept or 'dns-only' to keep the panel record unproxied", "")
-		switch strings.ToLower(strings.TrimSpace(ack)) {
-		case "full-strict":
-		case "dns-only":
-			panelProxied = false
-		default:
-			fmt.Fprintln(stderr, "error: explicit acknowledgement required; domain provisioning aborted")
-			return 1
+		if !opts.PanelProxied || !opts.Yes {
+			ack := promptLine(opts.Stdin, stdout, "  Proxied mode requires zone SSL/TLS = Full (strict) end-to-end. The wizard NEVER changes zone settings. Type 'full-strict' to accept or 'dns-only' to keep the panel record unproxied", "")
+			switch strings.ToLower(strings.TrimSpace(ack)) {
+			case "full-strict":
+			case "dns-only":
+				panelProxied = false
+			default:
+				fmt.Fprintln(stderr, "error: explicit acknowledgement required; domain provisioning aborted")
+				return 1
+			}
 		}
 	}
 	email := opts.Email
@@ -981,8 +1059,28 @@ func wizardApexDomainProvision(opts *wizardOptions, state *wizardState, c *wizar
 	}
 	fmt.Fprintf(stdout, "  apex domain:     %s (Hysteria2 subscriptions/configs)\n", result.Mapping.ApexDomain)
 	fmt.Fprintf(stdout, "  panel hostname:  %s (label %s)\n", host, result.Mapping.PanelLabel)
+	if opts.PanelLabel == "" {
+		fmt.Fprintf(stdout, "  generated panel subdomain confirmed: %s\n", host)
+	}
 	for _, rec := range result.DNSRecords {
-		fmt.Fprintf(stdout, "  DNS %s %s -> %s (%s, proxied=%v)\n", rec.Type, rec.Hostname, rec.Content, map[bool]string{true: "created", false: "verified"}[rec.Created], rec.Proxied)
+		state := "verified"
+		if rec.Created {
+			state = "created"
+		}
+		if !rec.Verified {
+			state += " (public resolution not yet confirmed)"
+		}
+		purpose := rec.Purpose
+		if purpose == "" {
+			purpose = "required DNS address record"
+		}
+		fmt.Fprintf(stdout, "  DNS %s %s -> %s [%s, proxied=%v] purpose: %s\n", rec.Type, rec.Hostname, rec.Content, state, rec.Proxied, purpose)
+	}
+	if ip4 == "" {
+		fmt.Fprintln(stdout, "  DNS A records: NOT CREATED (no public IPv4 address provided/detected)")
+	}
+	if ip6 == "" {
+		fmt.Fprintln(stdout, "  DNS AAAA records: NOT CREATED (no strict public IPv6 connectivity detected/provided); IPv4-only deployment")
 	}
 	fmt.Fprintf(stdout, "  certificates:    panel=%s (%s), apex=%s (%s)\n",
 		result.PanelCertificate.ID, result.PanelCertificate.NotAfter, result.ApexCertificate.ID, result.ApexCertificate.NotAfter)

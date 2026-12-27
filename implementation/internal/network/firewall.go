@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -223,6 +224,54 @@ func compileRule(rule FirewallRule) string {
 		parts = append(parts, rule.Action)
 	}
 	return strings.Join(parts, " ")
+}
+
+// VerifiedRule is one rule parsed back from the live H2MP-owned nftables
+// table. It is evidence of the local firewall layer only; it never proves
+// provider/network firewall reachability.
+type VerifiedRule struct {
+	Protocol       string `json:"protocol"`
+	PortStart      int    `json:"port_start"`
+	PortEnd        int    `json:"port_end"`
+	Action         string `json:"action"`
+	RedirectToPort int    `json:"redirect_to_port,omitempty"`
+}
+
+var observedRulePattern = regexp.MustCompile(`(?m)\b(tcp|udp)\s+dport\s+([0-9]+)(?:-([0-9]+))?\s+(accept|redirect\s+to\s+:([0-9]+))`)
+
+// ParseObservedRules extracts bounded accept/redirect rules from the live
+// `nft list table inet h2mp` output. Anything outside the typed rule shape is
+// ignored rather than interpreted.
+func ParseObservedRules(tableContent string) []VerifiedRule {
+	matches := observedRulePattern.FindAllStringSubmatch(tableContent, 256)
+	out := make([]VerifiedRule, 0, len(matches))
+	for _, m := range matches {
+		start, err1 := strconv.Atoi(m[2])
+		end := start
+		if m[3] != "" {
+			parsed, err := strconv.Atoi(m[3])
+			if err != nil {
+				continue
+			}
+			end = parsed
+		}
+		if err1 != nil || start < 1 || end < start || end > 65535 {
+			continue
+		}
+		rule := VerifiedRule{Protocol: m[1], PortStart: start, PortEnd: end, Action: m[4]}
+		if strings.HasPrefix(rule.Action, "redirect") {
+			rule.Action = "redirect"
+			port, err := strconv.Atoi(m[5])
+			if err != nil || port < 1 || port > 65535 {
+				continue
+			}
+			rule.RedirectToPort = port
+		} else {
+			rule.Action = "accept"
+		}
+		out = append(out, rule)
+	}
+	return out
 }
 
 // Hash returns the SHA-256 hex digest of compiled rules.

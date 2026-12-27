@@ -291,3 +291,116 @@ func TestDomainSeparationProvisioningApexSubscriptionsAndRegeneration(t *testing
 		}
 	}
 }
+
+func TestDomainSetupCreatesFourPurposefulRecordsAndExplicitPanelSubdomain(t *testing.T) {
+	t.Setenv("H2MP_ACME_ALLOW_LOOPBACK", "1")
+	t.Setenv("H2MP_ACME_SKIP_DNS_PROPAGATION", "1")
+	e := newAPIEnv(t, nil)
+	owner, _ := e.loggedInOwner()
+	ctx := context.Background()
+	if _, err := e.svc.Ops().EnsureLocalAgent(ctx, "default", "local", agentproto.ProtocolVersion, "0.8.0-m8", "linux", "amd64", ops.Capabilities()); err != nil {
+		t.Fatalf("ensure local agent: %v", err)
+	}
+	dns := newMockCloudflare(t)
+	cfServer := httptest.NewServer(dns)
+	defer cfServer.Close()
+	caServer := httptest.NewServer(newMockDNS01CA(t, dns, e.clock.Now()))
+	defer caServer.Close()
+
+	resp, body := e.request(owner, http.MethodPost, "/api/v1/dns-providers", map[string]any{
+		"name": "domain-cf4", "type": "cloudflare",
+		"credentials": map[string]any{"api_token": "test-cf-token", "api_base": cfServer.URL},
+	}, withCSRF(e, owner))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create provider: %d %s", resp.StatusCode, body)
+	}
+	var provider struct{ ID string `json:"id"` }
+	if err := json.Unmarshal(body, &provider); err != nil || provider.ID == "" {
+		t.Fatalf("provider: %s", body)
+	}
+
+	// Explicit multi-label panel subdomain (arbitrary subdomain, not only the
+	// legacy 5-character label), dual-stack so all four required address
+	// records are created and verified.
+	setupBody := map[string]any{
+		"apex_domain": "localhost.test", "panel_label": "panel.eu", "dns_provider_id": provider.ID,
+		"ipv4": "203.0.113.10", "ipv6": "2001:db8::10", "directory_url": caServer.URL + "/directory",
+		"contact_email": "ops@example.com", "auto_renew": true, "verify_dns": false,
+	}
+	resp, body = e.request(owner, http.MethodPut, "/api/v1/domains/configuration", setupBody, withCSRF(e, owner))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("setup domain four records: %d %s", resp.StatusCode, body)
+	}
+	var setup app.DomainSetupResult
+	if err := json.Unmarshal(body, &setup); err != nil {
+		t.Fatalf("decode setup: %v body=%s", err, body)
+	}
+	if setup.Mapping.ApexDomain != "localhost.test" || setup.Mapping.PanelLabel != "panel.eu" ||
+		setup.Mapping.PanelHostname != "panel.eu.localhost.test" {
+		t.Fatalf("mapping=%+v", setup.Mapping)
+	}
+	if len(setup.DNSRecords) != 4 {
+		t.Fatalf("expected four DNS records, got %d: %+v", len(setup.DNSRecords), setup.DNSRecords)
+	}
+	seen := map[string]app.DomainDNSRecordResult{}
+	for _, rec := range setup.DNSRecords {
+		key := rec.Type + ":" + rec.Hostname
+		seen[key] = rec
+		if rec.Purpose == "" {
+			t.Fatalf("record missing purpose: %+v", rec)
+		}
+		if rec.Type == "A" && rec.Content != "203.0.113.10" {
+			t.Fatalf("A content mismatch: %+v", rec)
+		}
+		if rec.Type == "AAAA" && rec.Content != "2001:db8::10" {
+			t.Fatalf("AAAA content mismatch: %+v", rec)
+		}
+	}
+	for _, key := range []string{
+		"A:localhost.test", "AAAA:localhost.test", "A:panel.eu.localhost.test", "AAAA:panel.eu.localhost.test",
+	} {
+		if _, ok := seen[key]; !ok {
+			t.Fatalf("missing required record %s in %+v", key, setup.DNSRecords)
+		}
+	}
+	if seen["A:localhost.test"].Proxied || seen["AAAA:localhost.test"].Proxied {
+		t.Fatalf("apex records must stay DNS-only for Hysteria2 UDP: %+v", setup.DNSRecords)
+	}
+	if setup.Mapping.PanelHostname == setup.Mapping.ApexDomain {
+		t.Fatal("panel hostname must remain separate from configuration/apex domain")
+	}
+	if len(setup.PanelCertificate.SANs) != 1 || setup.PanelCertificate.SANs[0] != "panel.eu.localhost.test" {
+		t.Fatalf("panel cert SANs=%v", setup.PanelCertificate.SANs)
+	}
+	if len(setup.ApexCertificate.SANs) != 1 || setup.ApexCertificate.SANs[0] != "localhost.test" {
+		t.Fatalf("apex cert SANs=%v", setup.ApexCertificate.SANs)
+	}
+	// Idempotent re-run creates no duplicate records and keeps the same mapping/certs.
+	resp, body = e.request(owner, http.MethodPut, "/api/v1/domains/configuration", setupBody, withCSRF(e, owner))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("idempotent setup: %d %s", resp.StatusCode, body)
+	}
+	var setup2 app.DomainSetupResult
+	if err := json.Unmarshal(body, &setup2); err != nil {
+		t.Fatalf("decode setup2: %v", err)
+	}
+	if setup2.Mapping.PanelHostname != setup.Mapping.PanelHostname ||
+		setup2.PanelCertificate.ID != setup.PanelCertificate.ID ||
+		setup2.ApexCertificate.ID != setup.ApexCertificate.ID ||
+		len(setup2.DNSRecords) != 4 {
+		t.Fatalf("idempotent rerun diverged: old=%+v new=%+v", setup, setup2)
+	}
+	// Invalid panel subdomain is rejected without mutating the mapping.
+	badBody := map[string]any{
+		"apex_domain": "localhost.test", "panel_label": "Bad_Label", "dns_provider_id": provider.ID,
+		"ipv4": "203.0.113.10", "auto_renew": true,
+	}
+	resp, body = e.request(owner, http.MethodPut, "/api/v1/domains/configuration", badBody, withCSRF(e, owner))
+	if resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid panel subdomain status=%d body=%s", resp.StatusCode, body)
+	}
+	resp, body = e.request(owner, http.MethodGet, "/api/v1/domains/configuration", nil)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "panel.eu.localhost.test") {
+		t.Fatalf("mapping not preserved after invalid subdomain: %d %s", resp.StatusCode, body)
+	}
+}

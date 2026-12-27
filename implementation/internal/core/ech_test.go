@@ -9,6 +9,69 @@ import (
 	"time"
 )
 
+func TestSNIGuardDisableECHCertificateSANsAndKeyRotation(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	in := ConfigInput{
+		Listen: ":443",
+		TLS: TLSInput{
+			SNIGuard: "disable", SANs: []string{"vpn.example.com"},
+			ECH: &ECHInput{Enabled: true, PublicName: "public.example.com"},
+		},
+		Auth:             AuthInput{Type: "password", Password: "strong-password-1"},
+		TrafficStatsPort: 19031,
+	}
+	if err := ValidateConfigInput(&in); err != nil {
+		t.Fatalf("sni_guard=disable + ECH rejected: %v", err)
+	}
+	yaml, err := RenderYAML(in, strings.Repeat("a", 64), "node-disable")
+	if err != nil {
+		t.Fatalf("render sni_guard disable: %v", err)
+	}
+	if !strings.Contains(yaml, `sniGuard: "disable"`) {
+		t.Fatalf("rendered YAML missing sniGuard disable:\n%s", yaml)
+	}
+	doc1, err := GenerateConfigDocument(in, "node-disable", now)
+	if err != nil {
+		t.Fatalf("generate ECH doc1: %v", err)
+	}
+	for _, want := range []string{"vpn.example.com", "public.example.com"} {
+		found := false
+		for _, san := range doc1.Certificate.SANs {
+			if san == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("certificate SANs %v missing %s (ECH outer public name must be authenticated)", doc1.Certificate.SANs, want)
+		}
+	}
+	red := RedactedConfig(doc1.Input)
+	echMap, _ := red["tls"].(map[string]any)["ech"].(map[string]any)
+	list1, _ := echMap["ech_config_list"].(string)
+	if list1 == "" {
+		t.Fatalf("redacted config missing public ECHConfigList: %+v", red)
+	}
+	if strings.Contains(list1, "BEGIN ECH KEYS") || echMap["key_pem"] != "[REDACTED]" {
+		t.Fatalf("redaction leaked ECH key: %+v", echMap)
+	}
+	// Rotation: same enabled input without key_pem generates a fresh key and
+	// therefore a new public ECHConfigList.
+	rotate := in
+	rotate.TLS.ECH = &ECHInput{Enabled: true, PublicName: "public.example.com"}
+	doc2, err := GenerateConfigDocument(rotate, "node-disable", now)
+	if err != nil {
+		t.Fatalf("generate rotated ECH doc: %v", err)
+	}
+	echMap2 := RedactedConfig(doc2.Input)["tls"].(map[string]any)["ech"].(map[string]any)
+	list2, _ := echMap2["ech_config_list"].(string)
+	if list2 == "" || list2 == list1 {
+		t.Fatalf("ECH rotation did not change public ECHConfigList: %s vs %s", list1, list2)
+	}
+	if err := ValidateECHKeyPEM(doc2.Input.TLS.ECH.KeyPEM); err != nil {
+		t.Fatalf("rotated ECH key invalid: %v", err)
+	}
+}
+
 func TestECHKeyGenerationValidationAndConfigList(t *testing.T) {
 	id := 7
 	keyPEM, listB64, err := GenerateECHKeyMaterial("public.example.com", &id, 0, []string{"aes-128-gcm", "chacha20-poly1305"})

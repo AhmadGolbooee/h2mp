@@ -679,6 +679,11 @@ func (s *Service) subscriptionInstancesTx(ctx context.Context, tx store.Store, s
 			IgnoreClientBandwidth:      doc.Input.IgnoreClientBandwidth,
 			RequiresClientCert:         doc.Input.TLS.ClientCAPEM != "",
 		}
+		if doc.Input.Bandwidth != nil {
+			// Server upload = client download; server download = client upload.
+			ci.ServerBandwidthUpMbps = doc.Input.Bandwidth.UpMbps
+			ci.ServerBandwidthDownMbps = doc.Input.Bandwidth.DownMbps
+		}
 		if doc.Input.TLS.ECH != nil && doc.Input.TLS.ECH.Enabled {
 			echList, echErr := core.ECHConfigListBase64(doc.Input.TLS.ECH.KeyPEM)
 			if echErr != nil {

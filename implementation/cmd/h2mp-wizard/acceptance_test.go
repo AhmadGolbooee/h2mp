@@ -445,14 +445,14 @@ func TestWizardInstallTLSStageAcceptance(t *testing.T) {
 		t.Fatalf("mock record count after issuance: %d (want 2 address records)", got)
 	}
 
-	// The wizard client method surface for firewall/apply: without a local
-	// server/agent identity (stage 2 helper install establishes it in real
-	// runs; this API-level harness skips that), the panel refuses with 409
-	// and the client surfaces the problem detail — the exact behavior the
-	// wizard relies on to abort with a readable message.
-	_, applyErr := c.applyFirewall()
-	if applyErr == nil || !strings.Contains(applyErr.Error(), "local server/agent identity") {
-		t.Fatalf("apply firewall without local identity: %v", applyErr)
+	// The wizard client method surface for firewall reconciliation: without a
+	// local server/agent identity (stage 2 helper install establishes it in
+	// real runs; this API-level harness skips that), the panel refuses with a
+	// readable conflict and the wizard aborts honestly instead of claiming the
+	// port was opened.
+	_, applyErr := c.reconcileFirewall(firewallReconcileRequest{IncludePanel: true, PanelHTTPPort: 80, PanelHTTPSPort: 443, AgentGatewayPort: 8443})
+	if applyErr == nil || !strings.Contains(applyErr.Error(), "local server identity") {
+		t.Fatalf("reconcile firewall without local identity: %v", applyErr)
 	}
 }
 

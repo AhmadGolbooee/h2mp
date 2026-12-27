@@ -76,6 +76,37 @@ func TestCompileRejectsUnsafeRules(t *testing.T) {
 	}
 }
 
+func TestParseObservedRulesExtractsTypedLiveRulesOnly(t *testing.T) {
+	table := `table inet h2mp {
+  chain input {
+    type filter hook input priority 0; policy accept;
+    tcp dport 80 accept
+    tcp dport 443 accept
+    udp dport 24443 accept
+    drop all
+  }
+  chain prerouting {
+    type nat hook prerouting priority -100; policy accept;
+    iifname != "lo" udp dport 20000-20002 redirect to :24443
+  }
+}`
+	rules := ParseObservedRules(table)
+	if len(rules) != 4 {
+		t.Fatalf("parsed rules=%+v want 4", rules)
+	}
+	if rules[0].Protocol != "tcp" || rules[0].PortStart != 80 || rules[0].Action != "accept" {
+		t.Fatalf("tcp rule mismatch: %+v", rules[0])
+	}
+	hop := rules[3]
+	if hop.Protocol != "udp" || hop.PortStart != 20000 || hop.PortEnd != 20002 || hop.Action != "redirect" || hop.RedirectToPort != 24443 {
+		t.Fatalf("redirect range mismatch: %+v", hop)
+	}
+	// Arbitrary/garbage lines are ignored, not interpreted.
+	if got := ParseObservedRules("flush ruleset\ntable ip filter\nbogus tcp dport x accept"); len(got) != 0 {
+		t.Fatalf("unexpected parsed garbage: %+v", got)
+	}
+}
+
 func FuzzCompileNeverEscapesTypedModel(f *testing.F) {
 	f.Add("udp", 20000, 20010, 24443, "203.0.113.0/24")
 	f.Add("tcp", 443, 443, 8443, "2001:db8::/64")

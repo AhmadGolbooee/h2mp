@@ -1,3 +1,95 @@
+# H2MP 1.0.0-m15 Release Candidate Notes - Complete Installer & First-Run Automation
+
+## Release identifier and status
+
+- **Version:** `1.0.0-m15`
+- **Channel:** `standalone` (`h2mp-1.0.0-m15-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m15-linux-amd64`), Linux `amd64`.
+- **Schema:** 17 (`0017_panel_subdomain_firewall_verification`, SQLite +
+  PostgreSQL).
+- **Status:** campaign-signed release candidate published on GitHub as a
+  **pre-release** (`v1.0.0-m15`). It is not a production-signed GA release.
+- **Baseline:** preserves all `1.0.0-m14.2` and earlier features; pinned
+  Hysteria 2 Core remains `v2.14.1` (commit
+  `9e099131c474a699d2c310bab676d0d717c497f0`, SHA-256
+  `a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2`).
+
+## What changed in 1.0.0-m15
+
+- **Installer two-input domain flow / three profiles:** `install.sh` and
+  `h2mp-wizard` show Standalone, Control Plane only and Remote Node;
+  `all-in-one` is retained only as a legacy alias for Standalone without
+  silently rewriting stored deployment records. Panel profiles ask for the
+  configuration/apex domain and optional panel subdomain (any valid lowercase
+  subdomain, generated 5-char default) plus the Cloudflare token delivered via
+  a `0600` fd; Remote Node asks no panel domain and enrolls with CP URL/token.
+- **Automatic four-record DNS:** idempotent apex A/AAAA (DNS-only) and panel
+  A/AAAA (TTL 300, optional proxy after explicit Full-strict acknowledgement)
+  creation/verification with per-record purpose and verified status; missing
+  public IPv6 is explicitly reported (`NOT CREATED`), conflicts fail closed.
+  Arbitrary panel subdomains supported (schema 17 migration relaxes the legacy
+  5-char constraint; existing rows preserved).
+- **Per-port firewall reconciliation/verification:** managed groups
+  (`wizard-web`, `interface`, `hopping`) are derived from the actual generated
+  config and applied through the responsible Agent; unrelated desired rules
+  are preserved; conflicts are detected fail-closed; boot restore is verified;
+  live `inet h2mp` rules are parsed into `verified_rules`; every required port
+  is reported individually with `local_rule`, `local_listener`,
+  `provider_firewall=blocked`, and `overall`. A created local rule is never
+  treated as proof of provider/external reachability. Remote nodes apply/verify
+  on their own Agent; Control Plane-only reports local firewall `BLOCKED`.
+- **Full first-run Interface wizard:** collects listen address/port, SNI Guard
+  (`strict|dns-san|disable`), SANs, client CA, ECH (enable/public name/config
+  ID/max name length/AEADs/key PEM with automatic key generation, public
+  ECHConfigList distribution and key rotation), auth (`http`, static password,
+  userpass), QUIC obfs (`none|salamander|gecko` with password and Gecko
+  min/max packet sizes), congestion (`bbr|reno`, BBR profile
+  `conservative|standard|aggressive`), directional bandwidth limits, Brutal
+  loss compensation, ignore-client-bandwidth, traffic stats port and hopping
+  port set/interval. Empty secrets are generated with documented semantics.
+- **Automatic dependency wiring:** ECH public name included in certificate
+  SANs/validation and ECHConfigList exposed publicly/redacted private key;
+  hopping profile create/apply + all firewall layers + per-port report;
+  subscriptions derive compatible settings from the authoritative Interface
+  (ECH/obfs/Gecko bounds/BBR/Reno/directional Brutal/hopping/pin) across URI,
+  Clash, sing-box, JSON, Xray, sing-box-full and Mihomo with explicit variant
+  counts/exclusions. Server bandwidth is reversed to client direction
+  (server upload = client download; server download = client upload); no
+  Brutal variants when `ignoreClientBandwidth=true`.
+
+## Verification summary
+
+- Full Go test suite, `go vet`, frontend typecheck/lint/Vitest/build PASS.
+- Real pinned Core handshake matrix PASS: ECH+Salamander+BBR aggressive,
+  Gecko+Reno, directional Brutal, ignoreClientBandwidth+Bbr fallback, and
+  fail-closed wrong ECH/SNI/obfs cases.
+- Real nftables (unprivileged user+net namespace) PASS: apply/observe
+  `verified_rules`, unrelated tables preserved, snapshot rollback, automatic
+  desired-table restore after simulated reboot, idempotent re-apply.
+- Isolated-netns real pinned Core Port Hopping E2E PASS (Helper redirect +
+  official client, pre/post-hop echo, rollback).
+- API integration tests PASS: four purposeful DNS records, explicit panel
+  subdomain, per-port report/conflict/responsible-node ownership, full
+  Interface/dependencies/subscriptions/ECH rotation/ignore-bandwidth, multi-
+  Interface config change/idempotent reconcile/hopping disable/failed-apply
+  recovery.
+- Boundary: no VPS/network provider firewall API is integrated (provider layer
+  and external reachability remain `BLOCKED/NOT VERIFIED`); fresh live
+  multi-mode VPS run and real public-IPv6 AAAA creation were not performed in
+  this campaign. See `research/installer-and-onboarding-automation-report.md`.
+
+## Assets
+
+- `h2mp-1.0.0-m15-linux-amd64.tar.gz` — standalone/control-plane bundle
+  (legacy `all-in-one` host install is identical to standalone).
+- `h2mp-agent-1.0.0-m15-linux-amd64.tar.gz` — remote node bundle (no
+  `h2mp-server` binary/unit).
+- `install.sh`, `public.key`, `RELEASE-NOTES.md`, `DEPENDENCY-INVENTORY.md`,
+  per-channel `manifest.json`/`manifest.sig`/`SHA256SUMS`/`sbom.json`/
+  `BUILD-INFO.txt`, and `release-assets.sha256`.
+
+---
+
 # H2MP 1.0.0-m14.2 Release Candidate Notes - Accounting Target Refresh Fix
 
 ## Release identifier and status

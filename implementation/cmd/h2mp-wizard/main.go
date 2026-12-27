@@ -45,29 +45,33 @@ Usage:
   h2mp-wizard version
 
 Install flags:
-  --profile <standalone|control-plane|node|all-in-one>   installation profile (default standalone)
+  --profile <standalone|control-plane|node>   installation profile (default standalone; legacy all-in-one is accepted as an alias for standalone)
   --bundle <dir>            signed release bundle directory (required; profile selects the channel)
   --public-key <file>       trusted Ed25519 release public key (required; never read from the bundle)
-  --url <https://host>      panel base URL for API calls (control-plane/all-in-one TLS stage; default http://127.0.0.1:8080)
+  --url <https://host>      panel base URL for API calls (TLS stage; default http://127.0.0.1:8080)
   --hostname <fqdn>         public panel hostname for DNS+TLS (legacy single-domain mode)
-  --apex-domain <fqdn>      Hysteria2 apex domain; panel uses a random 5-char subdomain
-  --panel-label <label>     optional manual 5-char lowercase panel subdomain label
+  --apex-domain <fqdn>      configuration/apex domain for Hysteria2 subscriptions; panel uses an explicit or generated subdomain
+  --panel-label <subdomain> optional panel subdomain under the apex (e.g. panel or panel.example.com); empty generates a random 5-char subdomain
+  --ipv4 <addr>             public IPv4 for automatic apex/panel A records (otherwise auto-detected)
+  --ipv6 <addr>             public IPv6 for automatic apex/panel AAAA records (otherwise auto-detected when strictly reachable)
+  --panel-proxied           proxy the panel subdomain through Cloudflare (requires Full strict acknowledgement)
   --cf-token-env <name>     env var holding the Cloudflare API token (secrets are never accepted in argv)
   --cf-token-fd <n>         fd holding the Cloudflare API token
   --cf-base-url <url>       override the Cloudflare API endpoint (loopback test fixtures / air-gapped only)
   --staging                 use the Let's Encrypt staging directory (recommended first run)
   --email <addr>            ACME contact email
   --api-key-env <name>      env var holding an admin API key (session login alternative)
-  --yes                     skip the confirmation prompt
+  --yes                     skip confirmation prompts and accept automatic dual-stack DNS when IPv6 is reachable
   --upgrade                 run the helper upgrade even when wizard state records install complete
   --no-tls                  skip the DNS+TLS stage entirely (loopback-only install)
-  --no-firewall             skip firewall rules for 80/443/8443
+  --no-firewall             skip H2MP-managed local firewall reconciliation
   --state-file <path>       resumable wizard state (default /var/lib/h2mp/wizard-state.json; non-secret)
   --help                    show this help
 
-Profiles: standalone and all-in-one install the full stack; control-plane is
-panel-only (no local Agent service/binary, no Hysteria core). node uses
-"h2mp-wizard enroll --node-side".
+Profiles: standalone installs the full stack (panel + local Agent + Core);
+control-plane is panel-only (no local Agent service/binary, no Hysteria core);
+node uses "h2mp-wizard enroll --node-side". All-in-one is a legacy alias for
+standalone and is not shown as a separate profile.
 
 Prerequisites: Ubuntu 22.04/24.04, Debian 12+ or RHEL-family 9 with systemd
 and nftables installed ("apt-get install -y nftables" or "dnf install -y

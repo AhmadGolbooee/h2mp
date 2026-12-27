@@ -198,6 +198,9 @@ type wizardOptions struct {
 	Hostname      string
 	ApexDomain    string
 	PanelLabel    string
+	IPv4          string
+	IPv6          string
+	PanelProxied  bool
 	CFTokenEnv    string
 	CFTokenFD     int
 	CFBaseURL     string

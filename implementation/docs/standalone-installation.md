@@ -1,6 +1,6 @@
 # Standalone Installation and Uninstall
 
-Release candidate: **`1.0.0-m13.8`** (Linux amd64; schema 14).
+Release candidate: **`1.0.0-m15`** (Linux amd64; schema 17).
 
 The recommended path is the guided `h2mp-wizard` inside the signed bundle.
 The main installation walkthrough is in the root
@@ -12,7 +12,8 @@ A release consists of:
 
 - `h2mp-<version>-linux-amd64/` and deterministic
   `h2mp-<version>-linux-amd64.tar.gz` — **standalone bundle** used for the
-  Standalone, All-in-one and Control Plane profiles. It contains:
+  Standalone and Control Plane profiles (legacy `all-in-one` is accepted as an
+  alias for Standalone). It contains:
   - six static Go binaries: `h2mp`, `h2mp-server`, `h2mp-agent`, `h2mp-helper`,
     `h2mp-authd`, `h2mp-wizard`;
   - pinned official Hysteria Core (`core/hysteria-linux-amd64`, v2.14.1);
@@ -31,7 +32,7 @@ A release consists of:
 release public key through a separate trusted channel and pass it explicitly
 with `--public-key`.
 
-The current `1.0.0-m13.8` candidate is signed with a disposable campaign Ed25519
+The current `1.0.0-m15` candidate is signed with a disposable campaign Ed25519
 test key; production signing-key generation, custody and ceremony remain
 owner-controlled (`release-ceremony.md`). For build/verification commands see
 `release-artifacts.md`.
@@ -58,34 +59,47 @@ Extract the standalone bundle and run its wizard as root:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y nftables
-tar -xzf h2mp-1.0.0-m13.8-linux-amd64.tar.gz
-cd h2mp-1.0.0-m13.8-linux-amd64
+tar -xzf h2mp-1.0.0-m15-linux-amd64.tar.gz
+cd h2mp-1.0.0-m15-linux-amd64
 read -rsp 'Cloudflare API token: ' H2MP_CF_TOKEN; echo
 export H2MP_CF_TOKEN
 sudo --preserve-env=H2MP_CF_TOKEN ./bin/h2mp-wizard install \
   --profile standalone \
   --bundle "$PWD" \
   --public-key /path/to/trusted-release.pub \
-  --hostname panel.example.com \
+  --apex-domain example.com \
+  --panel-label panel \
+  --ipv4 203.0.113.10 \
   --email admin@example.com \
   --staging \
-  --no-firewall \
   --cf-token-env H2MP_CF_TOKEN
 unset H2MP_CF_TOKEN
 ```
 
+The recommended `install.sh` flow asks only the configuration/apex domain and
+optional panel subdomain for panel modes, then uses a private 0600 file
+descriptor for the Cloudflare token; the wizard automatically creates/verifies
+the four address records (apex A/AAAA DNS-only and panel A/AAAA TTL 300),
+issues separate apex/panel certificates, wires TLS and reconciles local
+firewall rules from the actual generated config with a per-port report.
+`--panel-label` is optional (empty generates a random 5-character subdomain).
+Missing IPv6 is reported explicitly rather than silently skipped.
+
 Profiles:
 
-- `standalone` / `all-in-one`: full stack (panel + local Agent + Hysteria core
-  + instance units).
+- `standalone`: full stack (panel + local Agent + Hysteria core + instance
+  units). Legacy `all-in-one` is accepted as an identical alias and preserved
+  only for backward compatibility; it is no longer shown in the menu.
 - `control-plane`: genuinely **panel-only** (`h2mp-helper` gets
   `--panel-only`): installs only `h2mp`, `h2mp-helper`, `h2mp-authd`,
   `h2mp-server`; no `h2mp-agent` binary/config/state/unit, no Hysteria core
   and no `h2mp-instance@.service`. Metadata records profile
   `control-plane-only` and `h2mp-helper doctor` validates the absence checks.
+  Local firewall automation is honestly reported `BLOCKED`; remote node
+  Interface/hopping ports are reconciled on the responsible node.
 - `node` is not driven through `install`; use `h2mp-wizard enroll` on the
   Control Plane and `h2mp-wizard enroll --node-side` on the node (section 9 of
-  the README).
+  the README). Remote Node asks no panel domain.
 - `--no-tls` skips DNS/TLS for a loopback-only install and `--no-firewall`
   skips the optional firewall stage. `--no-tls` exposes the panel only on
   `127.0.0.1:8080` (use an SSH tunnel).

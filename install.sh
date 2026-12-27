@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# H2MP one-command installer (1.0.0-m14.2) for all four profiles.
+# H2MP one-command installer (1.0.0-m15) for Standalone, Control Plane only
+# and Remote Node profiles. (All-in-one is a legacy alias for Standalone and is
+# no longer shown as a separate profile.)
 # Downloads and verifies the signed release bundle, installs nftables if needed,
-# asks a few questions (including the installation profile), then runs the
-# guided wizard unattended.
+# asks only the profile-specific inputs (configuration/apex domain + panel
+# subdomain for panel modes; CP URL + enrollment token for Remote Node), then
+# runs the guided wizard unattended.
 set -Eeuo pipefail
 umask 077
 
-VERSION="1.0.0-m14.2"
-TAG="v1.0.0-m14.2"
+VERSION="1.0.0-m15"
+TAG="v1.0.0-m15"
 REPO="AhmadGolbooee/h2mp"
 STANDALONE_BUNDLE="h2mp-${VERSION}-linux-amd64"
 STANDALONE_TAR="${STANDALONE_BUNDLE}.tar.gz"
@@ -100,15 +103,14 @@ cat >/dev/tty <<'EOF'
   1) Standalone          Panel + local Hysteria 2 Agent/Core on this server (recommended)
   2) Control Plane only  Panel only; manage separate remote nodes (no local Agent/Core)
   3) Remote Node         Agent only; join an existing Control Plane
-  4) All-in-one          Full stack panel + local Hysteria 2 (same as Standalone)
 EOF
-PROFILE_CHOICE="$(ask_default 'Select profile [1-4] (default 1): ' '1')"
+PROFILE_CHOICE="$(ask_default 'Select profile [1-3] (default 1): ' '1')"
 case "$PROFILE_CHOICE" in
   1) PROFILE="standalone" ;;
   2) PROFILE="control-plane" ;;
   3) PROFILE="node" ;;
-  4) PROFILE="all-in-one" ;;
-  *) die "invalid profile choice: $PROFILE_CHOICE (expected 1, 2, 3 or 4)" ;;
+  4) PROFILE="standalone"; printf '\n[h2mp] All-in-one is a legacy alias for Standalone; continuing as Standalone.\n' >&2 ;;
+  *) die "invalid profile choice: $PROFILE_CHOICE (expected 1, 2 or 3)" ;;
 esac
 
 # =====================================================================
@@ -160,12 +162,22 @@ if [ "$PROFILE" = "node" ]; then
 fi
 
 # =====================================================================
-# Panel profiles: Standalone, All-in-one, or Control Plane only
+# Panel profiles: Standalone or Control Plane only
 # =====================================================================
 say "H2MP ${VERSION} quick installer (profile: ${PROFILE})."
-HOSTNAME_VALUE="$(ask 'Panel hostname (e.g. panel.example.com): ')"
-HOSTNAME_VALUE="$(printf '%s' "$HOSTNAME_VALUE" | sed 's/\.$//')"
-printf '%s' "$HOSTNAME_VALUE" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$' || die "invalid hostname: $HOSTNAME_VALUE"
+APEX_DOMAIN="$(ask 'Configuration/apex domain for Hysteria2 subscriptions (e.g. example.com): ')"
+APEX_DOMAIN="$(printf '%s' "$APEX_DOMAIN" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/\.$//')"
+printf '%s' "$APEX_DOMAIN" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' || die "invalid configuration/apex domain: $APEX_DOMAIN"
+PANEL_SUBDOMAIN="$(ask_default 'Panel subdomain (e.g. panel or panel.example.com; leave empty to generate a random 5-character subdomain): ' '')"
+PANEL_SUBDOMAIN="$(printf '%s' "$PANEL_SUBDOMAIN" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/\.$//')"
+if [ -n "$PANEL_SUBDOMAIN" ]; then
+  case "$PANEL_SUBDOMAIN" in
+    "$APEX_DOMAIN") die "panel subdomain must be distinct from the configuration/apex domain: $APEX_DOMAIN" ;;
+    *."$APEX_DOMAIN") PANEL_SUBDOMAIN="${PANEL_SUBDOMAIN%."$APEX_DOMAIN"}" ;;
+  esac
+  [ -n "$PANEL_SUBDOMAIN" ] || die "panel subdomain cannot be empty"
+  printf '%s' "$PANEL_SUBDOMAIN" | grep -Eq '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$' || die "invalid panel subdomain: $PANEL_SUBDOMAIN"
+fi
 EMAIL_VALUE="$(ask 'Email address for Let'\''s Encrypt: ')"
 printf '%s' "$EMAIL_VALUE" | grep -Eq '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' || die "invalid email address"
 
@@ -177,6 +189,10 @@ while :; do
   break
 done
 CF_TOKEN="$(ask_secret 'Cloudflare API token (Zone:Read + DNS:Edit; input hidden): ')"
+CF_TOKEN_FILE="$WORK_DIR/cf-token"
+( umask 077; printf '%s' "$CF_TOKEN" > "$CF_TOKEN_FILE" )
+chmod 0600 "$CF_TOKEN_FILE"
+unset CF_TOKEN
 
 # ---- detect public IPv4/IPv6 (matching the wizard's own checks) ----
 is_public_ipv4() {
@@ -207,10 +223,12 @@ if [ -z "$PUBLIC_IPV4" ]; then
 fi
 
 HAS_PUBLIC_IPV6=no
+PUBLIC_IPV6=""
 v6_src="$(ip -6 route get 2606:4700:4700::1111 2>/dev/null | sed -n 's/.* src \([0-9a-fA-F:]*\).*/\1/p' | head -n1 || true)"
 if [ -n "$v6_src" ] && ! printf '%s' "$v6_src" | grep -Eiq '^(::1$|::|fe80:|fc|fd|ff)'; then
   if curl -6 --noproxy '*' -ksS --max-time 4 -o /dev/null 'https://[2606:4700:4700::1111]/' 2>/dev/null; then
     HAS_PUBLIC_IPV6=yes
+    PUBLIC_IPV6="$v6_src"
   fi
 fi
 
@@ -230,46 +248,54 @@ ANSWERS_FILE="$(mktemp /root/h2mp-answers.XXXXXX)"
 chmod 0600 "$ANSWERS_FILE"
 {
   printf '%s\n' "$ADMIN_PASSWORD"
-  if [ -n "$PUBLIC_IPV4" ]; then
-    printf 'y\n'                       # create/verify the Cloudflare A record
-    if [ "$WIZARD_DETECTS_IPV4" != yes ]; then
-      printf '%s\n' "$PUBLIC_IPV4"     # public IPv4 prompt when auto-detection is blank
-    fi
-    printf 'n\n'                       # do not proxy the panel through Cloudflare edge
-  else
-    printf 'n\n'                       # keep DNS manual (record must already exist)
-  fi
-  if [ "$HAS_PUBLIC_IPV6" = yes ]; then
-    printf 'n\n'                       # skip AAAA record management
-  fi
-  printf '443\n'                       # public HTTPS port
+  printf '443\n'                       # public panel HTTPS port
   printf '\n'                          # trusted proxy CIDRs: none
-  if [ "$PROFILE" != "control-plane" ]; then
-    printf 'y\n'                       # open local H2MP-managed TCP 80/443/8443 rules
-  fi
 } > "$ANSWERS_FILE"
 
 # ---- run the guided installer unattended (only Let's Encrypt staging is opt-in) ----
 WIZARD_ARGS=(install --profile "$PROFILE" --bundle "$BUNDLE"
   --public-key "$PUBFILE"
-  --hostname "$HOSTNAME_VALUE" --email "$EMAIL_VALUE"
-  --yes --cf-token-env H2MP_CF_TOKEN)
+  --apex-domain "$APEX_DOMAIN" --email "$EMAIL_VALUE"
+  --yes --cf-token-fd 3)
+if [ -n "$PANEL_SUBDOMAIN" ]; then
+  WIZARD_ARGS+=(--panel-label "$PANEL_SUBDOMAIN")
+fi
+if [ -n "$PUBLIC_IPV4" ]; then
+  WIZARD_ARGS+=(--ipv4 "$PUBLIC_IPV4")
+fi
+if [ -n "$PUBLIC_IPV6" ]; then
+  WIZARD_ARGS+=(--ipv6 "$PUBLIC_IPV6")
+fi
 if [ "$PROFILE" = "control-plane" ]; then
   # Panel-only hosts have no local Agent for the H2MP local firewall apply path;
-  # open TCP 80/443/8443 in the provider/host firewall instead.
+  # the wizard reports local firewall automation BLOCKED and the operator must
+  # open TCP 80/443/8443 in the provider/host firewall.
   WIZARD_ARGS+=(--no-firewall)
 fi
 if [ "${H2MP_STAGING:-0}" = "1" ]; then
   WIZARD_ARGS+=(--staging)
 fi
-say "Installing H2MP (${PROFILE}) on ${HOSTNAME_VALUE} (this takes a couple of minutes)..."
-H2MP_CF_TOKEN="$CF_TOKEN" "$BUNDLE/bin/h2mp-wizard" "${WIZARD_ARGS[@]}" < "$ANSWERS_FILE"
-unset CF_TOKEN ADMIN_PASSWORD ADMIN_PASSWORD_CONFIRM
+WIZARD_LOG="$WORK_DIR/wizard.log"
+say "Installing H2MP (${PROFILE}) for configuration domain ${APEX_DOMAIN} (this takes a couple of minutes)..."
+set +e
+"$BUNDLE/bin/h2mp-wizard" "${WIZARD_ARGS[@]}" < "$ANSWERS_FILE" 3< "$CF_TOKEN_FILE" | tee "$WIZARD_LOG"
+WIZARD_RC=${PIPESTATUS[0]}
+set -e
+if [ "$WIZARD_RC" -ne 0 ]; then
+  die "wizard failed (exit ${WIZARD_RC}); fix the reported cause and re-run. State is resumable at /var/lib/h2mp/wizard-state.json"
+fi
+unset ADMIN_PASSWORD ADMIN_PASSWORD_CONFIRM
+PANEL_HOST="$(sed -n 's/^  panel hostname: *\([^ ]*\).*/\1/p' "$WIZARD_LOG" | head -n1 || true)"
+if [ -z "$PANEL_HOST" ]; then
+  if [ -n "$PANEL_SUBDOMAIN" ]; then PANEL_HOST="${PANEL_SUBDOMAIN}.${APEX_DOMAIN}"; else PANEL_HOST="${APEX_DOMAIN}"; fi
+fi
 
 cat > /root/h2mp-install-summary.txt <<EOF
 H2MP ${VERSION} installation completed
 Profile: ${PROFILE}
-Panel URL: https://${HOSTNAME_VALUE}/
+Configuration/apex domain: ${APEX_DOMAIN}
+Panel hostname: ${PANEL_HOST}
+Panel URL: https://${PANEL_HOST}/
 Username: owner
 Password: the admin password you entered during installation
 Verify: /usr/local/lib/h2mp/h2mp-helper doctor
@@ -278,8 +304,8 @@ EOF
 chmod 0600 /root/h2mp-install-summary.txt
 say "Installation finished!"
 if [ "$PROFILE" = "control-plane" ]; then
-  printf '\nOpen:      https://%s/\nOnboarding: https://%s/onboarding\nLogin:     owner  (password you entered)\nProfile:   Control Plane only (no local Agent/Core; panel port 8443 ready for remote nodes)\nVerify:    /usr/local/lib/h2mp/h2mp-helper doctor\n' "$HOSTNAME_VALUE" "$HOSTNAME_VALUE" >&2
+  printf '\nOpen:      https://%s/\nOnboarding: https://%s/onboarding\nLogin:     owner  (password you entered)\nProfile:   Control Plane only (no local Agent/Core; local firewall BLOCKED, open TCP 80/443/8443 at the provider/host firewall; remote node ports are reconciled on the responsible node)\nVerify:    /usr/local/lib/h2mp/h2mp-helper doctor\n' "$PANEL_HOST" "$PANEL_HOST" >&2
 else
-  printf '\nOpen:      https://%s/\nOnboarding: https://%s/onboarding\nLogin:     owner  (password you entered)\nProfile:   %s\nVerify:    /usr/local/lib/h2mp/h2mp-helper doctor\n' "$HOSTNAME_VALUE" "$HOSTNAME_VALUE" "$PROFILE" >&2
+  printf '\nOpen:      https://%s/\nOnboarding: https://%s/onboarding\nLogin:     owner  (password you entered)\nProfile:   %s (configuration domain %s)\nVerify:    /usr/local/lib/h2mp/h2mp-helper doctor\n' "$PANEL_HOST" "$PANEL_HOST" "$PROFILE" "$APEX_DOMAIN" >&2
 fi
-printf '\nNext: open the panel, finish the Setup wizard (instance, access profile, client user, subscription) and run connectivity diagnostics. Provider/network firewall UDP rules are outside the server and must be opened in your VPS provider panel.\n' >&2
+printf '\nNext: open the panel, finish the Setup wizard (Interface, access profile, client user, subscription) and run connectivity diagnostics. Provider/network firewall UDP rules are outside the server and must be opened in your VPS provider panel; H2MP reports them honestly as BLOCKED/NOT VERIFIED.\n' >&2

@@ -144,6 +144,7 @@ export interface SubscriptionUsage {
 }
 export interface VariantWarning { code: string; message: string }
 export interface VariantReason { code: string; message: string }
+export interface VariantCounts { variants: number; excluded: number; experimental: number; formats?: number }
 export interface VariantExclusion { core: string; format: string; key: string; kind: string; reason: VariantReason }
 export interface VariantEffective {
   core: string; format: string; congestion: string; bbr_profile?: string
@@ -161,7 +162,7 @@ export interface VariantDescriptor {
 }
 export interface CoreVariantDiagnostics {
   core: string; format: string; variants: VariantDescriptor[]; excluded: VariantExclusion[]
-  warnings: VariantWarning[]; limitations: string[]
+  warnings: VariantWarning[]; limitations: string[]; counts: VariantCounts
 }
 export interface FormatDiagnostic {
   format: string; label: string; exact_representation: boolean; deprecated: boolean; inert_for_hysteria2?: boolean
@@ -169,7 +170,7 @@ export interface FormatDiagnostic {
 }
 export interface SubscriptionDiagnostics {
   subscription_id: string; formats: string[]
-  diagnostics: { cores: CoreVariantDiagnostics[]; formats: FormatDiagnostic[]; notes: string[] }
+  diagnostics: { cores: CoreVariantDiagnostics[]; formats: FormatDiagnostic[]; notes: string[]; counts?: VariantCounts }
 }
 export interface SubscriptionPlan {
   id: string; name: string; description: string; access_profile_id: string; formats: string[]; expires_in_days?: number | null
@@ -265,7 +266,7 @@ export interface DomainMapping {
 export interface DomainConfigurationView {
   configured: boolean; mapping?: DomainMapping | null; panel_url?: string; apex_domain?: string; panel_hostname?: string
 }
-export interface DomainDNSRecord { hostname: string; type: string; content: string; proxied: boolean; created: boolean; existing: boolean }
+export interface DomainDNSRecord { hostname: string; type: string; content: string; proxied: boolean; created: boolean; existing: boolean; purpose?: string; verified?: boolean }
 export interface DomainInstanceMigration { instance_id: string; instance_name: string; generation: number; previous_generation?: number; applied: boolean; operation_id?: string; apply_error?: string }
 export interface DomainSetupResult {
   mapping: DomainMapping; panel_certificate: CertificateView; apex_certificate: CertificateView
@@ -341,6 +342,23 @@ export interface FirewallPlanView {
   server_id: string; desired_sha256: string; desired_chains: number; desired_rules: number
   compiled_script?: string; drift: boolean; actual_known: boolean; applied_sha256?: string
   observed: FirewallState; warnings: string[]; rules: FirewallRule[]; operation_hint: string
+}
+export interface FirewallRequiredPort {
+  server_id: string; server_name?: string; server_kind?: string; role: string; protocol: string
+  port: number; port_end?: number; instance_id?: string; instance_name?: string; purpose: string
+  managed_rule_id?: string; rule_group?: string; action: string; redirect_to_port?: number
+  local_rule_status: string; local_listener_status: string; provider_firewall_status: string
+  overall_status: string; detail?: string
+}
+export interface FirewallPortReport {
+  server_id: string; server_name?: string; server_kind?: string; generated_at: string
+  provider_firewall_supported: boolean; provider_firewall_detail: string
+  ports: FirewallRequiredPort[]; conflicts: string[]; desired_sha256: string
+  actual_sha256?: string; actual_known: boolean; table_present: boolean
+  applied_sha256?: string; drift: boolean; warnings: string[]
+}
+export interface FirewallReconcileResult {
+  report: FirewallPortReport; task?: { operation_id: string; status: string }; conflicts: string[]
 }
 export interface PortAllocation {
   id: string; tenant_id: string; server_id: string; instance_id?: string | null

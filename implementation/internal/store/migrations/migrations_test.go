@@ -1,4 +1,4 @@
-package migrations_test
+﻿package migrations_test
 
 import (
 	"strings"
@@ -14,9 +14,9 @@ func TestEmbeddedMigrationParityAndChecksums(t *testing.T) {
 	testutil.RequireNoError(t, err, "load sqlite")
 	postgres, err := migrations.Load(migrations.DialectPostgres)
 	testutil.RequireNoError(t, err, "load postgres")
-	testutil.RequireEqual(t, len(sqlite), 16, "sqlite migration count")
-	testutil.RequireEqual(t, len(postgres), 16, "postgres migration count")
-	expectedNames := []string{"identity_audit", "servers_instances_ops", "users_accounting", "certs_backups_monitoring", "m2_identity_audit", "accounting_quota", "subscription_version", "m9_platform", "m10_network", "m12_remote", "m12_lifecycle", "m13_hardening", "native_subscription_formats", "subscription_token_ciphertext", "domain_accounting_limits", "hopping_port_sets"}
+	testutil.RequireEqual(t, len(sqlite), 17, "sqlite migration count")
+	testutil.RequireEqual(t, len(postgres), 17, "postgres migration count")
+	expectedNames := []string{"identity_audit", "servers_instances_ops", "users_accounting", "certs_backups_monitoring", "m2_identity_audit", "accounting_quota", "subscription_version", "m9_platform", "m10_network", "m12_remote", "m12_lifecycle", "m13_hardening", "native_subscription_formats", "subscription_token_ciphertext", "domain_accounting_limits", "hopping_port_sets", "panel_subdomain_firewall_verification"}
 	for i := range sqlite {
 		testutil.RequireEqual(t, sqlite[i].Version, i+1, "sqlite version sequence")
 		testutil.RequireEqual(t, postgres[i].Version, i+1, "postgres version sequence")

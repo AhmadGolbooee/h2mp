@@ -128,7 +128,7 @@ func (s *Service) CreateInstance(ctx context.Context, principal *Principal, inpu
 		if err != nil {
 			return err
 		}
-		certMaterial, _ := s.trustedCertificateMaterialTx(ctx, tx, scope, instanceID, prepared.TLS.SANs, now)
+		certMaterial, _ := s.trustedCertificateMaterialTx(ctx, tx, scope, instanceID, core.RequiredCertificateSANs(prepared), now)
 		doc, err := core.GenerateConfigDocumentWithOptions(prepared, input.Name, now, "", certMaterial)
 		if err != nil {
 			return domain.ValidationError("config", "could not generate core configuration")
@@ -392,7 +392,7 @@ func (s *Service) CreateConfigRevision(ctx context.Context, principal *Principal
 		if err != nil {
 			return err
 		}
-		certMaterial, _ := s.trustedCertificateMaterialTx(ctx, tx, scope, id, prepared.TLS.SANs, now)
+		certMaterial, _ := s.trustedCertificateMaterialTx(ctx, tx, scope, id, core.RequiredCertificateSANs(prepared), now)
 		doc, err := core.GenerateConfigDocumentWithOptions(prepared, instance.Name, now, "", certMaterial)
 		if err != nil {
 			return domain.ValidationError("config", "could not generate core configuration")
@@ -878,6 +878,11 @@ func (s *Service) onTerminalTask(ctx context.Context, tx store.Store, scope doma
 					}
 				}
 			}
+			// Reconcile managed interface/hopping firewall rules from the
+			// newly applied configuration and queue apply on the responsible
+			// node. Firewall problems never roll back a healthy Core apply;
+			// they remain visible in the port reconciliation report/audit.
+			s.autoReconcileFirewallAfterConfigApplyTx(ctx, tx, scope, instance.ServerID, now)
 			return s.appendInstanceAudit(ctx, tx, scope.TenantID, nil, "instance.config.applied", string(instanceID), domain.AuditSuccess, map[string]any{
 				"generation": target.Generation, "config_sha256": target.ConfigSHA256,
 				"certificate_fingerprint": res.CertificateFingerprint, "restarted": res.Restarted,

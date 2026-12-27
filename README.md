@@ -6,7 +6,7 @@ hardened control panel, manages Hysteria 2 server instances, issues and renews
 TLS certificates through Cloudflare DNS-01, and can manage remote worker nodes
 from one control plane.
 
-**Current release candidate:** `1.0.0-m14.2` (Linux amd64, schema 16).
+**Current release candidate:** `1.0.0-m15` (Linux amd64, schema 17).
 
 **Status:** release candidate published on GitHub as a pre-release. The bundles
 are signed with a disposable campaign Ed2..19 test key; the production
@@ -20,7 +20,9 @@ owner-controlled steps (see [Known limitations](#known-limitations)).
 H2MP gives you:
 
 - A web panel and REST API (`h2mp-server`) with an embedded Vue 3 interface.
-- A guided installer (`h2mp-wizard`) for four deployment profiles.
+- A guided installer (`h2mp-wizard`) for three user-facing profiles
+  (Standalone, Control Plane only, Remote Node); `all-in-one` is accepted only
+  as a legacy alias for Standalone.
 - Managed Hysteria 2 instances (`h2mp-instance@<name>.service`) using the
   pinned official Hysteria 2 Core v2.14.1.
 - Automatic panel TLS certificates from Let's Encrypt using Cloudflare DNS-01,
@@ -74,10 +76,11 @@ public.
   - TCP `8443` — remote Agent gateway (used when you enroll remote nodes).
   - UDP ports you configure per Hysteria 2 instance (for example `24443`).
   - SSH `22` (or your SSH port) so you can administer the server.
-- For automatic panel TLS: a domain managed by **Cloudflare DNS** and a
-  Cloudflare API token (section 6). The panel hostname must have a DNS A
-  record pointing to the server's public IPv4 address (the wizard can create
-  it for you).
+- For automatic panel TLS/DNS: a domain managed by **Cloudflare DNS** and a
+  Cloudflare API token (section 6). The installer asks for the configuration
+  (apex) domain and a panel subdomain, then creates or verifies the required
+  apex A/AAAA and panel A/AAAA records automatically (apex records stay
+  DNS-only; panel may optionally be proxied through Cloudflare).
 
 > **Testing note:** the `1.0.0-m13.3` installer acceptance was run on clean
 > disposable Ubuntu 24.04 amd64 WSL2 VMs with real Cloudflare DNS and Let's
@@ -91,13 +94,18 @@ public.
 > fix that restores authd live CP socket access for limited subscriptions.
 > `1.0.0-m14.2` fixes the post-config-apply accounting-target race where a
 > rotated Core stats secret could create a persistent `stats_unavailable` gap
-> that fails closed subscription delivery until reconciled. A
-> live sing-box client tunnel (direct, no VPN),
-> Let's Encrypt production panel certificate, local `inet h2mp` apply and a signed
-> bundle upgrade from a wizard-TLS server were verified on a disposable test
-> server. Physical/bare-metal hosts, independent hypervisor VMs, arm64 and
-> other distributions are **not verified**. See
-> [Known limitations](#known-limitations).
+> that fails closed subscription delivery until reconciled. `1.0.0-m15` adds
+> the two-input apex/panel domain installer flow with automatic four-record
+> DNS verification, per-port local firewall reconciliation/verification, the
+> full first-run Interface wizard (SNI guard, ECH key/public-config/rotation,
+> Salamander/Gecko, BBR/Reno profiles, directional Brutal limits, Port
+> Hopping), and automatic subscription derivation with ECH/obfs/hopping and
+> explicit variant counts/exclusions. A live sing-box client tunnel (direct,
+> no VPN), Let's Encrypt production panel certificate, local `inet h2mp` apply
+> and a signed bundle upgrade from a wizard-TLS server were verified on a
+> disposable test server in earlier campaigns. Physical/bare-metal hosts,
+> independent hypervisor VMs, arm64 and other distributions are **not
+> verified**. See [Known limitations](#known-limitations).
 
 ### Your computer
 
@@ -111,16 +119,16 @@ commands there.
 
 | Profile | Use it when | What gets installed | Bundle to download |
 |---|---|---|---|
-| **Standalone** | One server runs the panel and Hysteria 2 instances. This is the most common choice. | Panel + local Agent + Hysteria core + instance units | `h2mp-1.0.0-m14.2-linux-amd64.tar.gz` |
-| **All-in-one** | Same as Standalone, named explicitly for a single host that is both control plane and node. | Same full stack as Standalone | `h2mp-1.0.0-m14.2-linux-amd64.tar.gz` |
-| **Control Plane only** | You want a web panel that only manages separate remote nodes. | Panel only (`h2mp`, `h2mp-helper`, `h2mp-authd`, `h2mp-server`); **no** `h2mp-agent`, **no** Hysteria core, **no** local instance units | `h2mp-1.0.0-m14.2-linux-amd64.tar.gz` |
-| **Remote Node** | You are adding a worker server to an existing Control Plane. | Agent + authd + helper + Hysteria core + instance units; **no** `h2mp-server` | `h2mp-agent-1.0.0-m14.2-linux-amd64.tar.gz` |
+| **Standalone** | One server runs the panel and Hysteria 2 instances. This is the most common choice. | Panel + local Agent + Hysteria core + instance units | `h2mp-1.0.0-m15-linux-amd64.tar.gz` |
+| **Control Plane only** | You want a web panel that only manages separate remote nodes. | Panel only (`h2mp`, `h2mp-helper`, `h2mp-authd`, `h2mp-server`); **no** `h2mp-agent`, **no** Hysteria core, **no** local instance units | `h2mp-1.0.0-m15-linux-amd64.tar.gz` |
+| **Remote Node** | You are adding a worker server to an existing Control Plane. | Agent + authd + helper + Hysteria core + instance units; **no** `h2mp-server` | `h2mp-agent-1.0.0-m15-linux-amd64.tar.gz` |
 
-The standalone bundle is used for Standalone, All-in-one and Control Plane
-profiles, and contains the full binary set; the Control Plane profile installs
-only the four panel components and skips node-only components. The agent
-bundle is used only for Remote Node and contains **no** `h2mp-server` binary
-or unit.
+The standalone bundle is used for Standalone and Control Plane only profiles,
+and contains the full binary set; the Control Plane profile installs only the
+four panel components and skips node-only components. `all-in-one` is no
+longer shown as a separate profile: it is an identical full stack and remains
+accepted only as a legacy alias for Standalone. The agent bundle is used only
+for Remote Node and contains **no** `h2mp-server` binary or unit.
 
 ---
 
@@ -132,37 +140,42 @@ On a fresh supported server (Ubuntu 22.04/24.04, Debian 12+ or Rocky/RHEL-family
 curl -fsSL https://raw.githubusercontent.com/AhmadGolbooee/h2mp/master/install.sh | sudo bash
 ```
 
-First, choose one of the four installation profiles from the menu:
+First, choose one of the three installation profiles from the menu:
 
 1. **Standalone** — panel + local Hysteria 2 Agent/Core on this server (recommended)
 2. **Control Plane only** — panel only; manage separate remote nodes (no local Agent/Core)
-3. **Remote Node** — Agent only; join an existing Control Plane (asks for CP URL, CA and one-time enrollment token)
-4. **All-in-one** — full stack panel + local Hysteria 2 (same as Standalone)
+3. **Remote Node** — Agent only; join an existing Control Plane (asks for CP URL, CA and one-time enrollment token; **no panel domain**)
 
-For panel profiles (1, 2, 4) the script asks for:
+For panel profiles (1 and 2) the script asks only for the profile-specific inputs:
 
-1. Panel hostname (for example `panel.example.com`)
-2. Email address for Let's Encrypt
-3. New admin password (at least 12 characters, entered twice, hidden)
-4. Cloudflare API token (hidden; needs Zone:Read + DNS:Edit)
+1. Configuration/apex domain for Hysteria 2 subscriptions (for example `example.com`)
+2. Optional panel subdomain under the apex (for example `panel` or `panel.eu`; leave empty for a generated 5-character subdomain)
+3. Email address for Let's Encrypt
+4. New admin password (at least 12 characters, entered twice, hidden)
+5. Cloudflare API token (hidden; needs Zone:Read + DNS:Edit, delivered to the wizard over a private file descriptor, never argv/env/log)
 
 It then automatically installs `nftables` and basic prerequisites if needed,
-downloads and verifies the signed standalone bundle `1.0.0-m14.2`, creates or
-verifies the Cloudflare A record when a public IPv4 address is detected, issues
-the panel TLS certificate through Let's Encrypt DNS-01, configures HTTPS +
-HTTP redirect and the remote Agent gateway, starts the services and runs
+downloads and verifies the signed standalone bundle `1.0.0-m15`, creates or
+verifies all required DNS records (apex A/AAAA and panel A/AAAA when the
+corresponding public address family is available, with exact per-record
+purpose), issues separate trusted certificates through Let's Encrypt DNS-01
+for the apex and panel hostnames, configures HTTPS + HTTP redirect and the
+remote Agent gateway, restarts the services, reconciles H2MP-managed local
+firewall rules per port and prints the per-port report (provider/network
+firewall remains explicitly `BLOCKED/NOT VERIFIED`), and runs
 `h2mp-helper doctor`.
 
-When it finishes, open **`https://<your-hostname>/`** and log in as **`owner`**
-with the admin password you entered. Open TCP `80`, `443` and `8443` in your
-provider firewall. For a **Remote Node**, obtain the one-time token first on
+When it finishes, open **`https://<panel-hostname>/`** and log in as **`owner`**
+with the admin password you entered. Review the per-port firewall report and
+open any listed port that your VPS provider firewall blocks (provider APIs are
+not integrated). For a **Remote Node**, obtain the one-time token first on
 the Control Plane with `sudo h2mp-wizard enroll --url https://127.0.0.1
 --api-key-env H2MP_API_KEY --server node1` (requires an admin API key), then
 run this script on the node and select option 3.
 
 - **Staging test first:** `curl -fsSL https://raw.githubusercontent.com/AhmadGolbooee/h2mp/master/install.sh | sudo env H2MP_STAGING=1 bash` (staging certificates are not browser-trusted; omit for a real trusted certificate).
 - **No domain or manual DNS/offline steps:** see [`implementation/docs/standalone-installation.md`](implementation/docs/standalone-installation.md) and [`implementation/docs/installer-wizard.md`](implementation/docs/installer-wizard.md).
-- **Control Plane only, All-in-one and Remote Node profiles:** the same script handles Standalone; other profiles and manual helper/wizard commands are documented in [`implementation/docs/standalone-installation.md`](implementation/docs/standalone-installation.md), [`implementation/docs/installer-wizard.md`](implementation/docs/installer-wizard.md) and the [Centralized deployment guide](docs/deployment/centralized-server.md).
+- **Control Plane only and Remote Node profiles:** the same script handles Standalone; other profiles and manual helper/wizard commands are documented in [`implementation/docs/standalone-installation.md`](implementation/docs/standalone-installation.md), [`implementation/docs/installer-wizard.md`](implementation/docs/installer-wizard.md) and the [Centralized deployment guide](docs/deployment/centralized-server.md).
 
 ## .. Manual installer flow (advanced/offline fallback)
 
@@ -207,29 +220,39 @@ When successful, the token is stored encrypted in the panel database and the
 wizard discards the plaintext from memory. H2MP never writes the token to
 logs, state files or command-line arguments.
 
-### DNS records for the panel hostname
+### Automatic DNS records (configuration domain + panel subdomain)
 
-Before issuing a certificate, the panel hostname (for example
-`panel.example.com`) must resolve through Cloudflare DNS. You have two choices:
+The installer separates the **configuration/apex domain** used by Hysteria 2
+subscriptions from the **panel subdomain** used for the web panel. It asks for
+the apex domain and optional panel subdomain, then automatically creates or
+verifies all required records through the Cloudflare API (TTL 300, idempotent,
+fail-closed on conflicts; records carry their exact purpose):
 
-- **Let the wizard manage it (recommended):** answer `y` to the A-record
-  prompt. H2MP creates or verifies the A record pointing to the server's
-  public IPv4 address; if the existing record has different content, the API
-  returns a conflict instead of silently overwriting it.
-- **Manage DNS yourself:** answer `n` and create the A/AAAA record in the
-  Cloudflare dashboard before installing. The TLS challenge still works
-  because H2MP publishes the DNS-01 TXT challenge through the API.
+| Record | Host | Purpose | Proxy |
+|---|---|---|---|
+| A | `<apex>` | Hysteria 2 configuration/apex endpoint (IPv4); subscription server address and TLS identity | DNS-only (required for UDP/QUIC) |
+| AAAA | `<apex>` | Hysteria 2 configuration/apex endpoint (IPv6); subscription server address and TLS identity | DNS-only |
+| A | `<panel-subdomain>.<apex>` | Panel HTTPS, subscription delivery and ACME DNS-01 hostname (IPv4) | Optional Cloudflare proxy |
+| AAAA | `<panel-subdomain>.<apex>` | Panel HTTPS, subscription delivery and ACME DNS-01 hostname (IPv6) | Optional Cloudflare proxy |
 
-If you choose Cloudflare-proxied mode (`Proxy ...? y`), the origin must serve
-valid HTTPS and the Cloudflare zone SSL/TLS mode must be **Full (strict)**;
-the wizard requires typing `full-strict` to acknowledge that it never changes
-zone-wide SSL settings. DNS-only (`n`) is the simplest and recommended setup
-for a direct panel.
+- Apex A/AAAA records are always DNS-only; the panel can be proxied only after
+  the explicit `Full (strict)` acknowledgement (the wizard never changes
+  zone-wide SSL/TLS settings).
+- AAAA records are created only when a global public IPv6 address and strict
+  outbound IPv6 reachability are available/provided. When IPv6 is missing the
+  wizard explicitly reports `DNS AAAA records: NOT CREATED` instead of silently
+  implying the record exists.
+- The panel subdomain may be any valid lowercase subdomain under the apex
+  (single or multi-label, e.g. `panel` or `panel.eu`); leaving it empty
+  generates a random 5-character label. `panel_hostname` is always
+  `<panel-subdomain>.<apex>` and remains distinct from the apex domain.
+- Every record result includes `created`/`verified` status and is reported
+  individually; the same input is safe to re-run.
 
-AAAA records are created only when the installer detects a global public IPv6
-address and successful outbound IPv6 connectivity. Private, loopback and
-link-local IPv4 addresses are rejected; you can enter your public IPv4 address
-manually if detection cannot see it from inside the server.
+For domains not managed by Cloudflare, or for a certificate you obtain
+yourself, use `--no-tls`/manual TLS configuration and see
+[`implementation/docs/standalone-configuration.md`](implementation/docs/standalone-configuration.md)
+and [`implementation/docs/known-limitations.md`](implementation/docs/known-limitations.md).
 
 For domains not managed by Cloudflare, or for a certificate you obtain
 yourself, use `--no-tls`/manual TLS configuration and see
@@ -269,22 +292,50 @@ The Dashboard has an **Open setup wizard** banner (also available as
 server state — a step is never marked complete just because a button was
 clicked:
 
-1. **Panel TLS & DNS** — checks that a trusted certificate covers the panel
-   hostname and that DNS resolves; links to Certificates and Firewall.
-2. **Hysteria 2 instance** — one click creates a default instance on UDP `:24443`
-   with **HTTP auth callback (platform managed)** authentication, the panel
-   hostname as TLS SAN, automatic trusted-certificate selection, and automatic
-   linking of the default access profile; it applies the configuration and
-   starts the instance.
-3. **Access profile** — created/linked automatically for a new instance; edit
+1. **Panel TLS & DNS** — checks the trusted panel certificate, apex/panel DNS
+   resolution and shows the provider-firewall limitation and per-port local
+   firewall report.
+2. **Hysteria 2 Interface** — one form collects all supported Core/H2MP
+   settings: listen address/UDP port, SNI Guard (`strict|dns-san|disable`),
+   TLS SANs, optional client CA, ECH enable/public name/config ID/max name
+   length/AEADs/key PEM (empty key auto-generates a fresh key), authentication
+   (`http` callback, static password or userpass), QUIC obfuscation
+   (`none|salamander|gecko` with password and Gecko min/max packet sizes),
+   non-Brutal congestion (`bbr` or `reno`, with BBR profile
+   `conservative|standard|aggressive`), directional server bandwidth limits
+   (server upload = client download; server download = client upload), Brutal
+   loss compensation, ignore-client-bandwidth, traffic stats port and optional
+   Port Hopping (port set, fixed or random interval, validated against Core
+   limits). Empty ECH/obfs/password fields are generated automatically with
+   documented semantics and validation hints. Creating/applying the Interface
+   automatically links the default access profile, creates/applies the hopping
+   profile when enabled, and runs per-port firewall reconciliation.
+3. **Automatic dependencies** — verifies ECH public-name certificate coverage
+   and DNS resolution, shows the public ECHConfigList (private ECH key never
+   exposed), obfuscation/congestion/bandwidth/hopping checks, and the per-port
+   firewall table (`local_rule`, `local_listener`, `provider_firewall`,
+   `overall`). A locally created rule is never presented as proof that the
+   provider firewall or external network allows the port.
+4. **Access profile** — created/linked automatically for a new Interface; edit
    or manage profiles on **Access → Access profiles**.
-4. **Client user** — create the first user in the wizard; the generated
+5. **Client user** — create the first user in the wizard; the generated
    credential is shown once.
-5. **Subscription** - generate the user's subscription; links are available and copyable on **Subscription detail** (stored encrypted; legacy rows without stored ciphertext need one rotation).
-6. **Connectivity diagnostics** — verifies local UDP listener, auth mode, DNS,
-   TLS trust, access-profile linkage, instance status and local H2MP firewall
-   state. Provider/network firewall reachability is explicitly reported as
-   **unverified** because it cannot be proven from a local listener.
+6. **Subscription** — generate the user's subscription; links are copyable on
+   **Subscription detail** (stored encrypted). All supported formats derive
+   compatible settings from the authoritative Interface config (ECHConfigList,
+   obfuscation password/bounds, BBR/Reno variants, directional Brutal client
+   hints, hopping port set/interval, certificate pin/trust), with explicit
+   variant counts and exclusions in Subscription diagnostics.
+7. **Connectivity diagnostics** — verifies local UDP listener, auth mode, DNS,
+   TLS trust, dependency checks, access-profile linkage, instance status and
+   local H2MP firewall state. Provider/network firewall reachability is
+   explicitly reported as **blocked/not verified** because it cannot be proven
+   from a local listener.
+
+`all-in-one` is not shown as a separate Installer/UI profile: it is the same
+full stack as Standalone. Existing stored/scripted `all-in-one` values are
+preserved and treated as Standalone without silently rewriting historical
+deployment records.
 
 For the manual helper flow, change the bootstrap password from the CLI before
 continuing (the wizard flow already rotates it):
@@ -423,7 +474,8 @@ CLI commands remain available as an advanced/debugging alternative:
 - [Backup and disaster recovery](implementation/docs/backup-and-recovery.md)
 - [Troubleshooting](implementation/docs/troubleshooting.md)
 - [Release artifacts and reproducible builds](implementation/docs/release-artifacts.md)
-- [Release notes 1.0.0-m14.2](implementation/docs/release-notes-m13.md)
+- [Release notes 1.0.0-m15](implementation/docs/release-notes-m13.md)
+- [Installer and first-run automation report](research/installer-and-onboarding-automation-report.md)
 - [Security runbook](implementation/docs/security-runbook.md)
 - [Known limitations](implementation/docs/known-limitations.md)
 - [Platform support](implementation/docs/platform-support.md)
@@ -433,15 +485,26 @@ CLI commands remain available as an advanced/debugging alternative:
 ## Known limitations
 
 These are honest boundaries of the current release candidate
-`1.0.0-m14.2`:
+`1.0.0-m15`:
 
 - **Signing/ceremony:** bundles are signed with a disposable campaign Ed2..19
   key outside the repository. The production key ceremony and out-of-band trust
   root distribution have **not** been executed. Do not present these campaign
   bundles as production-signed releases until the owner completes
   [`implementation/docs/release-ceremony.md`](implementation/docs/release-ceremony.md).
-- **Pre-release:** `v1.0.0-m14.2` is published on GitHub as a pre-release; it
+- **Pre-release:** `v1.0.0-m15` is published on GitHub as a pre-release; it
   is campaign-signed and not a production-signed GA release.
+- **New in 1.0.0-m15 (verification boundaries):** installer DNS/four-record
+  creation and certificate SAN coverage were verified with provider test
+  fixtures and real Core; local `inet h2mp` per-port apply/observe/reboot
+  restore and isolated-netns real Core Port Hopping E2E passed under real
+  nftables; ECH/Salamander/Gecko/BBR/Reno/directional Brutal handshakes passed
+  against the pinned real Core. VPS provider/network firewall APIs are **not**
+  integrated, so provider-layer and external reachability remain
+  `BLOCKED/NOT VERIFIED` and must be verified in the provider panel/from an
+  external client. A fresh live multi-mode VPS run and real public-IPv6 AAAA
+  creation remain to be performed by the owner; missing IPv6 is reported
+  explicitly.
 - **New in 1.0.0-m14.1 (verification boundaries):** arbitrary UDP Port Sets,
   loopback-safe hopping, helper firewall boot restore, Xray/Mihomo client
   compatibility, and live limited-subscription CP socket access were verified
@@ -461,7 +524,7 @@ These are honest boundaries of the current release candidate
   Cloudflare and Let's Encrypt staging. Let's Encrypt **production** issuance is
   implemented but **not verified** in this campaign.
 - **Firewall apply:** the wizard firewall-stage base-URL bug was fixed in
-  `1.0.0-m13.8` (preserved in `1.0.0-m14.2`); H2MP-managed `inet h2mp` rules were applied/observed on a live
+  `1.0.0-m13.8` (preserved in `1.0.0-m15`); H2MP-managed `inet h2mp` rules were applied/observed on a live
   test server, and a clean-VM acceptance run of the full wizard firewall stage
   is still recommended before relying on it as the only firewall.
 - **IPv6 AAAA:** automatic AAAA creation on a host with real public IPv6
@@ -488,4 +551,4 @@ These are honest boundaries of the current release candidate
   and non-Cloudflare automatic DNS providers are not implemented.
 
 Repository: <https://github.com/AhmadGolbooee/h2mp> (published history up to
-`v1.0.0-m14.2`, a campaign-signed pre-release).
+`v1.0.0-m15`, a campaign-signed pre-release).

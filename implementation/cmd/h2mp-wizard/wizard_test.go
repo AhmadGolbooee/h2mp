@@ -55,6 +55,26 @@ func TestParseWizardInstallArgsDefaultsAndProfiles(t *testing.T) {
 	}
 }
 
+func TestParseWizardAllInOneLegacyAliasAndDomainFlags(t *testing.T) {
+	opts, code := parseWizardInstallArgs([]string{
+		"--profile", "all-in-one", "--apex-domain", "Example.COM.", "--panel-label", "Panel.EU",
+		"--ipv4", "203.0.113.10", "--ipv6", "2001:db8::10", "--panel-proxied",
+	})
+	if code != 0 {
+		t.Fatalf("legacy all-in-one parse code=%d", code)
+	}
+	if opts.Profile != "all-in-one" || opts.ApexDomain != "Example.COM." || opts.PanelLabel != "panel.eu" ||
+		opts.IPv4 != "203.0.113.10" || opts.IPv6 != "2001:db8::10" || !opts.PanelProxied {
+		t.Fatalf("parsed domain/profile options: %+v", opts)
+	}
+	// The requested legacy profile label is preserved rather than silently
+	// rewritten; installation behavior treats it as the same full stack as
+	// standalone.
+	if opts.Profile != "all-in-one" {
+		t.Fatalf("legacy profile label was rewritten: %q", opts.Profile)
+	}
+}
+
 func TestDefaultStatePathHonorsEnvOverride(t *testing.T) {
 	t.Setenv("H2MP_STATE_DIR", t.TempDir())
 	if got := defaultStatePath(); !strings.HasSuffix(got, "wizard-state.json") || strings.Contains(got, "/var/lib/h2mp") {

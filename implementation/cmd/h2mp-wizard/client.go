@@ -567,6 +567,8 @@ type domainDNSRecordOut struct {
 	Proxied  bool   `json:"proxied"`
 	Created  bool   `json:"created"`
 	Existing bool   `json:"existing"`
+	Purpose  string `json:"purpose"`
+	Verified bool   `json:"verified"`
 }
 
 type domainInstanceMigrationOut struct {
@@ -604,5 +606,67 @@ func (c *wizardAPIClient) setupDomainConfiguration(apex, panelLabel, providerID,
 func (c *wizardAPIClient) verifyDomainConfiguration() (map[string]any, error) {
 	var out map[string]any
 	err := c.do(http.MethodGet, "/api/v1/domains/verification", nil, &out)
+	return out, err
+}
+
+type firewallReconcileRequest struct {
+	ServerID         string `json:"server_id,omitempty"`
+	PanelHTTPPort    int    `json:"panel_http_port,omitempty"`
+	PanelHTTPSPort   int    `json:"panel_https_port,omitempty"`
+	AgentGatewayPort int    `json:"agent_gateway_port,omitempty"`
+	IncludePanel     bool   `json:"include_panel"`
+	Confirm          bool   `json:"confirm"`
+}
+
+type firewallRequiredPortOut struct {
+	ServerID               string `json:"server_id"`
+	ServerName             string `json:"server_name"`
+	ServerKind             string `json:"server_kind"`
+	Role                   string `json:"role"`
+	Protocol               string `json:"protocol"`
+	Port                   int    `json:"port"`
+	PortEnd                int    `json:"port_end"`
+	InstanceName           string `json:"instance_name"`
+	Purpose                string `json:"purpose"`
+	Action                 string `json:"action"`
+	RedirectToPort         int    `json:"redirect_to_port"`
+	LocalRuleStatus        string `json:"local_rule_status"`
+	LocalListenerStatus    string `json:"local_listener_status"`
+	ProviderFirewallStatus string `json:"provider_firewall_status"`
+	OverallStatus          string `json:"overall_status"`
+	Detail                 string `json:"detail"`
+}
+
+type firewallPortReportOut struct {
+	ServerID                  string                    `json:"server_id"`
+	ServerName                string                    `json:"server_name"`
+	ServerKind                string                    `json:"server_kind"`
+	ProviderFirewallSupported bool                      `json:"provider_firewall_supported"`
+	ProviderFirewallDetail    string                    `json:"provider_firewall_detail"`
+	Ports                     []firewallRequiredPortOut `json:"ports"`
+	Conflicts                 []string                  `json:"conflicts"`
+	Warnings                  []string                  `json:"warnings"`
+}
+
+type firewallReconcileResultOut struct {
+	Report    firewallPortReportOut `json:"report"`
+	Task      *operationOut         `json:"task,omitempty"`
+	Conflicts []string              `json:"conflicts"`
+}
+
+func (c *wizardAPIClient) reconcileFirewall(req firewallReconcileRequest) (firewallReconcileResultOut, error) {
+	var out firewallReconcileResultOut
+	req.Confirm = true
+	err := c.do(http.MethodPost, "/api/v1/firewall/reconcile", req, &out)
+	return out, err
+}
+
+func (c *wizardAPIClient) firewallReconciliationReport(serverID string) (firewallPortReportOut, error) {
+	var out firewallPortReportOut
+	path := "/api/v1/firewall/reconciliation"
+	if serverID != "" {
+		path += "?server_id=" + urlQueryEscape(serverID)
+	}
+	err := c.do(http.MethodGet, path, nil, &out)
 	return out, err
 }

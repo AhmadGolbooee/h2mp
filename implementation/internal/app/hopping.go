@@ -154,16 +154,23 @@ func (s *Service) CreateHoppingProfile(ctx context.Context, principal *Principal
 	if err != nil {
 		return domain.HoppingProfile{}, err
 	}
-	agent, err := s.localAgent(ctx, scope)
+	instanceID, err := domain.ParseID(strings.TrimSpace(input.InstanceID))
 	if err != nil {
+		return domain.HoppingProfile{}, domain.ValidationError("instance_id", "instance_id is required")
+	}
+	instance, err := s.store.Instances().Get(ctx, scope, instanceID)
+	if err != nil {
+		return domain.HoppingProfile{}, err
+	}
+	if _, err := s.validateHoppingInstance(ctx, scope, instance.ServerID, instance.ID); err != nil {
 		return domain.HoppingProfile{}, err
 	}
 	now := s.now()
-	profile, err := hoppingInputToDomain(input, domain.HoppingProfile{}, scope, agent.ServerID, now)
+	profile, err := hoppingInputToDomain(input, domain.HoppingProfile{}, scope, instance.ServerID, now)
 	if err != nil {
 		return domain.HoppingProfile{}, err
 	}
-	if _, err := s.validateHoppingInstance(ctx, scope, agent.ServerID, profile.InstanceID); err != nil {
+	if _, err := s.validateHoppingInstance(ctx, scope, instance.ServerID, profile.InstanceID); err != nil {
 		return domain.HoppingProfile{}, err
 	}
 	id, err := s.nextID()
@@ -449,7 +456,7 @@ func (s *Service) ApplyHoppingProfile(ctx context.Context, principal *Principal,
 	if err := s.store.Hopping().Update(ctx, scope, p); err != nil {
 		return domain.OperationTask{}, err
 	}
-	task, err := s.ApplyFirewall(ctx, principal, &p.ID, idempotencyKey)
+	task, err := s.ApplyFirewallForServer(ctx, principal, &p.ServerID, &p.ID, idempotencyKey)
 	if err != nil {
 		return domain.OperationTask{}, err
 	}
@@ -503,7 +510,7 @@ func (s *Service) DisableHoppingProfile(ctx context.Context, principal *Principa
 		Action: "hopping.profile.disabled", ResourceType: "hopping_profile", ResourceID: stringPtr(string(p.ID)),
 		Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{"instance_id": string(p.InstanceID), "port_set": p.PortSet, "port_start": p.PortStart, "port_end": p.PortEnd}),
 	})
-	return s.ApplyFirewall(ctx, principal, nil, idempotencyKey)
+	return s.ApplyFirewallForServer(ctx, principal, &p.ServerID, nil, idempotencyKey)
 }
 
 // DeleteHoppingProfile soft-deletes a profile after detaching its rule/allocation.
@@ -556,5 +563,5 @@ func (s *Service) RollbackHoppingProfile(ctx context.Context, principal *Princip
 	if strings.TrimSpace(p.LastSnapshotID) == "" {
 		return domain.OperationTask{}, domain.ConflictError("hopping profile has no applied snapshot to roll back")
 	}
-	return s.RollbackFirewall(ctx, principal, p.LastSnapshotID)
+	return s.RollbackFirewallForServer(ctx, principal, &p.ServerID, p.LastSnapshotID)
 }

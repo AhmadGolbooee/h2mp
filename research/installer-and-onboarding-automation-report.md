@@ -1,0 +1,551 @@
+# H2MP Complete Installer & First-Run Automation Report
+
+Date: 2026-12-27  
+Repository: `D:\Project\hy` (branch `master`)  
+Release candidate covered: `1.0.0-m15` (schema 17)  
+Pinned Core (unchanged): Hysteria `v2.14.1`, commit `9e099131c474a699d2c310bab676d0d717c497f0`, SHA-256 `a6890bfd5daacd4ff253e30a7ae942e418045f6b118aa861763be82b87a53db2`, size `25313440` bytes.
+
+This report records the implemented remediation, the automated and real-tool evidence executed locally, and the honest boundaries that remain owner/manual actions. A locally created firewall rule or Control Plane database row is **not** treated as proof that a provider/network firewall or external network path is open.
+
+---
+
+## 1. Architecture and dependency map
+
+```text
+install.sh (root, Linux amd64)
+  ├─ selects one of 3 user-facing profiles:
+  │    Standalone | Control Plane only | Remote Node
+  │    (choice "4" is accepted only as legacy alias -> Standalone)
+  ├─ Remote Node branch:
+  │    CP URL + one-time enrollment token + CP CA (never asks panel domain)
+  │    -> h2mp-wizard enroll --node-side
+  │    -> h2mp-helper install --mode agent (enrolls outbound mTLS)
+  └─ Panel branches (Standalone / Control Plane only):
+       asks configuration/apex domain + optional panel subdomain
+       asks LE email + admin password
+       Cloudflare token -> 0600 file in root temp workdir -> wizard fd 3
+       -> h2mp-wizard install --profile <...> --apex-domain ... --panel-label ...
+              [--ipv4 ...] [--ipv6 ...] [--yes] [--cf-token-fd 3]
+         ├─ Stage 0/1: signed bundle verify + self-bootstrap helper + plan
+         ├─ Stage 2: h2mp-helper install [--panel-only]
+         │    one-time Owner credential via secret pipe; rotated after login
+         ├─ Stage 3: apex/panel domain configuration
+         │    Cloudflare preflight Zone:Read+DNS:Edit (token never argv/env/log)
+         │    PUT /api/v1/domains/configuration
+         │      -> idempotent DNS upserts (apex A/AAAA DNS-only;
+         │         panel A/AAAA TTL 300, optional proxy)
+         │      -> DNS verification + conflicts fail closed
+         │      -> separate panel + apex ACME DNS-01 certificates
+         │      -> tenant mapping + existing Instance apex SAN/cert migration
+         │      -> panel TLS material + server-flags + HTTPS/Agent gateway
+         ├─ Stage 3b: POST /api/v1/firewall/reconcile (panel HTTP/HTTPS/Agent)
+         │    -> responsible Agent -> helper nftables inet h2mp apply
+         │    -> GET /api/v1/firewall/reconciliation per-port report
+         │    (Control Plane only: local firewall honestly BLOCKED)
+         └─ Stage 5: doctor + expiry watch + summary
+  ↓
+Web Panel first-run Setup wizard (/onboarding, 7 steps)
+  1. Panel TLS & DNS + provider-firewall limitation notice
+  2. Full Hysteria 2 Interface form (all Core/H2MP parameters)
+       -> create config revision + apply -> Core running
+       -> auto link default access profile
+       -> auto create/apply Port Hopping profile when enabled
+       -> auto reconcile firewall from actual generated config
+  3. Automatic dependency view:
+       ECH public name cert coverage + DNS + public ECHConfigList
+       obfs / congestion / bandwidth / hopping checks
+       per-port firewall report:
+         local_rule | local_listener | provider_firewall | overall
+  4. Access profile linked automatically
+  5. Client user created (credential shown once)
+  6. Subscription generated; formats derived from authoritative Interface
+       ECHConfigList, obfs password/bounds, BBR/Reno, directional Brutal,
+       hopping port set/interval, pin/trust, variant counts + exclusions
+  7. Connectivity diagnostics (server-state verified, no fake button success)
+```
+
+### Mode ownership matrix
+
+| Mode | Panel + panel TLS/DNS | Local Agent/Core | Interface + hopping firewall owner | Local firewall report |
+|---|---|---|---|---|
+| Standalone | yes | yes | local responsible server Agent | applied/verified locally; provider layer `blocked` |
+| Control Plane only | yes | no (panel-only install) | remote node responsible Agent | local panel firewall `BLOCKED`; remote node ports reported on that node |
+| Remote Node | no panel/domain input | Agent + Core only | node's own Agent | applied/verified on node; CP never claims local verification |
+| Legacy `all-in-one` | yes | yes | identical to Standalone | identical to Standalone |
+
+`all-in-one` is no longer shown in the installer menu. The wizard preserves a
+legacy `all-in-one` request in wizard state/records and treats behavior as
+Standalone; existing deployment records are not silently rewritten. This was
+verified by `TestParseWizardAllInOneLegacyAliasAndDomainFlags` and
+`TestOnboardingFull...`/installer script review.
+
+---
+
+## 2. DNS automation
+
+Required records created/verified by `PUT /api/v1/domains/configuration`:
+
+| Record | Hostname | TTL | Proxy | Exact purpose |
+|---|---|---:|---|---|
+| A | configuration/apex domain `<apex>` | 300 | DNS-only (always) | Hysteria2 configuration/apex endpoint (IPv4); used as subscription server address and TLS identity |
+| AAAA | configuration/apex domain `<apex>` | 300 | DNS-only (always) | Hysteria2 configuration/apex endpoint (IPv6); used as subscription server address and TLS identity |
+| A | panel hostname `<panel-subdomain>.<apex>` | 300 | optional Cloudflare proxy after explicit `full-strict` acknowledgement | Panel HTTPS, subscription delivery and ACME DNS-01 hostname (IPv4) |
+| AAAA | panel hostname `<panel-subdomain>.<apex>` | 300 | optional Cloudflare proxy after explicit `full-strict` acknowledgement | Panel HTTPS, subscription delivery and ACME DNS-01 hostname (IPv6) |
+
+Behavior verified by `TestDomainSetupCreatesFourPurposefulRecordsAndExplicitPanelSubdomain`
+and `TestSQLiteM17PanelSubdomainAndFirewallVerificationMigration`:
+
+- Panel subdomain may be any valid lowercase relative DNS subdomain under the
+  apex (`panel`, `panel.eu`, `a.b.c`); legacy 5-char labels remain valid.
+- Leaving `--panel-label` empty generates a random 5-char lowercase label with
+  DB + DNS collision checks.
+- Schema 17 (`0017_panel_subdomain_firewall_verification`) relaxes the legacy
+  length-5 SQLite/PostgreSQL constraint while preserving existing rows.
+- Every record result includes `hostname`, `type`, `content`, `proxied`,
+  `created`, `existing`, `purpose`, `verified`; output prints each record and
+  its state.
+- Idempotent re-run reuses/reuses certificate and mapping; records are upserted
+  without duplicates; conflicting existing content fails closed.
+- Missing IPv6 is explicitly reported (`DNS AAAA records: NOT CREATED ...`);
+  apex records can never be proxied (QUIC/UDP requirement).
+- Panel hostname and apex domain are kept separate; client subscriptions use
+  the apex domain for server/SNI and the panel hostname only for panel URL and
+  subscription route.
+
+Automated provider fixture coverage is PASS. A fresh real Cloudflare run and a
+real public-IPv6 AAAA creation were **NOT VERIFIED in this campaign** (see
+verdicts; real Cloudflare A/AAAA create/idempotency/conflict was verified in the
+earlier m14 campaign, and that capability is preserved).
+
+---
+
+## 3. Managed ports and firewall verification
+
+Managed rule groups synchronized from actual active/generated configs:
+`wizard-web`, `interface`, `hopping`. All unrelated desired rules in other
+groups are preserved. Conflicts fail closed without mutating rules.
+
+| Managed port | Protocol | Source | Rule group / action | Purpose |
+|---|---|---|---|---|
+| Panel HTTP (default 80, actual configured port) | TCP | installer/reconcile panel input | `wizard-web` / accept | Panel plain-HTTP listener and HTTP->HTTPS redirect (also ACME HTTP-01 if used) |
+| Panel HTTPS (default 443, actual configured port) | TCP | installer/reconcile panel input | `wizard-web` / accept | Panel HTTPS UI/API and public subscription delivery |
+| Agent gateway (default 8443) | TCP | installer/reconcile panel input | `wizard-web` / accept | Remote Agent mTLS gateway for node enrollment/management |
+| Interface listen UDP port | UDP | active/generated Instance config (`listen`) | `interface` / accept | Hysteria2 Interface inbound UDP listener |
+| Each hopping redirect port/range member | UDP | active applied hopping profile port set excluding base listen port | `hopping` / redirect -> base listen port | Port Hopping redirect for the Interface |
+| Traffic stats port (default 29031 etc.) | TCP loopback | Instance config | **not public / not managed** | Bound to `127.0.0.1` only; never exposed publicly |
+
+Per-port report fields (`GET /api/v1/firewall/reconciliation` and
+`POST /api/v1/firewall/reconcile`):
+
+- `role`, `protocol`, `port`, `port_end`, `instance_id`, `instance_name`,
+  `purpose`, `managed_rule_id`, `rule_group`, `action`, `redirect_to_port`.
+- `local_rule_status`: `pass | fail | not_verified | blocked` derived from
+  live Helper `verified_rules` (parsed from `nft list table inet h2mp`) compared
+  with the current desired plan and current rules. A stale success is invalid
+  after a failed apply or desired-rule mismatch.
+- `local_listener_status`: local TCP loopback probe for panel/Agent ports; UDP
+  bind probe for Interface ports; `not_verified` for hopping ports (multi-port
+  client testing required) and for remote servers observed from CP.
+- `provider_firewall_status`: always `blocked` because no VPS/network provider
+  firewall API is integrated.
+- `overall_status`: `fail` on conflict/rule/listener failure; `not_verified`
+  when local layers are unverified; `blocked` when local layers pass but
+  provider/network/external reachability cannot be proven. `pass` is never
+  claimed from a local rule alone.
+- Every hopping range is expanded to individual ports in the report. Hops
+  whose base port is also in the port set are not redirected (Core listens on
+  the base port directly).
+
+Additional firewall behavior:
+
+- Reconciliation/apply is scoped to the responsible server (`server_id`,
+  `*ForServer` service methods). Remote node tasks target that node's Agent;
+  panel ports are never copied to remote nodes; CP desired rows never claim
+  local verification.
+- Local helper persists the last desired `inet h2mp` script with digest and
+  restores it on startup when runtime nftables state is absent (reboot).
+- Snapshot/rollback applies/restores only `inet h2mp`; unrelated tables
+  (`ip`/`ip6`) are untouched.
+- Failed firewall apply is recorded honestly; `POST /api/v1/firewall/reconcile`
+  retries apply on the responsible Agent after failure and local rule reports
+  recover after successful apply.
+- Config apply automatically syncs `interface`/`hopping` desired rules and
+  queues firewall apply when a managed firewall layer already exists; hopping
+  apply/disable and config changes reconcile rules accordingly.
+
+Provider/network firewall limitation: **BLOCKED / NOT VERIFIED**. H2MP cannot
+create or verify VPS/cloud provider firewall rules or external reachability.
+The operator must open the listed TCP/UDP ports in the provider firewall and
+verify from an external client.
+
+---
+
+## 4. Interface parameters collected by first-run wizard
+
+Every field supported by `core.ConfigInput` plus hopping is collected in
+`OnboardingView.vue` with semantics/range/default/validation help; the Detail
+editor (`InstanceDetailView.vue`) covers the same fields plus explicit ECH key
+rotation.
+
+| Parameter | Values / range / default | Core/H2MP semantics and validation |
+|---|---|---|
+| Interface name | lowercase letters/digits/hyphens, max 32 | Fixed instance/unit naming; validated by API |
+| Listen address/UDP port | `host:port`, default `:443`, port 1-65535 | Host must be IP or empty; empty binds all interfaces |
+| SNI guard | `strict` (default) / `dns-san` / `disable` | Rendered as `tls.sniGuard`; strict safest; disable explicitly allowed |
+| TLS SANs | comma-separated DNS/IP, at least 1; defaults to apex domain | Normalized lowercase; trusted cert must cover all required SANs (including ECH public name); apex mapping enforces apex SAN |
+| Client CA PEM | optional mTLS | Saves client CA; subscriptions fail closed because client cert/key cannot be delivered |
+| ECH enabled | bool | Auto-generates X25519 ECH key when key empty; required cert SAN includes ECH public name |
+| ECH public name | DNS name, default apex domain | Lowercase, valid DNS labels, no scheme/port/trailing dot; outer SNI |
+| ECH config ID | -1 random / 0-255 | Optional; omitted when -1 |
+| ECH max name length | 0-255, default 0 | 0 unknown; padding hint |
+| ECH AEADs | `aes-128-gcm` (default), `aes-256-gcm`, `chacha20-poly1305` | Up to 3 unique; validated |
+| ECH key PEM | write-only optional | Never returned; `[REDACTED]` placeholder preserves existing; omitted/cleared rotates key; public ECHConfigList derived |
+| Auth type | `http` (platform-managed, default) / `password` / `userpass` | HTTP callback required for panel users/subscriptions; static password 8-256 chars; userpass 1-64 valid `user:pass` entries |
+| Traffic stats port | 1024-65535, default 29031/291xx | Always bound to `127.0.0.1` only; never public; stats secret redacted |
+| QUIC obfs type | `none` default / `salamander` / `gecko` | Passwords 8-256; Gecko experimental |
+| Obfs password | write-only, auto-generated when type selected and empty | Redacted; preserved with `[REDACTED]` on later edits |
+| Gecko min/max packet size | 1-2048, defaults 512/1200, require min<=max | Only valid for Gecko; Salamander rejects packet sizes |
+| Non-Brutal congestion | `bbr` (default) / `reno` | Client/server controller when not Brutal |
+| BBR profile | `conservative` / `standard` (default) / `aggressive` | Only valid for BBR; rejected for Reno |
+| Server upload limit (Mbps) | 0-100000, default 0 unset | Directional: server upload = client download; used by Brutal |
+| Server download limit (Mbps) | 0-100000, default 0 unset | Directional: server download = client upload |
+| Disable Brutal loss compensation | bool | Requires at least one bandwidth direction; rendered `disableLossCompensation` |
+| Ignore client bandwidth | bool | When true server uses configured congestion and subscriptions omit Brutal variants with explicit `brutal_ignored_by_server` exclusion |
+| Hopping enabled | bool | On create: create/apply hopping profile linked to Interface; reconciles every redirect port |
+| Hopping port set | comma ports/ranges `443,8443,2053-2096`; 1-65535; max 4096 unique | Base listen port served directly; redirects subtract base port |
+| Hop interval mode | `fixed` / `random` | Fixed `interval_seconds` 5-86400; random `min<=max` 5-86400 |
+| Hop interval seconds/min/max | defaults 5-86400 | Validated against Core udphop semantics |
+
+Legacy/modern compatibility: generic `api/v1` fields remain typed/validated in
+`core.ValidateConfigInput`; API redaction hides ECH key, obfs password, auth
+password/userpass, client CA, stats secret and HTTP callback credentials.
+
+---
+
+## 5. Dependency behavior (automatic)
+
+### ECH
+
+- Server generates/validates an X25519/HKDF-SHA256 `ECH KEYS` private PEM and
+  matching `ECH CONFIGS` public list. The private key is write-only and never
+  returned by API/diagnostics/subscription.
+- `RequiredCertificateSANs` includes ECH public name, so generated/trusted
+  certificate validation covers the outer name. Diagnostics expose ECH public
+  name, certificate coverage and DNS resolution.
+- Public ECHConfigList is exposed in redacted config metadata and diagnostics;
+  distributed in compatible subscription formats (see matrix).
+- Key rotation: Detail editor has explicit rotate checkbox (omits key_pem to
+  generate a new key); saving with omitted or changed key produces a new
+  public ECHConfigList; subscriptions converge to the new list after apply.
+- Real Core handshake: PASS with generated key/cert (outer public name) and
+  official Core client; wrong/rotated unrelated ECH config is rejected
+  fail-closed (negative scenario PASS).
+
+### QUIC obfuscation (Salamander / Gecko)
+
+- Selecting obfs auto-generates an 8+ char password if empty; password is
+  redacted and preserved via `[REDACTED]`.
+- Salamander renders `obfs.type=salamander` + password; Gecko adds validated
+  `minPacketSize`/`maxPacketSize` bounds (defaults 512/1200, max 2048).
+- Subscriptions embed matching type/password/bounds in every supported format;
+  URI carries type/password but not packet bounds (native formats carry bounds).
+- Real Core handshakes PASS for Salamander and Gecko(600-900); wrong obfs
+  password rejected fail-closed.
+
+### Non-Brutal congestion and BBR profiles
+
+- `bbr` with profile `conservative|standard|aggressive` or `reno`; Reno with
+  BBR profile is rejected at validation.
+- Subscriptions emit Cartesian variants: BBR standard/conservative/aggressive
+  across Xray/sing-box/Mihomo (plus hopping variant combinations when active);
+  Reno fallback is emitted only for Xray (sing-box/Mihomo exclude Reno with
+  explicit `reno_unsupported_by_core`). Legacy minimal formats explicitly
+  exclude BBR/Reno/Brutal selection.
+- Real Core handshakes PASS for BBR aggressive and Reno.
+
+### Brutal directional bandwidth
+
+- Directional semantics: **server upload = client download**, **server
+  download = client upload**.
+- Interface bandwidth is authoritative when both directions are configured:
+  subscription client hints are derived reversed (`client_up = server_down`,
+  `client_down = server_up`). If Interface bandwidth is absent, explicit access
+  profile template hints are used; rates are never guessed; if none are
+  available, Brutal variants are excluded with
+  `brutal_bandwidth_not_configured`.
+- When `ignore_client_bandwidth=true`, no Brutal variants are emitted and
+  diagnostics report `brutal_ignored_by_server`.
+- Native formats include explicit `brutalUp`/`brutalDown` (Xray),
+  `up_mbps`/`down_mbps` (sing-box), or `up`/`down` (Mihomo) only when
+  configured. Real Core handshake PASS for directional Brutal and for
+  ignore-client-bandwidth server falling back to configured BBR.
+
+### Port Hopping
+
+- API validates/normalizes arbitrary UDP port sets/ranges; create/apply
+  reserves allocation, removes previous hopping rules, creates redirect rules
+  (base listen port excluded), enqueues firewall apply on the responsible
+  Agent; disable deletes redirects/removes allocation.
+- Firewall report expands every hopping port individually; diagnostics report
+  active/inactive status and port set/interval.
+- Subscriptions include exact port set and fixed or random interval in native
+  formats; URI includes port set but cannot encode hop interval (documented
+  limitation/exclusion).
+- Real nftables helper relay test and isolated-netns official pinned Core
+  client/server hopping E2E PASS (including post-hop echo through redirect
+  table and rollback); no provider firewall claim is made.
+
+### TLS / SNI guard / certificates
+
+- SNI guard `strict` (default), `dns-san`, `disable` validated/rendered; SANs
+  normalized and checked; trusted certificates selected/applied automatically
+  covering required SANs including ECH public name.
+- Apex/panel separated certificates are validated against their exact hostname
+  before mapping commit; existing Instance configs are migrated to apex SAN +
+  trusted apex certificate with apply operation.
+- Negative real Core handshake with wrong SNI under `strict` rejected.
+
+---
+
+## 6. Subscription compatibility matrix
+
+Rendered from authoritative active Interface config + linked instances. Tested
+in `TestOnboardingFullInterfaceDependenciesSubscriptionsAndFirewall` with
+ECH+Gecko(600-900)+BBR aggressive+Brutal(server up=30/down=20 => client
+up=20/down=30)+hopping(20000-20002)+trusted certificate.
+
+| Format | ECH | Obfs (Salamander/Gecko) | Hopping port set | BBR variants/profiles | Reno | Brutal directional | Pin/trust behavior | Notes/exclusions |
+|---|---|---|---|---|---|---|---|---|
+| `uri` (legacy Hysteria2 URI) | not encodable; excluded/documented | yes (type + password; Gecko bounds not encodable) | yes port set; hop interval not encodable | excluded (legacy minimal) | excluded | excluded | pin supported | Explicit format diagnostics exclusions |
+| `clash` (legacy Clash proxies) | yes | yes | yes | excluded | excluded | excluded | trusted cert required (no pin) | Minimal per-instance proxy |
+| `singbox` (legacy sing-box) | yes (ECH CONFIGS PEM) | yes | yes | excluded | excluded | excluded | trusted cert required | Minimal outbound; no selector groups |
+| `json` (generic subscription JSON) | yes | yes | yes | yes | yes | yes | pin included when needed | Structured subscription metadata |
+| `xray` (complete config array) | yes (`echConfigList`) | yes incl. Gecko `packetSize` | yes (`remotePorts`) | yes 3 BBR profiles | yes Reno fallback | yes `brutalUp`/`brutalDown` | pin/trust handling | Deprecated `xray-fragment` alias inert for QUIC (explicit warning) |
+| `singbox-full` | yes | yes incl. min/max packet sizes | yes (`20000:20002`) | yes 3 BBR profiles | excluded (`reno_unsupported_by_core`) | yes `up_mbps`/`down_mbps` | SPKI/cert pin handling | Deprecated fragment alias inert; explicit diagnostics exclusion |
+| `mihomo` | yes (`ech-opts`) | yes incl. Gecko sizes | yes | yes 3 BBR profiles | excluded | yes `up`/`down` | fingerprint handling | Explicit limitation for missing Reno/loss-compensation toggle |
+
+Counts/exclusions verified in diagnostics response:
+`counts = {variants: 26, excluded: 10, formats: 9}` (includes aliases), no
+secret/ECH private key leakage; all compatible formats receive ECHConfigList
+or ECH CONFIGS PEM; URI excludes ECH; private `BEGIN ECH KEYS` never appears.
+Rotation converges subscriptions to new ECHConfigList; ignore-client-bandwidth
+removes Brutal variants and reports `brutal_ignored_by_server`.
+
+---
+
+## 7. Tests executed and actual results
+
+All commands were run in the current repository working tree after final code
+changes.
+
+### 7.1 Full Go suite and vet (Windows, Go 1.27.3)
+
+Command:
+```powershell
+go test ./... -count=1
+go vet ./...
+```
+
+Result: **PASS** — all test packages pass, including
+`cmd/h2mp-wizard`, `internal/api`, `internal/app`, `internal/helper`,
+`internal/store/migrations`, `internal/store/sqlite`, `internal/store/postgres`,
+`internal/cli`, `internal/install`, `internal/clientconfig`, `internal/core`,
+`internal/domain`, `internal/network`, `internal/web`.
+`go vet ./...` exit 0 with no output.
+
+> During an intermediate run one unrelated Windows-only file-lock test
+> `TestRemoteAgentProxyLongPollTimeoutFallsBackToShortPollAndRecovers`
+> flaked (`journal.json` in use); immediate rerun passed and a subsequent full
+> `go test ./...` passed cleanly.
+
+Targeted onboarding/API tests output:
+```text
+=== RUN   TestDomainSetupCreatesFourPurposefulRecordsAndExplicitPanelSubdomain
+--- PASS: TestDomainSetupCreatesFourPurposefulRecordsAndExplicitPanelSubdomain
+=== RUN   TestFirewallReconcileReportsEveryPortAndHonorsResponsibleNode
+--- PASS: TestFirewallReconcileReportsEveryPortAndHonorsResponsibleNode
+=== RUN   TestOnboardingFullInterfaceDependenciesSubscriptionsAndFirewall
+--- PASS: TestOnboardingFullInterfaceDependenciesSubscriptionsAndFirewall
+=== RUN   TestMultiInterfaceConfigChangeIdempotencyHoppingDisableAndFailureRecovery
+--- PASS: TestMultiInterfaceConfigChangeIdempotencyHoppingDisableAndFailureRecovery
+PASS
+```
+
+New/updated focused tests cover:
+
+- `TestPanelSubdomainValidationAndMappingSeparation` (domain validation/mapping).
+- `TestSQLiteM17PanelSubdomainAndFirewallVerificationMigration` (schema 17
+  upgrade, legacy row preserved, arbitrary panel subdomain accepted, firewall
+  verification JSON default).
+- `TestSNIGuardDisableECHCertificateSANsAndKeyRotation` (SNI disable, ECH
+  public name in SANs, redaction, key rotation changes ECHConfigList).
+- `TestParseObservedRulesExtractsTypedLiveRulesOnly` (live nft rule parser).
+- `TestParseWizardAllInOneLegacyAliasAndDomainFlags` (legacy alias preserved,
+  apex/panel/ipv4/ipv6/proxied parsing).
+- `TestFirewallReconcileReportsEveryPortAndHonorsResponsibleNode` (every panel/
+  interface/hopping port report, conflict fail-closed, remote node ownership,
+  no CP verification claim, no panel ports copied to node).
+- `TestOnboardingFullInterfaceDependenciesSubscriptionsAndFirewall` (full form
+  config, ECH/Gecko/BRR/Brutal/hopping/firewall/subscriptions counts,
+  ECH rotation, ignoreClientBandwidth).
+- `TestMultiInterfaceConfigChangeIdempotencyHoppingDisableAndFailureRecovery`
+  (multi-Interface, port move removes old rule, idempotent reconcile no task,
+  hopping individual ports/disable removal, failed apply FAIL + reconcile retry
+  recovery).
+- Frontend Vitest suite and build (below).
+
+### 7.2 Frontend validation (Windows, Node 26.13.0 / npm 11.20.0)
+
+Commands and outputs:
+```text
+npm run typecheck  -> PASS (vue-tsc --noEmit)
+npm run lint       -> PASS (eslint . --max-warnings=0)
+npm test           -> PASS (7 files, 26 tests)
+npm run build      -> PASS (vite production build into internal/web/dist)
+```
+
+### 7.3 Real nftables tests (WSL2 Ubuntu 24.04, unprivileged `unshare -Urn`, nftables 1.0.9)
+
+Commands:
+```bash
+wsl.exe -e bash -n /mnt/d/Project/hy/install.sh
+wsl.exe -e bash /mnt/c/Users/X/AppData/Local/Temp/opencode/run_root_fw_tests.sh
+```
+The script runs `go test ./internal/helper -run 'TestRootFirewallApplyObserveVerifiedRulesAndRestoreAfterReboot|TestM10RootFirewallPortRangePreservesUnrelated|TestRootNftablesSnapshotApplyRollbackPreservesUnrelated|TestDesiredFirewallPersistLoadAndTamperDetection' -count=1 -v`
+inside an isolated user+net namespace as mapped root.
+
+Actual output:
+```text
+=== RUN   TestDesiredFirewallPersistLoadAndTamperDetection
+--- PASS: TestDesiredFirewallPersistLoadAndTamperDetection (0.06s)
+=== RUN   TestRootFirewallApplyObserveVerifiedRulesAndRestoreAfterReboot
+--- PASS: TestRootFirewallApplyObserveVerifiedRulesAndRestoreAfterReboot (0.85s)
+=== RUN   TestM10RootFirewallPortRangePreservesUnrelated
+--- PASS: TestM10RootFirewallPortRangePreservesUnrelated (0.55s)
+=== RUN   TestRootNftablesSnapshotApplyRollbackPreservesUnrelated
+--- PASS: TestRootNftablesSnapshotApplyRollbackPreservesUnrelated (0.80s)
+PASS
+ok  	h2mp.local/h2mp/internal/helper	2.560s
+```
+`bash -n install.sh` exit 0 (no syntax errors).
+
+### 7.4 Real pinned Core handshake matrix (WSL2, pinned `dist/hysteria-linux-amd64`)
+
+Command:
+```bash
+H2MP_CORE_INTEGRATION=1 H2MP_CORE_INTEGRATION_BIN=/mnt/d/Project/hy/implementation/dist/hysteria-linux-amd64 \
+  go test ./internal/helper -run '^TestOnboardingRealCoreHandshakeMatrix$' -count=1 -v
+```
+
+Actual output:
+```text
+=== RUN   TestOnboardingRealCoreHandshakeMatrix
+--- PASS: TestOnboardingRealCoreHandshakeMatrix (13.16s)
+    --- PASS: .../ech-salamander-bbr-aggressive (2.17s)
+    --- PASS: .../gecko-reno (1.36s)
+    --- PASS: .../brutal-directional-bbr-standard (1.05s)
+    --- PASS: .../ignore-client-bandwidth-falls-back-to-bbr (1.02s)
+    --- PASS: .../ech-wrong-config-rejected (0.86s)
+    --- PASS: .../strict-sni-wrong-sni-rejected (0.88s)
+    --- PASS: .../wrong-obfs-password-rejected (5.80s)
+PASS
+ok  	h2mp.local/h2mp/internal/helper	13.259s
+```
+
+Additional real pinned Core telemetry/limits integration:
+```text
+=== RUN   TestM14RealCoreTelemetryLimitsAndLiveMonitoring
+--- PASS: TestM14RealCoreTelemetryLimitsAndLiveMonitoring (6.34s)
+PASS
+ok  	h2mp.local/h2mp/internal/helper	6.383s
+```
+
+### 7.5 Real nftables + pinned Core Port Hopping E2E (two isolated netns)
+
+Command script uses `unshare -Urnm` with private `/run`, two network namespaces
+(`m10srv` / `m10cli`), veth pair `10.99.0.1/24`/`10.99.0.2/24`, official pinned
+Core server in server ns, Helper `OpFirewallApply` range redirect
+`20000-20010 -> :24443`, official pinned Core client in client ns, echo before
+and after hop interval, and rollback. Actual output:
+```text
+=== RUN   TestM10CoreHoppingE2E
+--- PASS: TestM10CoreHoppingE2E (6.83s)
+PASS
+ok  	h2mp.local/h2mp/internal/helper	6.874s
+```
+This runs the unmodified pinned Core v2.14.1 (hash/size re-checked above).
+
+---
+
+## 8. Criterion verdicts
+
+Verdict legend: **PASS** = implemented and verified with automation/real tool
+output in this campaign; **BLOCKED** = cannot be automated/verified in this
+environment and requires external/provider action; **NOT VERIFIED** = no
+live/manual run performed in this campaign; **FAIL** = criterion failed.
+
+| # | Criterion | Verdict | Evidence / reason |
+|---:|---|---|---|
+| 1 | Installer asks only profile-specific inputs; panel modes ask apex domain + panel subdomain; Cloudflare token via secure credential step | PASS | `install.sh` code + `bash -n` + wizard flag tests; token 0600 file on fd 3; live interactive tty run NOT VERIFIED |
+| 2 | Remote Node asks no panel domain; enrolls via CP URL/token | PASS (implementation) / NOT VERIFIED (live VPS enrollment) | `install.sh` node branch + `h2mp-wizard enroll --node-side` tests; no fresh VPS run this campaign |
+| 3 | Automatically create/verify four required DNS records, purpose per record, separate apex/panel, idempotent/retryable, correct proxy/TTL, no manual DNS | PASS (automation tests) / NOT VERIFIED (fresh real Cloudflare + public IPv6 AAAA) | API/domain tests pass; real Cloudflare retained from prior campaign; IPv6 AAAA creation not run |
+| 4 | Auto-configure every required TCP/UDP port from generated config; manage H2MP firewall; detect conflicts; preserve unrelated; idempotent; verify each port; reconcile after reboot/config changes; report every port individually; created rule != open port | PASS (local/real nftables + API) | nftables root tests, restore/reboot test, API multi-interface/config change/failure recovery/conflict tests; per-port report never claims PASS overall |
+| 5 | Provider/network firewall automation or honest limitation | BLOCKED | No provider firewall API integrated; every port reports `provider_firewall=blocked` + manual action; external reachability NOT VERIFIED |
+| 6 | First-run Interface wizard collects all fields with semantics/ranges/defaults/validation/UI explanations | PASS (code/typecheck/lint/build) / NOT VERIFIED (browser click-through) | Full form audit in section 4; UI compiles/lints/tests; no Playwright/browser run this campaign |
+| 7 | ECH dependencies automatic (key/cert/DNS/ECHConfigList/client distribution/rotation/real handshake) | PASS | API rotation test, config redaction, subscription distribution, real Core positive/negative handshakes |
+| 8 | Gecko/Salamander server+client passwords/constraints and handshakes | PASS | Validation tests, subscription format checks, real Core handshakes, wrong obfs rejection |
+| 9 | Non-Brutal congestion BBR/Reno + BBR profiles | PASS | Validation/native variants, real Core BBR aggressive + Reno handshakes |
+| 10 | Brutal directional bandwidth semantics and no Brutal variants when server ignores client bandwidth | PASS | API test asserts client hints reversed from Interface bandwidth (20 up / 30 down from server 30 up / 20 down), ignore=true suppression + diagnostic exclusion; real Core directional/ignore handshakes |
+| 11 | Port Hopping server profile + client port set + all firewall layers + real multi-port connectivity + verify every port | PASS (local/real); NOT VERIFIED (external VPS) | Real two-netns pinned Core E2E, real nftables relay/restore, API per-port individual report/hopping apply-disable; provider layer remains blocked |
+| 12 | TLS/SNI guard certificates/SANs/behavior | PASS | SNI guard strict/dns-san/disable validation/render tests, ECH public name SAN coverage, real wrong-SNI rejection |
+| 13 | Interface config authoritative; subscription generation compatible + Cartesian variants + counts/exclusions, no silent omission | PASS | API subscription/diagnostics test covers 7 formats + 9 counted incl. aliases, 26 variants/10 exclusions, secret/key leak checks |
+| 14 | Modes: Standalone / Control Plane only / Remote Node; Standalone vs All-in-one inspection; remove All-in-one from user-facing menu while preserving stored values | PASS | Wizard test preserves legacy label; install.sh menu shows 3 profiles, choice 4 maps alias; control-plane BLOCKED / remote ownership tests |
+| 15 | Mode-aware inputs/DNS/TLS/firewall/onboarding/feature ownership; mandatory independent automation and tests for every mode; multi-node/multi-Interface | PASS (automation) / NOT VERIFIED (simultaneous live multi-node VPS) | API tests for remote ownership/no CP claim, multi-Interface lifecycle; code paths for modes; no live multi-VPS run |
+| 16 | E2E fresh install -> domain -> panel subdomain -> Cloudflare -> DNS/TLS/firewall -> login -> wizard -> client/subscription -> connect; no manual DNS/firewall/ECH/obfs/hopping/SSH in normal onboarding | NOT VERIFIED (fresh live VPS end-to-end) | Individual components verified; no clean live VPS run performed in this campaign (existing test VPS not clean/current) |
+| 17 | Reboot persistence | PASS (simulated reboot real nftables) / NOT VERIFIED (full host reboot) | Helper startup restore re-applies persisted desired table and observation returns 4 verified rules; earlier campaign had live VPS reboot evidence |
+| 18 | Idempotent re-run | PASS | Domain mapping/DNS upsert/API idempotent reconcile no-task/helper repeated apply tests |
+| 19 | Failure recovery/rollback | PASS | Failed apply reported FAIL per port, reconcile retries apply and recovers; real nftables snapshot rollback preserves unrelated tables; existing Core config rollback tests pass |
+| 20 | Pinned Hysteria Core not upgraded | PASS | File SHA-256/size match pinned values; config references v2.14.1 |
+| 21 | Full test suite / vet / frontend gates | PASS | `go test ./... -count=1`, `go vet ./...`, typecheck/lint/26 tests/build |
+
+---
+
+## 9. Remaining manual actions (with reasons)
+
+1. **Open provider/network firewall ports** listed in the per-port report
+   (panel TCP 80/443, Agent gateway TCP 8443, each Interface UDP listen port,
+   each hopping redirect port) in the VPS/cloud provider firewall or upstream
+   network firewall, and verify from an external client. Reason: no provider
+   firewall API is integrated and the server cannot prove provider/external
+   reachability.
+2. **Fresh live multi-mode VPS acceptance** (Standalone, Control Plane only,
+   Remote Node) using `install.sh` with real Cloudflare DNS/Let's Encrypt
+   (staging/production as owner chooses), including a host with real public IPv6
+   to exercise AAAA creation and a remote node enrollment. Reason: no clean
+   live VPS run was performed in this campaign; existing `109.248.162.57` host
+   had an unrelated accounting-gap history and schema/version state that should
+   not be treated as a clean fresh-install fixture.
+3. **Real public-IPv6 AAAA verification**: run installer on a dual-stack host
+   and confirm both apex and panel AAAA records created/verified; on IPv4-only
+   hosts the wizard intentionally reports `DNS AAAA records: NOT CREATED`.
+4. **Browser/GUI click-through** of the 7-step onboarding wizard, real
+   third-party client import (v2rayN/Clash Verge/Hiddify/Karing/mobile) and
+   owner GUI acceptance. Reason: this campaign validated UI compilation/lint/
+   Vitest and generated config structure/real Core handshakes, not third-party
+   GUI execution.
+5. **Provider DNS beyond Cloudflare** and production signing ceremony/trust
+   root distribution remain out of scope/owner-controlled. Release bundles are
+   campaign-signed pre-releases unless owner completes
+   `implementation/docs/release-ceremony.md`.
+
+---
+
+## 10. Reference files changed
+
+- Installer/wizard: `install.sh`, `implementation/cmd/h2mp-wizard/{install,client,state,main}.go`, related tests.
+- Core/TLS/ECH: `implementation/internal/core/{config,document,ech}.go`, tests.
+- Domain/migrations: `implementation/internal/domain/domains.go`, `implementation/internal/store/migrations/{sqlite,postgres}/0017_panel_subdomain_firewall_verification.sql`, SQLite/Postgres repositories, `m0017_migration_test.go`.
+- Firewall/network: `implementation/internal/app/{firewall_reconcile.go,firewall.go,hopping.go,instances.go}`, `implementation/internal/helper/firewall_linux.go`, `implementation/internal/network/firewall.go`, `implementation/internal/agent/m10_network.go`, API handlers/routes.
+- Subscriptions/client config: `implementation/internal/clientconfig/{render.go,variants.go,native.go}`, `implementation/internal/app/{subscriptions.go,diagnostics.go,domains.go}`.
+- Web UI: `implementation/web/src/views/{OnboardingView.vue,InstanceDetailView.vue}`, `implementation/web/src/api/types.ts`, rebuilt `implementation/internal/web/dist/`.
+- Docs/release: `README.md`, `implementation/docs/{installer-wizard.md,first-run-setup.md,standalone-installation.md,release-notes-m13.md}`, `research/installer-and-onboarding-automation-report.md`.

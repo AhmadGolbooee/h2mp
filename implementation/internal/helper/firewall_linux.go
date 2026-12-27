@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"h2mp.local/h2mp/internal/network"
 )
 
 type firewallSnapshot struct {
@@ -93,6 +95,7 @@ func (s *Server) firewall(ctx context.Context, op string, rawParams any) (any, *
 		plan["snapshot_id"] = before.ID
 		plan["present"] = after.Present
 		plan["after_sha256"] = after.SHA256
+		plan["verified_rules"] = network.ParseObservedRules(after.Content)
 		return plan, nil
 	case OpFirewallObserve:
 		if len(params) != 0 {
@@ -102,7 +105,7 @@ func (s *Server) firewall(ctx context.Context, op string, rawParams any) (any, *
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"present": observed.Present, "sha256": observed.SHA256, "observed_at": observed.CreatedAt}, nil
+		return map[string]any{"present": observed.Present, "sha256": observed.SHA256, "observed_at": observed.CreatedAt, "verified_rules": network.ParseObservedRules(observed.Content)}, nil
 	case OpFirewallRollback:
 		var rp rollbackParams
 		if paramErr := decodeParams(rawParams, &rp); paramErr != nil || !validateSnapshotID(rp.SnapshotID) {

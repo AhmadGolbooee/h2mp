@@ -322,6 +322,7 @@ func (h *Handler) handleRenewCertificate(w http.ResponseWriter, r *http.Request)
 // --- firewall ---
 
 type firewallRuleRequest struct {
+	ServerID       *string  `json:"server_id"`
 	InstanceID     *string  `json:"instance_id"`
 	RuleGroup      string   `json:"rule_group"`
 	Description    string   `json:"description"`
@@ -337,16 +338,30 @@ type firewallRuleRequest struct {
 }
 
 type firewallConfirmRequest struct {
-	Confirm bool `json:"confirm"`
+	ServerID *string `json:"server_id"`
+	Confirm  bool    `json:"confirm"`
 }
 
 type firewallRollbackRequest struct {
-	SnapshotID string `json:"snapshot_id"`
-	Confirm    bool   `json:"confirm"`
+	ServerID   *string `json:"server_id"`
+	SnapshotID string  `json:"snapshot_id"`
+	Confirm    bool    `json:"confirm"`
+}
+
+func parseOptionalServerID(raw string) (*domain.ID, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	id, err := domain.ParseID(raw)
+	if err != nil {
+		return nil, domain.ValidationError("server_id", "invalid server id")
+	}
+	return &id, nil
 }
 
 func (h *Handler) handleListFirewallRules(w http.ResponseWriter, r *http.Request) {
-	if err := rejectUnknownQuery(r, "limit"); err != nil {
+	if err := rejectUnknownQuery(r, "limit", "server_id"); err != nil {
 		h.writeProblem(w, r, err)
 		return
 	}
@@ -355,7 +370,12 @@ func (h *Handler) handleListFirewallRules(w http.ResponseWriter, r *http.Request
 		h.writeProblem(w, r, err)
 		return
 	}
-	items, err := h.svc.ListFirewallRules(r.Context(), principalFromContext(r.Context()), limit)
+	serverID, err := parseOptionalServerID(r.URL.Query().Get("server_id"))
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	items, err := h.svc.ListFirewallRulesForServer(r.Context(), principalFromContext(r.Context()), serverID, limit)
 	if err != nil {
 		h.writeProblem(w, r, err)
 		return
@@ -384,7 +404,7 @@ func (h *Handler) handleGetFirewallRule(w http.ResponseWriter, r *http.Request) 
 
 func firewallInput(req firewallRuleRequest) app.FirewallRuleInput {
 	return app.FirewallRuleInput{
-		InstanceID: req.InstanceID, RuleGroup: req.RuleGroup, Description: req.Description, Priority: req.Priority,
+		ServerID: req.ServerID, InstanceID: req.InstanceID, RuleGroup: req.RuleGroup, Description: req.Description, Priority: req.Priority,
 		Family: req.Family, Protocol: req.Protocol, PortStart: req.PortStart, PortEnd: req.PortEnd, Action: req.Action,
 		SourceCIDRs: req.SourceCIDRs, RedirectToPort: req.RedirectToPort, Enabled: req.Enabled,
 	}
@@ -438,7 +458,16 @@ func (h *Handler) handleDeleteFirewallRule(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *Handler) handleFirewallPlan(w http.ResponseWriter, r *http.Request) {
-	view, err := h.svc.PlanFirewall(r.Context(), principalFromContext(r.Context()))
+	if err := rejectUnknownQuery(r, "server_id"); err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	serverID, err := parseOptionalServerID(r.URL.Query().Get("server_id"))
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	view, err := h.svc.PlanFirewallForServer(r.Context(), principalFromContext(r.Context()), serverID)
 	if err != nil {
 		h.writeProblem(w, r, err)
 		return
@@ -452,7 +481,16 @@ func (h *Handler) handleFirewallObserve(w http.ResponseWriter, r *http.Request) 
 		h.writeProblem(w, r, err)
 		return
 	}
-	task, err := h.svc.ObserveFirewall(r.Context(), principalFromContext(r.Context()))
+	var serverID *domain.ID
+	if req.ServerID != nil {
+		parsed, err := parseOptionalServerID(*req.ServerID)
+		if err != nil {
+			h.writeProblem(w, r, err)
+			return
+		}
+		serverID = parsed
+	}
+	task, err := h.svc.ObserveFirewallForServer(r.Context(), principalFromContext(r.Context()), serverID)
 	if err != nil {
 		h.writeProblem(w, r, err)
 		return
@@ -470,7 +508,16 @@ func (h *Handler) handleFirewallApply(w http.ResponseWriter, r *http.Request) {
 		h.writeProblem(w, r, domain.ValidationError("confirm", "explicit confirmation is required"))
 		return
 	}
-	task, err := h.svc.ApplyFirewall(r.Context(), principalFromContext(r.Context()), nil, headerIdempotencyKey(r))
+	var serverID *domain.ID
+	if req.ServerID != nil {
+		parsed, err := parseOptionalServerID(*req.ServerID)
+		if err != nil {
+			h.writeProblem(w, r, err)
+			return
+		}
+		serverID = parsed
+	}
+	task, err := h.svc.ApplyFirewallForServer(r.Context(), principalFromContext(r.Context()), serverID, nil, headerIdempotencyKey(r))
 	if err != nil {
 		h.writeProblem(w, r, err)
 		return
@@ -488,12 +535,73 @@ func (h *Handler) handleFirewallRollback(w http.ResponseWriter, r *http.Request)
 		h.writeProblem(w, r, domain.ValidationError("confirm", "explicit confirmation is required"))
 		return
 	}
-	task, err := h.svc.RollbackFirewall(r.Context(), principalFromContext(r.Context()), req.SnapshotID)
+	var serverID *domain.ID
+	if req.ServerID != nil {
+		parsed, err := parseOptionalServerID(*req.ServerID)
+		if err != nil {
+			h.writeProblem(w, r, err)
+			return
+		}
+		serverID = parsed
+	}
+	task, err := h.svc.RollbackFirewallForServer(r.Context(), principalFromContext(r.Context()), serverID, req.SnapshotID)
 	if err != nil {
 		h.writeProblem(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, operationAccepted(task))
+}
+
+type firewallReconcileRequest struct {
+	ServerID         string `json:"server_id"`
+	PanelHTTPPort    int    `json:"panel_http_port"`
+	PanelHTTPSPort   int    `json:"panel_https_port"`
+	AgentGatewayPort int    `json:"agent_gateway_port"`
+	IncludePanel     bool   `json:"include_panel"`
+	Confirm          bool   `json:"confirm"`
+}
+
+func (h *Handler) handleFirewallReconcile(w http.ResponseWriter, r *http.Request) {
+	var req firewallReconcileRequest
+	if err := decodeJSON(r, &req, true); err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	if !req.Confirm {
+		h.writeProblem(w, r, domain.ValidationError("confirm", "explicit confirmation is required"))
+		return
+	}
+	result, err := h.svc.ReconcileFirewall(r.Context(), principalFromContext(r.Context()), app.FirewallReconcileInput{
+		ServerID: req.ServerID, PanelHTTPPort: req.PanelHTTPPort, PanelHTTPSPort: req.PanelHTTPSPort,
+		AgentGatewayPort: req.AgentGatewayPort, IncludePanel: req.IncludePanel,
+	}, headerIdempotencyKey(r))
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	status := http.StatusOK
+	if result.Task != nil {
+		status = http.StatusAccepted
+	}
+	writeJSON(w, status, result)
+}
+
+func (h *Handler) handleFirewallReconciliationReport(w http.ResponseWriter, r *http.Request) {
+	if err := rejectUnknownQuery(r, "server_id"); err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	serverID, err := parseOptionalServerID(r.URL.Query().Get("server_id"))
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	report, err := h.svc.FirewallPortReportForServer(r.Context(), principalFromContext(r.Context()), serverID)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
 }
 
 // --- ports ---

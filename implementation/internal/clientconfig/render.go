@@ -41,6 +41,13 @@ type Instance struct {
 	// IgnoreClientBandwidth mirrors the server setting: when true, client
 	// bandwidth hints are ignored and Brutal variants are omitted.
 	IgnoreClientBandwidth bool `json:"ignore_client_bandwidth,omitempty"`
+	// ServerBandwidthUpMbps/ServerBandwidthDownMbps mirror the Interface's
+	// Brutal limits. Directional semantics: server upload = client download;
+	// server download = client upload. When both are set, the subscription
+	// derives explicit client Brutal hints automatically (reversed) so the
+	// Interface configuration stays authoritative.
+	ServerBandwidthUpMbps   int `json:"server_bandwidth_up_mbps,omitempty"`
+	ServerBandwidthDownMbps int `json:"server_bandwidth_down_mbps,omitempty"`
 	// RequiresClientCert mirrors server tls.clientCA (mTLS). Subscriptions do
 	// not carry client certificates/keys, so rendering fails closed.
 	RequiresClientCert bool `json:"requires_client_cert,omitempty"`
@@ -234,6 +241,7 @@ type renderedServer struct {
 	IgnoreClientBandwidth bool
 	BandwidthUpMbps       int
 	BandwidthDownMbps     int
+	BandwidthSource       string
 	CertFingerprint       string
 	CertPublicKeySHA256   string
 	ECHConfigList         string
@@ -402,12 +410,26 @@ func (in Input) buildServers(requireCredential bool) ([]renderedServer, error) {
 				return nil, fmt.Errorf("instance %s has an invalid ECH config list", inst.Name)
 			}
 		}
+		// Client bandwidth hints: the Interface's server bandwidth is
+		// authoritative when both directions are configured (server upload ->
+		// client download, server download -> client upload). Otherwise fall
+		// back to explicit profile template hints; rates are never guessed.
+		clientUp, clientDown := in.Template.BandwidthUpMbps, in.Template.BandwidthDownMbps
+		bandwidthSource := ""
+		if clientUp > 0 && clientDown > 0 {
+			bandwidthSource = "access_profile_template"
+		}
+		if inst.ServerBandwidthUpMbps > 0 && inst.ServerBandwidthDownMbps > 0 {
+			clientUp = inst.ServerBandwidthDownMbps
+			clientDown = inst.ServerBandwidthUpMbps
+			bandwidthSource = "server_config"
+		}
 		out = append(out, renderedServer{
 			ID: inst.ID, Name: name, Host: host, Port: inst.Port, SNI: sni, ALPN: append([]string(nil), alpn...),
 			Pin: pin, Auth: auth, User: user, Secret: secret, AuthKind: in.CredentialKind,
 			ObfsType: obfsType, ObfsPassword: inst.ObfsPassword, ObfsMinPacketSize: obfsMin, ObfsMaxPacketSize: obfsMax,
 			IgnoreClientBandwidth: inst.IgnoreClientBandwidth,
-			BandwidthUpMbps:       in.Template.BandwidthUpMbps, BandwidthDownMbps: in.Template.BandwidthDownMbps,
+			BandwidthUpMbps:       clientUp, BandwidthDownMbps: clientDown, BandwidthSource: bandwidthSource,
 			CertFingerprint: inst.CertificateFingerprint, CertPublicKeySHA256: inst.CertificatePublicKeySHA256,
 			ECHConfigList: echList, RequiresClientCert: inst.RequiresClientCert,
 			HopSet: hopSet, HopFixed: inst.HopIntervalSeconds,
@@ -518,6 +540,11 @@ func renderClash(servers []renderedServer) []byte {
 			}
 		}
 		b.WriteString("    skip-cert-verify: false\n")
+		if s.ECHConfigList != "" {
+			b.WriteString("    ech-opts:\n")
+			b.WriteString("      enable: true\n")
+			b.WriteString("      config: " + yamlString(s.ECHConfigList) + "\n")
+		}
 		b.WriteString("    alpn:\n")
 		for _, a := range s.ALPN {
 			b.WriteString("      - " + yamlString(a) + "\n")
@@ -536,6 +563,13 @@ func renderSingBox(servers []renderedServer) ([]byte, error) {
 			"server_name": s.SNI,
 			"insecure":    false,
 			"alpn":        s.ALPN,
+		}
+		if s.ECHConfigList != "" {
+			lines, err := echConfigPEMLines(s.ECHConfigList)
+			if err != nil {
+				return nil, err
+			}
+			tls["ech"] = map[string]any{"enabled": true, "config": lines}
 		}
 		outbound := map[string]any{
 			"type": "hysteria2", "tag": s.Name, "server": s.Host,
@@ -596,6 +630,9 @@ func renderJSON(in Input, servers []renderedServer) ([]byte, error) {
 		tls := map[string]any{"sni": s.SNI, "insecure": false, "alpn": s.ALPN}
 		if s.Pin != "" {
 			tls["pin_sha256"] = s.Pin
+		}
+		if s.ECHConfigList != "" {
+			tls["ech_config_list"] = s.ECHConfigList
 		}
 		item := serverJSON{
 			Name: s.Name, Type: "hysteria2", Server: s.Host, Port: s.Port, Auth: s.Auth, URI: uriForServer(s), TLS: tls,

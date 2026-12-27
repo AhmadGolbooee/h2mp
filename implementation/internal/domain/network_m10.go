@@ -135,16 +135,28 @@ type FirewallRule struct {
 	UpdatedAt         time.Time `json:"updated_at"`
 }
 
+// FirewallVerifiedRule is one bounded rule actually observed in the
+// H2MP-owned inet h2mp table. It is derived from the Helper's live nftables
+// read-back and is never fabricated from desired rows.
+type FirewallVerifiedRule struct {
+	Protocol       string `json:"protocol"`
+	PortStart      int    `json:"port_start"`
+	PortEnd        int    `json:"port_end"`
+	Action         string `json:"action"`
+	RedirectToPort int    `json:"redirect_to_port,omitempty"`
+}
+
 // FirewallState is the last observed actual inet h2mp state for a server.
 type FirewallState struct {
-	ServerID      ID         `json:"server_id"`
-	TenantID      ID         `json:"tenant_id"`
-	TablePresent  bool       `json:"table_present"`
-	ActualSHA256  string     `json:"actual_sha256"`
-	DesiredSHA256 string     `json:"desired_sha256,omitempty"`
-	ObservedAt    *time.Time `json:"observed_at,omitempty"`
-	Source        string     `json:"source"`
-	LastError     string     `json:"last_error,omitempty"`
+	ServerID      ID                    `json:"server_id"`
+	TenantID      ID                    `json:"tenant_id"`
+	TablePresent  bool                  `json:"table_present"`
+	ActualSHA256  string                `json:"actual_sha256"`
+	DesiredSHA256 string                `json:"desired_sha256,omitempty"`
+	ObservedAt    *time.Time            `json:"observed_at,omitempty"`
+	Source        string                `json:"source"`
+	LastError     string                `json:"last_error,omitempty"`
+	Verification  []FirewallVerifiedRule `json:"verification,omitempty"`
 }
 
 // PortAllocation is the generalized M10 view over the existing

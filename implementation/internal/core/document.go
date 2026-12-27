@@ -57,15 +57,16 @@ func GenerateConfigDocumentWithOptions(input ConfigInput, instanceName string, n
 	if len(statsSecret) != statsSecretHexLength || !isLowerHex(statsSecret) {
 		return out, errors.New("core: invalid stats secret")
 	}
+	requiredSANs := RequiredCertificateSANs(input)
 	var cert CertificateMaterial
 	if certMaterial == nil {
-		generated, err := GenerateSelfSigned(input.TLS.SANs, now)
+		generated, err := GenerateSelfSigned(requiredSANs, now)
 		if err != nil {
 			return out, err
 		}
 		cert = generated
 	} else {
-		info, err := ValidateCertificateBundle(certMaterial.CertPEM, certMaterial.KeyPEM, certMaterial.FingerprintSHA256, input.TLS.SANs, now)
+		info, err := ValidateCertificateBundle(certMaterial.CertPEM, certMaterial.KeyPEM, certMaterial.FingerprintSHA256, requiredSANs, now)
 		if err != nil {
 			return out, err
 		}
@@ -108,7 +109,7 @@ func ParseConfigDocument(data []byte, now time.Time) (ConfigDocument, error) {
 	if yamlConfig != doc.ConfigYAML || SHA256Hex([]byte(yamlConfig)) != doc.ConfigSHA256 {
 		return doc, errors.New("core: config document integrity mismatch")
 	}
-	if _, err := ValidateCertificateBundle(doc.Certificate.CertPEM, doc.Certificate.KeyPEM, doc.Certificate.FingerprintSHA256, doc.Input.TLS.SANs, now); err != nil {
+	if _, err := ValidateCertificateBundle(doc.Certificate.CertPEM, doc.Certificate.KeyPEM, doc.Certificate.FingerprintSHA256, RequiredCertificateSANs(doc.Input), now); err != nil {
 		return doc, err
 	}
 	return doc, nil

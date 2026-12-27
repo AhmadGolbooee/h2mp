@@ -7,6 +7,7 @@ import (
 
 	"h2mp.local/h2mp/internal/agentproto"
 	"h2mp.local/h2mp/internal/helper"
+	"h2mp.local/h2mp/internal/network"
 	"h2mp.local/h2mp/internal/ops"
 )
 
@@ -18,9 +19,10 @@ func (rt *Runtime) executeNetworkTask(ctx context.Context, a agentproto.Assignme
 	switch a.Type {
 	case ops.TaskFirewallObserve:
 		var out struct {
-			Present    bool      `json:"present"`
-			SHA256     string    `json:"sha256"`
-			ObservedAt time.Time `json:"observed_at"`
+			Present       bool                  `json:"present"`
+			SHA256        string                `json:"sha256"`
+			ObservedAt    time.Time             `json:"observed_at"`
+			VerifiedRules []network.VerifiedRule `json:"verified_rules"`
 		}
 		oc := rt.callHelperStep(ctx, a.TaskID, a.Attempt, &step, helper.OpFirewallObserve, map[string]any{}, &out)
 		if !oc.success() {
@@ -29,7 +31,11 @@ func (rt *Runtime) executeNetworkTask(ctx context.Context, a agentproto.Assignme
 		if len(out.SHA256) != 64 {
 			return failureOutcome(agentproto.ErrorClassPermanent, "helper_protocol_error", "malformed firewall observe result")
 		}
-		payload, _ := json.Marshal(map[string]any{"present": out.Present, "sha256": out.SHA256, "observed_at": out.ObservedAt.UTC().Format(time.RFC3339Nano)})
+		payload, _ := json.Marshal(map[string]any{
+			"present": out.Present, "sha256": out.SHA256,
+			"observed_at": out.ObservedAt.UTC().Format(time.RFC3339Nano),
+			"verified_rules": out.VerifiedRules,
+		})
 		return executionOutcome{Result: payload}
 	case ops.TaskFirewallApply:
 		var p ops.FirewallApplyParams
@@ -37,13 +43,14 @@ func (rt *Runtime) executeNetworkTask(ctx context.Context, a agentproto.Assignme
 			return failureOutcome(agentproto.ErrorClassValidation, "invalid_parameters", "invalid firewall parameters")
 		}
 		var out struct {
-			Table       string `json:"table"`
-			PlanSHA256  string `json:"sha256"`
-			Chains      int    `json:"chains"`
-			Applied     bool   `json:"applied"`
-			SnapshotID  string `json:"snapshot_id"`
-			Present     bool   `json:"present"`
-			AfterSHA256 string `json:"after_sha256"`
+			Table         string                  `json:"table"`
+			PlanSHA256    string                  `json:"sha256"`
+			Chains        int                     `json:"chains"`
+			Applied       bool                    `json:"applied"`
+			SnapshotID    string                  `json:"snapshot_id"`
+			Present       bool                    `json:"present"`
+			AfterSHA256   string                  `json:"after_sha256"`
+			VerifiedRules []network.VerifiedRule  `json:"verified_rules"`
 		}
 		oc := rt.callHelperStep(ctx, a.TaskID, a.Attempt, &step, helper.OpFirewallApply, map[string]any{"rules": p.Rules}, &out)
 		if !oc.success() {
@@ -55,6 +62,7 @@ func (rt *Runtime) executeNetworkTask(ctx context.Context, a agentproto.Assignme
 		payload, _ := json.Marshal(map[string]any{
 			"table": out.Table, "plan_sha256": out.PlanSHA256, "chains": out.Chains,
 			"applied": true, "snapshot_id": out.SnapshotID, "present": out.Present, "after_sha256": out.AfterSHA256,
+			"verified_rules": out.VerifiedRules,
 		})
 		return executionOutcome{Result: payload}
 	case ops.TaskFirewallRollback:

@@ -1,4 +1,4 @@
-package postgres_test
+﻿package postgres_test
 
 import (
 	"context"
@@ -41,7 +41,7 @@ func TestPostgresM16HoppingPortSetMigrationPreservesRanges(t *testing.T) {
 	insertHopping := `INSERT INTO hopping_profiles (id, tenant_id, server_id, instance_id, name, protocol, port_start, port_end, interval_mode, interval_seconds, enabled, status, version, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, 'udp', $6, $7, 'fixed', 30, TRUE, 'active', 1, $8, $8)`
 	exec(insertHopping, string(singleID), string(tenantID), string(serverID), string(instanceID), "single", 8443, 8443, now)
 	exec(insertHopping, string(rangeID), string(tenantID), string(serverID), string(instance2ID), "range", 20000, 20010, now)
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 16 {
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 17 {
 		t.Fatalf("upgrade to v16: v=%d err=%v", v, err)
 	}
 	got := map[string]string{}

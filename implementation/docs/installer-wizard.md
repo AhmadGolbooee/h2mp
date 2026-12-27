@@ -8,7 +8,7 @@ loopback panel API, and the `h2mp` CLI — and holds no install logic of its own
 It never performs privileged mutation outside the helper verbs, and it never
 runs a parallel install engine. The release build stamps the binary's version
 with `-X main.version=<release version>`; `h2mp-wizard version` reports the
-bundle release version (`1.0.0-m13.8` for the current candidate).
+bundle release version (`1.0.0-m15` for the current candidate).
 
 ## 1. Commands
 
@@ -22,12 +22,16 @@ Install flags:
 
 | Flag | Meaning |
 |---|---|
-| `--profile <standalone\|control-plane\|node\|all-in-one>` | Installation profile (§2), default `standalone`. |
+| `--profile <standalone\|control-plane\|node>` | Installation profile (§2), default `standalone`; legacy `all-in-one` is accepted as an alias for standalone without rewriting the requested label in state/records. |
 | `--bundle <dir>` | Signed release bundle directory (required). |
 | `--public-key <file>` | Trusted Ed25519 release public key. Never read from the bundle itself. |
 | `--url <https://host>` | Panel base URL for API calls (default `http://127.0.0.1:8080`). |
-| `--hostname <fqdn>` | Public panel hostname for DNS+TLS. |
-| `--cf-token-env <name>` / `--cf-token-fd <n>` | Cloudflare API token via env/fd (secrets are never accepted in argv). |
+| `--hostname <fqdn>` | Legacy single-domain public panel hostname for DNS+TLS. |
+| `--apex-domain <fqdn>` | Configuration/apex domain for Hysteria2 subscriptions; panel uses an explicit or generated subdomain. |
+| `--panel-label <subdomain>` | Optional panel subdomain under the apex (e.g. `panel` or `panel.eu`); empty generates a random 5-character label. |
+| `--ipv4 <addr>` / `--ipv6 <addr>` | Public addresses for automatic apex+panel A/AAAA records (otherwise auto-detected; missing IPv6 is reported explicitly). |
+| `--panel-proxied` | Proxy the panel subdomain through Cloudflare (requires explicit Full-strict acknowledgement; apex records always stay DNS-only). |
+| `--cf-token-env <name>` / `--cf-token-fd <n>` | Cloudflare API token via env/fd (secrets are never accepted in argv; `install.sh` uses a 0600 token file on fd 3). |
 | `--cf-base-url <url>` | Override the Cloudflare API endpoint. Loopback test fixtures / air-gapped only. |
 | `--staging` | Use the Let's Encrypt staging directory (recommended for the first run). |
 | `--email <addr>` | ACME contact email. |
@@ -40,12 +44,17 @@ Install flags:
 
 ## 2. Installation profiles
 
-| Profile | Helper mode | Local node workload | TLS stage |
+| Profile | Helper mode | Local node workload | TLS/DNS stage |
 |---|---|---|---|
-| P1 `standalone` | `install --mode standalone` | full stack incl. local agent | yes |
-| P2 `control-plane` | `install --mode standalone --panel-only` (D4 resolved: panel-only) | panel only — **no local Agent binary/service/config, no Hysteria core or instance unit**; remote nodes enroll later | yes |
-| P3 `node` | `enroll` (agent-only; `h2mp-helper install --mode agent` on the node); `install --profile node` is intentionally rejected and points to `enroll` | agent + core only | no (no DNS-01 on nodes; the Cloudflare token never leaves the CP host) |
-| P4 `all-in-one` | `install --mode standalone` | full stack incl. local agent + core | yes |
+| P1 `standalone` | `install --mode standalone` | full stack incl. local agent | yes (apex+panel DNS/TLS + local firewall reconcile) |
+| P2 `control-plane` | `install --mode standalone --panel-only` (D4 resolved: panel-only) | panel only — **no local Agent binary/service/config, no Hysteria core or instance unit**; remote nodes enroll later | yes (panel/DNS/TLS); local firewall honestly `BLOCKED` on panel-only host, remote node ports reconciled on responsible node |
+| P3 `node` | `enroll` (agent-only; `h2mp-helper install --mode agent` on the node); `install --profile node` is intentionally rejected and points to `enroll` | agent + core only | no panel domain; no DNS-01 on nodes; enrolls via CP URL + one-time token |
+| Legacy `all-in-one` | `install --mode standalone` | identical full stack to `standalone` | yes |
+
+The user-facing installer menu shows only the three profiles above.
+`all-in-one` is retained solely as a backward-compatible alias (the requested
+label is preserved in wizard state and existing deployment records are never
+silently rewritten).
 
 > P2 note (owner decision D4, resolved 2026-12-25): `control-plane` is
 > genuinely panel-only. The helper `--panel-only` install mode copies only the
@@ -84,7 +93,21 @@ Install flags:
 - **Stage 3 — DNS + TLS** (`--no-tls` skips; use `--staging` for first
   validation — staging is the verified acceptance path, production Let's
   Encrypt issuance is implemented but NOT VERIFIED):
-  1. Cloudflare token guidance (minimal scopes) and secure input.
+  0. **Apex/panel mode** (`--apex-domain`): asks/saves only the configuration
+     domain and panel subdomain, then calls `PUT /api/v1/domains/configuration`
+     with the Cloudflare provider, public IPv4/IPv6 and optional panel proxy
+     flag. H2MP idempotently upserts the four address records (apex A/AAAA
+     DNS-only, panel A/AAAA TTL 300), verifies resolution, issues/reuses
+     separate trusted certificates for apex and panel, stores the separated
+     mapping, migrates existing instance configs to the apex SAN/certificate,
+     and prints each record with its purpose and verified state. Missing IPv6
+     is reported as `DNS AAAA records: NOT CREATED` with an IPv4-only notice.
+     After restart, the firewall stage reconciles panel HTTP/HTTPS and Agent
+     gateway rules through `POST /api/v1/firewall/reconcile` and prints each
+     required port's `local_rule`, `local_listener`, `provider_firewall` and
+     `overall` status (provider firewall is always `BLOCKED/NOT VERIFIED`).
+  1. Cloudflare token guidance (minimal scopes) and secure input (legacy
+     single-domain mode and apex mode).
   2. **Preflight before store:** live `Zone:Read` + `DNS:Edit` probe
      (`_acme-challenge-wizard.<hostname>` create/delete) composed from the
      existing provider primitives; any failure aborts before any credential is
@@ -123,13 +146,19 @@ Install flags:
      `applyServeFlagEnvironment` uses `flag.FlagSet.Visit`, so explicit argv
      flags always win (even when set to the default value), while environment
      variables fill flags not present on the command line.
-- **Stage 3b — Firewall:** opt-in rules for TCP 80/443 plus the Agent gateway
-  TCP 8443 (IPv4+IPv6) via `POST /api/v1/firewall-rules` +
-  `POST /api/v1/firewall/apply`, terminal-state wait via
-  `GET /api/v1/operations/{id}`. Real firewall apply through this stage was
-  NOT VERIFIED in acceptance (runs used `--no-firewall`); Control Plane-only
-  has no local Agent for the local apply path, so open those ports in the
-  provider/host firewall.
+- **Stage 3b — Firewall:** calls `POST /api/v1/firewall/reconcile` with
+  `include_panel=true` and the actual panel HTTP/HTTPS and Agent gateway ports.
+  H2MP derives the managed rule groups from the actual generated config,
+  detects conflicts, applies through the responsible Agent when available,
+  waits via `GET /api/v1/operations/{id}`, and prints each required port from
+  `GET /api/v1/firewall/reconciliation` (`local_rule`, `local_listener`,
+  `provider_firewall`, `overall`). Local rule creation is never treated as
+  proof of provider/external reachability: provider firewall is always reported
+  `blocked`/`NOT VERIFIED`. Control Plane-only has no local Agent for the local
+  apply path, so local firewall automation is honestly reported `BLOCKED` and
+  the operator must open the panel/Agent ports in the provider/host firewall;
+  remote node Interface/hopping ports are applied and verified on the
+  responsible node.
 - **Stage 5 — Report:** `h2mp-helper doctor`, certificate expiry watch
   (`GET /api/v1/wizard/expiring-certificates`), summary report (no secrets).
 
@@ -157,7 +186,8 @@ rerun defaults to verify/upgrade; `--upgrade` forces the upgrade path.
 `h2mp-wizard` is included in **both** signed release bundles (`bin/h2mp-wizard`
 in the `standalone` and `agent` channels; `release.RequiredBundleBinaries` and
 `scripts/release-build.{sh,ps1}` enforce it) and installs to
-`/usr/local/bin/h2mp-wizard` on standalone/control-plane/all-in-one hosts.
+`/usr/local/bin/h2mp-wizard` on standalone/control-plane hosts (legacy
+`all-in-one` is treated as standalone).
 It has no service unit.
 
 Self-bootstrap: `install` and `enroll --node-side` verify the signed bundle
@@ -177,19 +207,27 @@ is allowed by the helper's `checkNoForeignFiles` upgrade check.
 
 ## 5.1 Web Panel onboarding after install
 
-After the wizard finishes, open `https://<hostname>/` and use **Setup wizard**
-(`/onboarding`, also linked from the Dashboard). It verifies panel TLS/DNS,
-creates a default HTTP-auth-callback Hysteria instance (auto trusted
-certificate selection + auto default access-profile link), walks through the
-first client user and subscription, and shows live connectivity diagnostics.
-Routine instance/TLS/profile/user/subscription/firewall/backup operations are
-available in the Web Panel; see `web-panel-capability-matrix.md`.
+After the wizard finishes, open `https://<panel-hostname>/` and use **Setup
+wizard** (`/onboarding`, also linked from the Dashboard). It verifies panel
+TLS/DNS, collects the full Interface configuration (SNI guard, SANs, ECH
+enable/key/public name/config list/rotation, auth, Salamander/Gecko obfs,
+BBR/Reno/profiles, directional bandwidth, Brutal loss compensation,
+ignore-client-bandwidth, hopping port set/interval, traffic stats port),
+automatically links the default access profile, creates/applies hopping when
+enabled, reconciles and reports every firewall port, walks through the first
+client user and subscription, and shows live connectivity/dependency
+diagnostics. Routine instance/TLS/profile/user/subscription/firewall/backup
+operations are available in the Web Panel; see
+`web-panel-capability-matrix.md` and
+`research/installer-and-onboarding-automation-report.md`.
 
 `install.sh` runs the wizard unattended after asking for the profile and
-required values, configures H2MP-managed local TCP 80/443/8443 rules for
-standalone/all-in-one, and explicitly reminds the operator that VPS provider
-firewall rules (including the instance UDP port) cannot be verified or changed
-from inside the server.
+profile-specific values (apex domain + optional panel subdomain for panel
+profiles; CP URL/token for Remote Node without any panel domain), configures
+H2MP-managed local rules through reconciliation for standalone, and explicitly
+reminds the operator that VPS provider/network firewall rules (including
+instance UDP/hopping ports) cannot be verified or changed from inside the
+server.
 
 ## 6. Verification status
 
@@ -237,6 +275,16 @@ from inside the server.
   upsert and preflight are covered by `internal/api/wizard_endpoints_test.go`
   and `cmd/h2mp-wizard/{wizard,acceptance}_test.go` against in-process mock
   Cloudflare + ACME CA fixtures.
+- `1.0.0-m15` adds the apex/panel two-input domain flow, four-record DNS
+  purpose/verification, per-port firewall reconciliation/verification report,
+  full first-run Interface/onboarding wizard with automatic ECH/obfs/BBR/Reno/
+  Brutal/hopping dependency linking, subscription derivation with variant
+  counts/exclusions, legacy `all-in-one` compatibility, and schema 17 migration.
+  Real pinned-Core handshake matrix (ECH, Salamander, Gecko, BBR, Reno,
+  directional Brutal, negative fail-closed cases), real nftables apply/observe/
+  reboot-restore/rollback, and isolated-netns real Core Port Hopping E2E pass
+  locally; provider firewall API and a fresh live multi-mode VPS run remain
+  explicit limitations (see the installer automation report).
 - `1.0.0-m13.8` adds the stage-3b fix (the wizard rebases its authenticated
   API client to `https://127.0.0.1:<port>` after the TLS restart instead of
   calling the pre-TLS `:8080` address) with a regression test. On a live

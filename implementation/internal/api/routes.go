@@ -553,6 +553,10 @@ func (h *Handler) registerRoutes() {
 		JSONBody: true, Idempotent: true, Documented: true, OperationID: "applyFirewall", Summary: "Apply desired H2MP firewall rules atomically", Tags: []string{"firewall"}, RequestBody: "FirewallConfirmRequest", SuccessStatus: http.StatusAccepted})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/firewall/rollback", Handler: h.handleFirewallRollback, Auth: authAny, Permission: "firewall:write",
 		JSONBody: true, Idempotent: true, Documented: true, OperationID: "rollbackFirewall", Summary: "Restore an exact H2MP firewall snapshot", Tags: []string{"firewall"}, RequestBody: "FirewallRollbackRequest", SuccessStatus: http.StatusAccepted})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/firewall/reconcile", Handler: h.handleFirewallReconcile, Auth: authAny, Permission: "firewall:write",
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "reconcileFirewall", Summary: "Reconcile managed firewall rules from actual generated configuration and report every required port", Tags: []string{"firewall"}, RequestBody: "FirewallReconcileRequest"})
+	h.register(route{Method: http.MethodGet, Path: "/api/v1/firewall/reconciliation", Handler: h.handleFirewallReconciliationReport, Auth: authAny, Permission: "firewall:read",
+		Documented: true, OperationID: "getFirewallReconciliationReport", Summary: "Per-port firewall reconciliation report with honest provider/network firewall limitation", Tags: []string{"firewall"}})
 
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/ports", Handler: h.handleListPorts, Auth: authAny, Permission: "firewall:read",
 		Documented: true, OperationID: "listPorts", Summary: "List port inventory", Tags: []string{"ports"}})
@@ -841,7 +845,7 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 					"type": "object",
 					"properties": map[string]any{
 						"apex_domain":     map[string]any{"type": "string", "description": "Hysteria2 apex domain used in all subscriptions/configs"},
-						"panel_label":     map[string]any{"type": "string", "pattern": "^[a-z0-9]{5}$", "description": "Optional manual 5-char lowercase panel subdomain label; empty generates a cryptographically random collision-checked label"},
+						"panel_label":     map[string]any{"type": "string", "description": "Optional explicit lowercase panel subdomain under the apex (for example panel or panel.eu); empty generates a cryptographically random collision-checked 5-character label"},
 						"panel_hostname":  map[string]any{"type": "string", "description": "Optional manual panel hostname under the apex domain"},
 						"regenerate":      map[string]any{"type": "boolean", "description": "Force a new random 5-char panel subdomain"},
 						"dns_provider_id": map[string]any{"type": "string"},
@@ -859,6 +863,7 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 				"FirewallRuleRequest": map[string]any{
 					"type": "object", "required": []string{"rule_group", "description", "family", "protocol", "port_start", "port_end", "action"},
 					"properties": map[string]any{
+						"server_id":        map[string]any{"type": "string"},
 						"instance_id":      map[string]any{"type": "string"},
 						"rule_group":       map[string]any{"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"},
 						"description":      map[string]any{"type": "string", "maxLength": 256},
@@ -875,13 +880,28 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 				},
 				"FirewallConfirmRequest": map[string]any{
 					"type": "object", "required": []string{"confirm"},
-					"properties": map[string]any{"confirm": map[string]any{"type": "boolean"}},
+					"properties": map[string]any{
+						"server_id": map[string]any{"type": "string"},
+						"confirm":   map[string]any{"type": "boolean"},
+					},
 				},
 				"FirewallRollbackRequest": map[string]any{
 					"type": "object", "required": []string{"snapshot_id", "confirm"},
 					"properties": map[string]any{
+						"server_id":   map[string]any{"type": "string"},
 						"snapshot_id": map[string]any{"type": "string", "pattern": "^[0-9a-f]{16,64}$"},
 						"confirm":     map[string]any{"type": "boolean"},
+					},
+				},
+				"FirewallReconcileRequest": map[string]any{
+					"type": "object", "required": []string{"confirm"},
+					"properties": map[string]any{
+						"server_id":          map[string]any{"type": "string", "description": "Optional target server; defaults to the local server"},
+						"panel_http_port":    map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
+						"panel_https_port":   map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
+						"agent_gateway_port": map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
+						"include_panel":      map[string]any{"type": "boolean"},
+						"confirm":            map[string]any{"type": "boolean"},
 					},
 				},
 				"PortAllocationRequest": map[string]any{
@@ -1102,7 +1122,11 @@ func openAPIQueryParams(path string) []string {
 	case "/api/v1/acme-accounts":
 		return []string{"limit"}
 	case "/api/v1/firewall-rules":
-		return []string{"limit"}
+		return []string{"limit", "server_id"}
+	case "/api/v1/firewall":
+		return []string{"server_id"}
+	case "/api/v1/firewall/reconciliation":
+		return []string{"server_id"}
 	case "/api/v1/ports":
 		return []string{"instance_id", "protocol", "purpose", "status", "limit"}
 	case "/api/v1/ports/history":

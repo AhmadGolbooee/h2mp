@@ -24,7 +24,7 @@ const busy = ref(false)
 const configForm = ref({
   listen: ':443', sni_guard: 'strict', sans: '', auth_type: 'http', password: '',
   ech_enabled: false, ech_public_name: '', ech_config_id: -1, ech_max_name_length: 0,
-  ech_aeads: 'aes-128-gcm', ech_key_pem: '', ech_key_configured: false,
+  ech_aeads: 'aes-128-gcm', ech_key_pem: '', ech_key_configured: false, ech_rotate: false, ech_config_list: '',
   obfs_type: '', obfs_password: '', obfs_min_packet_size: 512, obfs_max_packet_size: 1200,
   congestion_type: 'bbr', congestion_bbr_profile: 'standard',
   bandwidth_up_mbps: 0, bandwidth_down_mbps: 0, bandwidth_disable_loss_compensation: false,
@@ -53,7 +53,9 @@ const configJson = computed(() => {
     }
     if (Number(configForm.value.ech_config_id) >= 0) tls.ech.config_id = Number(configForm.value.ech_config_id)
     if (configForm.value.ech_key_pem.trim()) tls.ech.key_pem = configForm.value.ech_key_pem.trim()
-    else if (configForm.value.ech_key_configured) tls.ech.key_pem = '[REDACTED]'
+    else if (configForm.value.ech_key_configured && !configForm.value.ech_rotate) tls.ech.key_pem = '[REDACTED]'
+    // When ech_rotate is checked, key_pem is omitted so the platform generates
+    // a fresh ECH key and a new public ECHConfigList for clients.
   }
   const out: any = { listen: configForm.value.listen.trim(), tls, auth, traffic_stats_port: Number(configForm.value.traffic_stats_port) }
   if (configForm.value.obfs_type === 'salamander') {
@@ -97,6 +99,7 @@ async function load() {
         ech_max_name_length: input.tls?.ech?.max_name_length || 0,
         ech_aeads: (input.tls?.ech?.aeads || ['aes-128-gcm']).join(','),
         ech_key_pem: '', ech_key_configured: !!input.tls?.ech?.key_configured,
+        ech_rotate: false, ech_config_list: input.tls?.ech?.ech_config_list || '',
         obfs_type: input.obfs?.type || '', obfs_password: '',
         obfs_min_packet_size: input.obfs?.min_packet_size || 512, obfs_max_packet_size: input.obfs?.max_packet_size || 1200,
         congestion_type: input.congestion?.type || 'bbr', congestion_bbr_profile: input.congestion?.bbr_profile || 'standard',
@@ -201,7 +204,7 @@ onMounted(async () => { await load(); await loadDiagnostics() })
             <div class="form-grid">
               <div class="form-field"><label for="ic-listen">Listen address</label><input id="ic-listen" v-model="configForm.listen" class="input" /></div>
               <div class="form-field"><label for="ic-stats">Traffic stats port</label><input id="ic-stats" v-model.number="configForm.traffic_stats_port" type="number" min="1024" max="65535" class="input" /></div>
-              <div class="form-field"><label for="ic-sni">SNI guard</label><select id="ic-sni" v-model="configForm.sni_guard" class="select"><option value="strict">strict</option><option value="dns-san">dns-san</option></select></div>
+              <div class="form-field"><label for="ic-sni">SNI guard</label><select id="ic-sni" v-model="configForm.sni_guard" class="select"><option value="strict">strict (require SNI match)</option><option value="dns-san">dns-san (check DNS SAN when present)</option><option value="disable">disable (no SNI guard)</option></select><span class="form-help">Server-side TLS SNI policy; strict is safest.</span></div>
               <div class="form-field"><label for="ic-sans">TLS SANs (comma separated)</label><input id="ic-sans" v-model="configForm.sans" class="input" /></div>
               <div class="form-field"><label for="ic-ech">Encrypted Client Hello (ECH)</label><label class="checkbox-row"><input id="ic-ech" v-model="configForm.ech_enabled" type="checkbox" />Enable ECH (server key + matching client ECHConfigList)</label><span class="form-help">Native Xray/sing-box/Mihomo subscription variants emit the matching ECH config only when server ECH is enabled. ECH works with Hysteria2 QUIC; it is not fragmentation.</span></div>
               <template v-if="configForm.ech_enabled">
@@ -209,7 +212,9 @@ onMounted(async () => { await load(); await loadDiagnostics() })
                 <div class="form-field"><label for="ic-ech-id">ECH config ID (-1 = random, 0-255)</label><input id="ic-ech-id" v-model.number="configForm.ech_config_id" type="number" min="-1" max="255" class="input" /></div>
                 <div class="form-field"><label for="ic-ech-max">ECH max name length hint (0-255)</label><input id="ic-ech-max" v-model.number="configForm.ech_max_name_length" type="number" min="0" max="255" class="input" /></div>
                 <div class="form-field"><label for="ic-ech-aeads">ECH AEADs (comma separated)</label><input id="ic-ech-aeads" v-model="configForm.ech_aeads" class="input" placeholder="aes-128-gcm" /><span class="form-help">aes-128-gcm, aes-256-gcm or chacha20-poly1305.</span></div>
-                <div class="form-field full"><label for="ic-ech-key">ECH key PEM (write-only, optional)</label><textarea id="ic-ech-key" v-model="configForm.ech_key_pem" class="textarea mono" rows="4" placeholder="Leave empty to generate a new ECH key (create) or keep the stored key (existing config)" autocomplete="off" /><span class="form-help">Contains private ECH KEYS material; never shown again after saving. For an existing ECH-enabled instance, leave empty to keep the stored key.</span></div>
+                <div class="form-field full"><label for="ic-ech-key">ECH key PEM (write-only, optional)</label><textarea id="ic-ech-key" v-model="configForm.ech_key_pem" class="textarea mono" rows="4" placeholder="Leave empty to generate a new ECH key (create) or keep the stored key (existing config)" autocomplete="off" /><span class="form-help">Contains private ECH KEYS material; never shown again after saving. For an existing ECH-enabled instance, leave empty to keep the stored key unless rotating below.</span></div>
+                <div v-if="configForm.ech_key_configured" class="form-field full"><label class="checkbox-row"><input id="ic-ech-rotate" v-model="configForm.ech_rotate" type="checkbox" />Rotate ECH key on save (new key + new public ECHConfigList for clients)</label><span class="form-help">Existing clients must refresh their subscription after rotation. The public ECHConfigList is derived automatically and embedded in compatible subscription formats.</span></div>
+                <div v-if="configForm.ech_config_list" class="form-field full"><label>Current public ECHConfigList (auto-distributed)</label><div class="mono small break-all">{{ configForm.ech_config_list }}</div></div>
               </template>
               <div class="form-field"><label for="ic-auth">Auth mode</label><select id="ic-auth" v-model="configForm.auth_type" class="select"><option value="http">HTTP auth callback (platform managed)</option><option value="password">Static password</option></select></div>
               <div v-if="configForm.auth_type === 'password'" class="form-field"><label for="ic-pass">Static password</label><input id="ic-pass" v-model="configForm.password" type="password" class="input" autocomplete="new-password" placeholder="Required when saving password auth" /></div>

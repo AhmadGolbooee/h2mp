@@ -134,7 +134,7 @@ func TestConfigInputValidationRenderAndRedaction(t *testing.T) {
 		{Listen: "relay.example:443", TLS: TLSInput{SNIGuard: "strict"}, Auth: AuthInput{Type: "password", Password: "strong-password-1"}, TrafficStatsPort: 19001},
 		{Listen: ":443-500", TLS: TLSInput{SNIGuard: "strict"}, Auth: AuthInput{Type: "password", Password: "strong-password-1"}, TrafficStatsPort: 19001},
 		{Listen: ":0", TLS: TLSInput{SNIGuard: "strict"}, Auth: AuthInput{Type: "password", Password: "strong-password-1"}, TrafficStatsPort: 19001},
-		{Listen: ":443", TLS: TLSInput{SNIGuard: "disable"}, Auth: AuthInput{Type: "password", Password: "strong-password-1"}, TrafficStatsPort: 19001},
+		{Listen: ":443", TLS: TLSInput{SNIGuard: "bogus"}, Auth: AuthInput{Type: "password", Password: "strong-password-1"}, TrafficStatsPort: 19001},
 		{Listen: ":443", TLS: TLSInput{SNIGuard: "strict", SANs: []string{"bad name"}}, Auth: AuthInput{Type: "password", Password: "strong-password-1"}, TrafficStatsPort: 19001},
 		{Listen: ":443", TLS: TLSInput{SNIGuard: "strict", SANs: []string{"*.bad..name"}}, Auth: AuthInput{Type: "password", Password: "strong-password-1"}, TrafficStatsPort: 19001},
 		{Listen: ":443", TLS: TLSInput{SNIGuard: "strict"}, Auth: AuthInput{Type: "password", Password: "short"}, TrafficStatsPort: 19001},

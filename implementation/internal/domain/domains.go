@@ -7,12 +7,13 @@ import (
 )
 
 var panelLabelPattern = regexp.MustCompile(`^[a-z0-9]{5}$`)
+var panelSubdomainLabelPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // TenantDomainMapping stores the separated Panel hostname and Hysteria2 apex
 // domain configuration for a tenant. The apex domain is used in all Hysteria2
-// client subscriptions/configs; the panel is served only on the random 5-char
-// panel subdomain (or an explicitly configured manual panel hostname under the
-// same apex). Existing installations without a mapping retain legacy behavior.
+// client subscriptions/configs; the panel is served on an explicitly chosen or
+// randomly generated subdomain under the same apex. Existing installations
+// without a mapping retain legacy behavior.
 type TenantDomainMapping struct {
 	TenantID           ID         `json:"tenant_id"`
 	ApexDomain         string     `json:"apex_domain"`
@@ -44,6 +45,23 @@ func ValidPanelLabel(label string) bool {
 	return hasLetter
 }
 
+// ValidPanelSubdomain reports whether label is a valid lowercase relative DNS
+// subdomain under the apex domain (one or more DNS labels, no wildcard/scheme/
+// port). Single-label and multi-label panel subdomains are supported; the
+// legacy 5-character random labels remain valid.
+func ValidPanelSubdomain(label string) bool {
+	if label == "" || len(label) > 253 || strings.HasPrefix(label, ".") || strings.HasSuffix(label, ".") || strings.Contains(label, "..") {
+		return false
+	}
+	labels := strings.Split(label, ".")
+	for _, part := range labels {
+		if !panelSubdomainLabelPattern.MatchString(part) {
+			return false
+		}
+	}
+	return true
+}
+
 // NormalizePanelHostname lowercases and validates a panel hostname under apex.
 func NormalizePanelHostname(hostname string) string {
 	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(hostname), "."))
@@ -60,8 +78,8 @@ func (m TenantDomainMapping) Validate() error {
 	if apex != m.ApexDomain {
 		return ValidationError("apex_domain", "must be normalized lowercase")
 	}
-	if !ValidPanelLabel(m.PanelLabel) {
-		return ValidationError("panel_label", "must be 5 lowercase alphanumeric characters containing a letter")
+	if !ValidPanelSubdomain(m.PanelLabel) {
+		return ValidationError("panel_label", "must be a valid lowercase panel subdomain under the apex domain")
 	}
 	panel := NormalizePanelHostname(m.PanelHostname)
 	if panel == "" || panel == m.ApexDomain {

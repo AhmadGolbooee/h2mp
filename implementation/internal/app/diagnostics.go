@@ -45,6 +45,13 @@ type InstanceDiagnosticsView struct {
 	LocalFirewallTablePresent bool              `json:"local_firewall_table_present"`
 	LocalFirewallError        string            `json:"local_firewall_error,omitempty"`
 	ProviderFirewallVerified  bool              `json:"provider_firewall_verified"`
+	ECHPublicName             string            `json:"ech_public_name,omitempty"`
+	ECHConfigList             string            `json:"ech_config_list,omitempty"`
+	ECHCertificateCovered     bool              `json:"ech_certificate_covered"`
+	ECHDNSResolved            bool              `json:"ech_dns_resolved"`
+	HoppingProfileID          string            `json:"hopping_profile_id,omitempty"`
+	HoppingPortSet            string            `json:"hopping_port_set,omitempty"`
+	HoppingStatus             string            `json:"hopping_status,omitempty"`
 	Checks                    []DiagnosticCheck `json:"checks"`
 }
 
@@ -121,9 +128,11 @@ func (s *Service) InstanceDiagnostics(ctx context.Context, principal *Principal,
 		actualAuth = string(instance.AuthMode)
 	}
 	if actualAuth == "http" {
-		out.Checks = append(out.Checks, DiagnosticCheck{ID: "auth", Status: "pass", Title: "Authentication mode", Detail: "Platform-managed HTTP callback authentication is active (h2mp-authd)."})
+		out.Checks = append(out.Checks, DiagnosticCheck{ID: "auth", Status: "pass", Title: "Authentication mode", Detail: "Platform-managed HTTP callback authentication is active (h2mp-authd); panel users/subscriptions authenticate through the control plane."})
+	} else if actualAuth == "password" || actualAuth == "userpass" {
+		out.Checks = append(out.Checks, DiagnosticCheck{ID: "auth", Status: "warn", Title: "Authentication mode", Detail: fmt.Sprintf("Static %s authentication is configured on the Core. Panel-managed user/subscription credentials are not checked by the Core in this mode; use HTTP callback auth for multi-user subscriptions.", actualAuth), Action: "For panel-managed users and subscriptions choose HTTP auth callback (platform managed)."})
 	} else {
-		out.Checks = append(out.Checks, DiagnosticCheck{ID: "auth", Status: "fail", Title: "Authentication mode", Detail: fmt.Sprintf("Instance uses %s authentication; panel user credentials will not authenticate.", actualAuth), Action: "Change Auth mode to HTTP auth callback (platform managed), save a new revision and Apply."})
+		out.Checks = append(out.Checks, DiagnosticCheck{ID: "auth", Status: "fail", Title: "Authentication mode", Detail: fmt.Sprintf("Instance uses unsupported %s authentication.", actualAuth), Action: "Choose HTTP auth callback (platform managed) or static password."})
 	}
 	if string(instance.AuthMode) != string(authModeFor(actualAuth)) {
 		out.Checks = append(out.Checks, DiagnosticCheck{ID: "auth_metadata", Status: "warn", Title: "Auth metadata consistency", Detail: "Persisted auth mode differed from the active configuration and was reconciled."})
@@ -140,11 +149,42 @@ func (s *Service) InstanceDiagnostics(ctx context.Context, principal *Principal,
 		out.Checks = append(out.Checks, DiagnosticCheck{ID: "obfs", Status: "warn", Title: "QUIC obfuscation", Detail: "No QUIC obfuscation is configured; ISP/DPI networks that block or throttle QUIC/HTTP3 may prevent connections.", Action: "Optionally enable Salamander or Gecko in the instance Config editor, save a revision and Apply."})
 	}
 	if doc.Input.TLS.ECH != nil && doc.Input.TLS.ECH.Enabled {
-		detail := "ECH is enabled with server-side key material; native Xray/sing-box/Mihomo subscription variants emit the matching ECHConfigList."
-		if doc.Input.TLS.ECH.PublicName != "" {
-			detail = fmt.Sprintf("ECH is enabled (public name %s); native Xray/sing-box/Mihomo subscription variants emit the matching ECHConfigList.", doc.Input.TLS.ECH.PublicName)
+		out.ECHPublicName = doc.Input.TLS.ECH.PublicName
+		detail := "ECH is enabled with server-side key material."
+		if list, listErr := core.ECHConfigListBase64(doc.Input.TLS.ECH.KeyPEM); listErr == nil {
+			out.ECHConfigList = list
+			detail = fmt.Sprintf("ECH is enabled (public name %s); ECHConfigList is derived from the server key and distributed to compatible subscription formats.", doc.Input.TLS.ECH.PublicName)
+		} else {
+			out.Checks = append(out.Checks, DiagnosticCheck{ID: "ech", Status: "fail", Title: "Encrypted Client Hello", Detail: "ECH is enabled but the server ECH key material is invalid."})
 		}
-		out.Checks = append(out.Checks, DiagnosticCheck{ID: "ech", Status: "pass", Title: "Encrypted Client Hello", Detail: detail})
+		if out.ECHPublicName != "" {
+			publicName := strings.ToLower(strings.TrimSpace(out.ECHPublicName))
+			covered := false
+			for _, san := range doc.Certificate.SANs {
+				s := strings.ToLower(strings.TrimSpace(san))
+				if s == publicName || (strings.HasPrefix(s, "*.") && strings.HasSuffix(publicName, s[1:])) {
+					covered = true
+					break
+				}
+			}
+			out.ECHCertificateCovered = covered
+			if !covered {
+				out.Checks = append(out.Checks, DiagnosticCheck{ID: "ech_certificate", Status: "fail", Title: "ECH public name certificate", Detail: fmt.Sprintf("Server certificate SANs do not cover ECH public name %s; real ECH handshakes require certificate authentication for the outer public name.", publicName), Action: "Use the configuration/apex domain as ECH public name or issue a trusted certificate covering it, then save/apply a new revision."})
+			}
+			if net.ParseIP(publicName) == nil {
+				lookupCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+				addrs, lookupErr := net.DefaultResolver.LookupHost(lookupCtx, publicName)
+				cancel()
+				if lookupErr == nil && len(addrs) > 0 {
+					out.ECHDNSResolved = true
+				} else {
+					out.Checks = append(out.Checks, DiagnosticCheck{ID: "ech_dns", Status: "fail", Title: "ECH public name DNS", Detail: fmt.Sprintf("ECH public name %s does not resolve; clients need the outer public name to resolve to this endpoint.", publicName), Action: "Use the configuration/apex domain as ECH public name or create DNS A/AAAA records for the public name."})
+				}
+			}
+		}
+		if out.ECHConfigList != "" {
+			out.Checks = append(out.Checks, DiagnosticCheck{ID: "ech", Status: "pass", Title: "Encrypted Client Hello", Detail: detail})
+		}
 	} else {
 		out.Checks = append(out.Checks, DiagnosticCheck{ID: "ech", Status: "warn", Title: "Encrypted Client Hello", Detail: "ECH is not configured; subscription variants omit ECH rather than guessing a config."})
 	}
@@ -168,6 +208,24 @@ func (s *Service) InstanceDiagnostics(ctx context.Context, principal *Principal,
 			parts = append(parts, "ignoreClientBandwidth=true (Brutal client variants omitted)")
 		}
 		out.Checks = append(out.Checks, DiagnosticCheck{ID: "congestion", Status: "pass", Title: "Congestion and bandwidth policy", Detail: strings.Join(parts, "; ") + "."})
+	}
+
+	// Active port-hopping dependency check (server profile + firewall + client distribution).
+	if hop, hopErr := s.store.Hopping().GetActiveForInstance(ctx, scope, instance.ID); hopErr == nil && hop.DeletedAt == nil {
+		out.HoppingProfileID = string(hop.ID)
+		out.HoppingPortSet = hop.PortSet
+		out.HoppingStatus = hop.Status
+		status := "pass"
+		detail := fmt.Sprintf("Port Hopping profile %s is enabled (%s, UDP %s, interval %s).", hop.Name, hop.Status, hop.PortSet, hoppingIntervalLabel(hop))
+		action := ""
+		if hop.Status != "active" {
+			status = "warn"
+			detail += " Apply the profile to create/verify the helper redirect rules; subscriptions include the port set only after apply succeeds."
+			action = "Open Port hopping and click Apply (or reconcile firewall), then test multiple ports from a client."
+		}
+		out.Checks = append(out.Checks, DiagnosticCheck{ID: "hopping", Status: status, Title: "Port Hopping", Detail: detail, Action: action})
+	} else {
+		out.Checks = append(out.Checks, DiagnosticCheck{ID: "hopping", Status: "warn", Title: "Port Hopping", Detail: "No active Port Hopping profile is linked to this Interface; hopping variants are omitted from subscriptions with an explicit exclusion."})
 	}
 
 	// DNS check for the first concrete hostname SAN.
@@ -265,7 +323,7 @@ func (s *Service) InstanceDiagnostics(ctx context.Context, principal *Principal,
 
 	// Provider/network firewall cannot be probed from inside the host.
 	out.ProviderFirewallVerified = false
-	out.Checks = append(out.Checks, DiagnosticCheck{ID: "provider_firewall", Status: "unverified", Title: "Provider/network firewall", Detail: fmt.Sprintf("External UDP reachability to port %d cannot be verified from the server; a local listener does not prove the provider firewall allows inbound UDP.", out.ListenPort), Action: fmt.Sprintf("In your VPS provider firewall/security group allow inbound UDP %d, then test from an external client or UDP port checker. Also verify outbound/inbound host rules outside H2MP.", out.ListenPort)})
+	out.Checks = append(out.Checks, DiagnosticCheck{ID: "provider_firewall", Status: "unverified", Title: "Provider/network firewall", Detail: fmt.Sprintf("External UDP reachability to port %d cannot be verified from the server; a created local rule or listener does not prove the provider firewall allows inbound UDP. H2MP has no supported VPS/network provider firewall API integration and reports provider rules BLOCKED/NOT VERIFIED.", out.ListenPort), Action: fmt.Sprintf("In your VPS provider firewall/security group allow inbound UDP %d, then test from an external client or UDP port checker. Review Infrastructure -> Firewall for the per-port local/provider reconciliation report.", out.ListenPort)})
 
 	// Instance running state summary.
 	if instance.Status == domain.InstanceRunning {

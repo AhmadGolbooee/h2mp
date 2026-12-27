@@ -14,6 +14,7 @@ import (
 
 // FirewallRuleInput is the validated API input for managed rules.
 type FirewallRuleInput struct {
+	ServerID       *string  `json:"server_id,omitempty"`
 	InstanceID     *string  `json:"instance_id,omitempty"`
 	RuleGroup      string   `json:"rule_group"`
 	Description    string   `json:"description"`
@@ -50,6 +51,43 @@ func (s *Service) localAgent(ctx context.Context, scope domain.TenantScope) (dom
 		return domain.LocalAgent{}, domain.ConflictError("local server/agent identity is not established")
 	}
 	return agent, nil
+}
+
+// resolveFirewallServer returns the target server for firewall/hopping
+// operations. Nil selects the local server (legacy behavior); remote servers
+// are addressed explicitly so automation is applied and verified on the
+// responsible node, never only recorded in the Control Plane database.
+func (s *Service) resolveFirewallServer(ctx context.Context, scope domain.TenantScope, serverID *domain.ID) (domain.Server, error) {
+	if serverID != nil && *serverID != "" {
+		srv, err := s.store.Servers().Get(ctx, scope, *serverID)
+		if err != nil {
+			return domain.Server{}, err
+		}
+		if srv.Status == domain.ServerRevoked || srv.RevokedAt != nil || srv.DecommissionedAt != nil {
+			return domain.Server{}, domain.ConflictError("server is revoked or decommissioned")
+		}
+		return srv, nil
+	}
+	if agent, err := s.store.LocalAgents().GetLocalAgent(ctx, scope); err == nil {
+		if srv, getErr := s.store.Servers().Get(ctx, scope, agent.ServerID); getErr == nil {
+			return srv, nil
+		}
+	}
+	servers, err := s.store.Servers().List(ctx, scope, 1000)
+	if err != nil {
+		return domain.Server{}, err
+	}
+	for _, srv := range servers {
+		if srv.Kind == domain.ServerKindLocal && srv.Status != domain.ServerRevoked && srv.RevokedAt == nil && srv.DecommissionedAt == nil {
+			return srv, nil
+		}
+	}
+	return domain.Server{}, domain.ConflictError("local server identity is not established")
+}
+
+func (s *Service) serverAgentAvailable(ctx context.Context, scope domain.TenantScope, serverID domain.ID) bool {
+	_, err := s.store.LocalAgents().GetAgentByServerID(ctx, scope, serverID)
+	return err == nil
 }
 
 func firewallRuleInputToDomain(input FirewallRuleInput, base domain.FirewallRule, scope domain.TenantScope, serverID domain.ID, now time.Time) (domain.FirewallRule, error) {
@@ -104,6 +142,11 @@ func (s *Service) validateRuleInstance(ctx context.Context, scope domain.TenantS
 
 // ListFirewallRules returns desired rules for the local server.
 func (s *Service) ListFirewallRules(ctx context.Context, principal *Principal, limit int) ([]domain.FirewallRule, error) {
+	return s.ListFirewallRulesForServer(ctx, principal, nil, limit)
+}
+
+// ListFirewallRulesForServer returns desired rules for the selected server.
+func (s *Service) ListFirewallRulesForServer(ctx context.Context, principal *Principal, serverID *domain.ID, limit int) ([]domain.FirewallRule, error) {
 	if err := s.Authorize(ctx, principal, "firewall:read"); err != nil {
 		return nil, err
 	}
@@ -111,11 +154,11 @@ func (s *Service) ListFirewallRules(ctx context.Context, principal *Principal, l
 	if err != nil {
 		return nil, err
 	}
-	agent, err := s.localAgent(ctx, scope)
+	srv, err := s.resolveFirewallServer(ctx, scope, serverID)
 	if err != nil {
 		return nil, err
 	}
-	return s.store.Firewall().ListRules(ctx, scope, &agent.ServerID, limit)
+	return s.store.Firewall().ListRules(ctx, scope, &srv.ID, limit)
 }
 
 // CreateFirewallRule adds a validated H2MP-owned desired rule.
@@ -127,12 +170,32 @@ func (s *Service) CreateFirewallRule(ctx context.Context, principal *Principal, 
 	if err != nil {
 		return domain.FirewallRule{}, err
 	}
-	agent, err := s.localAgent(ctx, scope)
+	var requestedServer *domain.ID
+	if input.ServerID != nil && strings.TrimSpace(*input.ServerID) != "" {
+		parsed, parseErr := domain.ParseID(strings.TrimSpace(*input.ServerID))
+		if parseErr != nil {
+			return domain.FirewallRule{}, domain.ValidationError("server_id", "invalid server id")
+		}
+		requestedServer = &parsed
+	}
+	if requestedServer == nil && input.InstanceID != nil && strings.TrimSpace(*input.InstanceID) != "" {
+		instID, parseErr := domain.ParseID(strings.TrimSpace(*input.InstanceID))
+		if parseErr != nil {
+			return domain.FirewallRule{}, domain.ValidationError("instance_id", "invalid instance id")
+		}
+		inst, getErr := s.store.Instances().Get(ctx, scope, instID)
+		if getErr != nil {
+			return domain.FirewallRule{}, getErr
+		}
+		sid := inst.ServerID
+		requestedServer = &sid
+	}
+	srv, err := s.resolveFirewallServer(ctx, scope, requestedServer)
 	if err != nil {
 		return domain.FirewallRule{}, err
 	}
 	now := s.now()
-	rule, err := firewallRuleInputToDomain(input, domain.FirewallRule{}, scope, agent.ServerID, now)
+	rule, err := firewallRuleInputToDomain(input, domain.FirewallRule{}, scope, srv.ID, now)
 	if err != nil {
 		return domain.FirewallRule{}, err
 	}
@@ -143,7 +206,7 @@ func (s *Service) CreateFirewallRule(ctx context.Context, principal *Principal, 
 	if err := s.validateRuleInstance(ctx, scope, rule); err != nil {
 		return domain.FirewallRule{}, err
 	}
-	gen, err := s.store.Firewall().NextRuleGeneration(ctx, scope, agent.ServerID)
+	gen, err := s.store.Firewall().NextRuleGeneration(ctx, scope, srv.ID)
 	if err != nil {
 		return domain.FirewallRule{}, err
 	}
@@ -284,8 +347,13 @@ func (s *Service) compileDesiredFirewall(ctx context.Context, scope domain.Tenan
 }
 
 // PlanFirewall returns the deterministic desired plan and desired-vs-observed
-// drift information. It never mutates host state.
+// drift information for the local server. It never mutates host state.
 func (s *Service) PlanFirewall(ctx context.Context, principal *Principal) (FirewallPlanView, error) {
+	return s.PlanFirewallForServer(ctx, principal, nil)
+}
+
+// PlanFirewallForServer returns the deterministic plan for the selected server.
+func (s *Service) PlanFirewallForServer(ctx context.Context, principal *Principal, serverID *domain.ID) (FirewallPlanView, error) {
 	if err := s.Authorize(ctx, principal, "firewall:read"); err != nil {
 		return FirewallPlanView{}, err
 	}
@@ -293,25 +361,25 @@ func (s *Service) PlanFirewall(ctx context.Context, principal *Principal) (Firew
 	if err != nil {
 		return FirewallPlanView{}, err
 	}
-	agent, err := s.localAgent(ctx, scope)
+	srv, err := s.resolveFirewallServer(ctx, scope, serverID)
 	if err != nil {
 		return FirewallPlanView{}, err
 	}
-	rows, err := s.store.Firewall().ListRules(ctx, scope, &agent.ServerID, 500)
+	rows, err := s.store.Firewall().ListRules(ctx, scope, &srv.ID, 500)
 	if err != nil {
 		return FirewallPlanView{}, err
 	}
-	compiled, scriptHash, ruleCount, err := s.compileDesiredFirewall(ctx, scope, agent.ServerID)
+	compiled, scriptHash, ruleCount, err := s.compileDesiredFirewall(ctx, scope, srv.ID)
 	if err != nil {
 		return FirewallPlanView{}, err
 	}
 	script, _ := network.Compile(compiled)
-	state, stateErr := s.store.FirewallStates().Get(ctx, scope, agent.ServerID)
+	state, stateErr := s.store.FirewallStates().Get(ctx, scope, srv.ID)
 	if stateErr != nil && !domain.IsCode(stateErr, domain.ProblemNotFound) {
 		return FirewallPlanView{}, stateErr
 	}
 	view := FirewallPlanView{
-		ServerID: agent.ServerID, DesiredSHA256: scriptHash, DesiredChains: len(compiled.Chains),
+		ServerID: srv.ID, DesiredSHA256: scriptHash, DesiredChains: len(compiled.Chains),
 		DesiredRules: ruleCount, CompiledScript: script, Observed: state, Rules: rows, Warnings: []string{},
 		OperationHint: "Preview only. Apply requires explicit confirmation; unrelated firewall tables are never modified.",
 	}
@@ -368,6 +436,13 @@ func (s *Service) enqueueServerTask(ctx context.Context, principal *Principal, t
 
 // ApplyFirewall enqueues a typed firewall.apply operation through the Agent.
 func (s *Service) ApplyFirewall(ctx context.Context, principal *Principal, profileID *domain.ID, idempotencyKey *string) (domain.OperationTask, error) {
+	return s.ApplyFirewallForServer(ctx, principal, nil, profileID, idempotencyKey)
+}
+
+// ApplyFirewallForServer enqueues a typed firewall.apply for the selected
+// server. The task is leased only to that server's Agent and is not reported
+// as applied from Control Plane state alone.
+func (s *Service) ApplyFirewallForServer(ctx context.Context, principal *Principal, serverID *domain.ID, profileID *domain.ID, idempotencyKey *string) (domain.OperationTask, error) {
 	if err := s.Authorize(ctx, principal, "firewall:write"); err != nil {
 		return domain.OperationTask{}, err
 	}
@@ -375,11 +450,11 @@ func (s *Service) ApplyFirewall(ctx context.Context, principal *Principal, profi
 	if err != nil {
 		return domain.OperationTask{}, err
 	}
-	agent, err := s.localAgent(ctx, scope)
+	srv, err := s.resolveFirewallServer(ctx, scope, serverID)
 	if err != nil {
 		return domain.OperationTask{}, err
 	}
-	compiled, _, _, err := s.compileDesiredFirewall(ctx, scope, agent.ServerID)
+	compiled, _, _, err := s.compileDesiredFirewall(ctx, scope, srv.ID)
 	if err != nil {
 		return domain.OperationTask{}, err
 	}
@@ -390,14 +465,19 @@ func (s *Service) ApplyFirewall(ctx context.Context, principal *Principal, profi
 	scopeID := scope.TenantID
 	_, _ = s.AppendAudit(ctx, domain.AuditAppend{
 		TenantID: &scopeID, ActorType: principal.ActorType, ActorID: principal.ActorID(),
-		Action: "firewall.apply.requested", ResourceType: "firewall_rule_set", ResourceID: stringPtr(string(agent.ServerID)),
-		Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{"chains": len(compiled.Chains)}),
+		Action: "firewall.apply.requested", ResourceType: "firewall_rule_set", ResourceID: stringPtr(string(srv.ID)),
+		Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{"chains": len(compiled.Chains), "server_id": string(srv.ID)}),
 	})
-	return s.enqueueServerTask(ctx, principal, ops.TaskFirewallApply, string(agent.ServerID), params, idempotencyKey)
+	return s.enqueueServerTask(ctx, principal, ops.TaskFirewallApply, string(srv.ID), params, idempotencyKey)
 }
 
 // ObserveFirewall enqueues a bounded read-only observation through the Agent/Helper.
 func (s *Service) ObserveFirewall(ctx context.Context, principal *Principal) (domain.OperationTask, error) {
+	return s.ObserveFirewallForServer(ctx, principal, nil)
+}
+
+// ObserveFirewallForServer observes the selected server's inet h2mp table.
+func (s *Service) ObserveFirewallForServer(ctx context.Context, principal *Principal, serverID *domain.ID) (domain.OperationTask, error) {
 	if err := s.Authorize(ctx, principal, "firewall:read"); err != nil {
 		return domain.OperationTask{}, err
 	}
@@ -405,15 +485,20 @@ func (s *Service) ObserveFirewall(ctx context.Context, principal *Principal) (do
 	if err != nil {
 		return domain.OperationTask{}, err
 	}
-	agent, err := s.localAgent(ctx, scope)
+	srv, err := s.resolveFirewallServer(ctx, scope, serverID)
 	if err != nil {
 		return domain.OperationTask{}, err
 	}
-	return s.enqueueServerTask(ctx, principal, ops.TaskFirewallObserve, string(agent.ServerID), struct{}{}, nil)
+	return s.enqueueServerTask(ctx, principal, ops.TaskFirewallObserve, string(srv.ID), struct{}{}, nil)
 }
 
 // RollbackFirewall enqueues restoration of an exact prior inet h2mp snapshot.
 func (s *Service) RollbackFirewall(ctx context.Context, principal *Principal, snapshotID string) (domain.OperationTask, error) {
+	return s.RollbackFirewallForServer(ctx, principal, nil, snapshotID)
+}
+
+// RollbackFirewallForServer restores an exact prior snapshot on the selected server.
+func (s *Service) RollbackFirewallForServer(ctx context.Context, principal *Principal, serverID *domain.ID, snapshotID string) (domain.OperationTask, error) {
 	if err := s.Authorize(ctx, principal, "firewall:write"); err != nil {
 		return domain.OperationTask{}, err
 	}
@@ -430,7 +515,7 @@ func (s *Service) RollbackFirewall(ctx context.Context, principal *Principal, sn
 	if err != nil {
 		return domain.OperationTask{}, err
 	}
-	agent, err := s.localAgent(ctx, scope)
+	srv, err := s.resolveFirewallServer(ctx, scope, serverID)
 	if err != nil {
 		return domain.OperationTask{}, err
 	}
@@ -438,9 +523,9 @@ func (s *Service) RollbackFirewall(ctx context.Context, principal *Principal, sn
 	_, _ = s.AppendAudit(ctx, domain.AuditAppend{
 		TenantID: &scopeID, ActorType: principal.ActorType, ActorID: principal.ActorID(),
 		Action: "firewall.rollback.requested", ResourceType: "firewall_rule_set", ResourceID: stringPtr(snapshotID),
-		Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{"snapshot_id": snapshotID}),
+		Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{"snapshot_id": snapshotID, "server_id": string(srv.ID)}),
 	})
-	return s.enqueueServerTask(ctx, principal, ops.TaskFirewallRollback, string(agent.ServerID), ops.FirewallRollbackParams{SnapshotID: snapshotID}, nil)
+	return s.enqueueServerTask(ctx, principal, ops.TaskFirewallRollback, string(srv.ID), ops.FirewallRollbackParams{SnapshotID: snapshotID}, nil)
 }
 
 // onTerminalNetworkTask persists observed/applied network results and profile
@@ -454,9 +539,10 @@ func (s *Service) onTerminalNetworkTask(ctx context.Context, tx store.Store, sco
 			return nil
 		}
 		var res struct {
-			Present    bool      `json:"present"`
-			SHA256     string    `json:"sha256"`
-			ObservedAt time.Time `json:"observed_at"`
+			Present       bool                          `json:"present"`
+			SHA256        string                        `json:"sha256"`
+			ObservedAt    time.Time                     `json:"observed_at"`
+			VerifiedRules []domain.FirewallVerifiedRule `json:"verified_rules"`
 		}
 		if task.Result == nil || json.Unmarshal([]byte(*task.Result), &res) != nil {
 			return nil
@@ -468,6 +554,7 @@ func (s *Service) onTerminalNetworkTask(ctx context.Context, tx store.Store, sco
 		state := domain.FirewallState{
 			ServerID: mustTaskServerID(task), TenantID: scopeID, TablePresent: res.Present,
 			ActualSHA256: res.SHA256, DesiredSHA256: existing.DesiredSHA256, Source: "observe",
+			Verification: res.VerifiedRules,
 		}
 		if !res.ObservedAt.IsZero() {
 			t := res.ObservedAt.UTC()
@@ -482,13 +569,13 @@ func (s *Service) onTerminalNetworkTask(ctx context.Context, tx store.Store, sco
 			return nil
 		}
 		var res struct {
-			Applied     bool   `json:"applied"`
-			SnapshotID  string `json:"snapshot_id"`
-			PlanSHA256  string `json:"plan_sha256"`
-			AfterSHA256 string `json:"after_sha256"`
-			Present     bool   `json:"present"`
+			Applied       bool                          `json:"applied"`
+			SnapshotID    string                        `json:"snapshot_id"`
+			PlanSHA256    string                        `json:"plan_sha256"`
+			AfterSHA256   string                        `json:"after_sha256"`
+			Present       bool                          `json:"present"`
+			VerifiedRules []domain.FirewallVerifiedRule `json:"verified_rules"`
 		}
-		_ = res
 		if task.Result != nil {
 			_ = json.Unmarshal([]byte(*task.Result), &res)
 		}
@@ -498,6 +585,7 @@ func (s *Service) onTerminalNetworkTask(ctx context.Context, tx store.Store, sco
 			state := domain.FirewallState{
 				ServerID: serverID, TenantID: scopeID, TablePresent: res.Present,
 				ActualSHA256: res.AfterSHA256, DesiredSHA256: res.PlanSHA256, ObservedAt: &now, Source: "apply",
+				Verification: res.VerifiedRules,
 			}
 			if err := tx.FirewallStates().Upsert(ctx, scope, state); err != nil {
 				return err
@@ -520,7 +608,7 @@ func (s *Service) onTerminalNetworkTask(ctx context.Context, tx store.Store, sco
 			}
 			return nil
 		}
-		// Failed apply: record honest error while preserving last observation.
+		// Failed apply: record honest error while preserving the last source.
 		state := existing
 		state.ServerID = serverID
 		state.TenantID = scopeID

@@ -1,4 +1,4 @@
-package sqlite_test
+﻿package sqlite_test
 
 import (
 	"context"
@@ -36,7 +36,7 @@ func TestSQLiteM15DomainAccountingLimitsMigrationPreservesData(t *testing.T) {
 	exec(`INSERT INTO users (id, tenant_id, username, status, access_profile_id, created_at, updated_at, version) VALUES (?, ?, 'm15user', 'active', ?, ?, ?, 1)`, string(userID), string(tenantID), string(profileID), now, now)
 	exec(`INSERT INTO subscriptions (id, tenant_id, user_id, access_profile_id, token_prefix, token_hash, status, formats, fetch_count, created_at, updated_at, version) VALUES (?, ?, ?, ?, 'a1b2c3d4', ?, 'active', '["uri"]', 3, ?, ?, 1)`,
 		string(subID), string(tenantID), string(userID), string(profileID), strings.Repeat("cd", 32), now, now)
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 16 {
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 17 {
 		t.Fatalf("upgrade to v15: v=%d err=%v", v, err)
 	}
 	var limit int
@@ -57,9 +57,12 @@ func TestSQLiteM15DomainAccountingLimitsMigrationPreservesData(t *testing.T) {
 	if _, err := st.DB().ExecContext(ctx, `UPDATE subscriptions SET max_concurrent_connections=-1 WHERE id=?`, string(subID)); err == nil {
 		t.Fatal("negative concurrent connection limit accepted")
 	}
-	// New reservation/domain tables enforce basic constraints.
-	if _, err := st.DB().ExecContext(ctx, `INSERT INTO tenant_domain_mappings (tenant_id, apex_domain, panel_label, panel_hostname, created_at, updated_at, version) VALUES (?, 'example.com', 'bad', 'bad.example.com', ?, ?, 1)`, string(tenantID), now, now); err == nil {
-		t.Fatal("non-5-char panel label accepted")
+	// New reservation/domain tables enforce basic constraints. Migration 0017
+	// deliberately relaxes the legacy 5-character-only panel label check so
+	// operators can choose an explicit panel subdomain; Go validation enforces
+	// DNS-label syntax and the apex relationship.
+	if _, err := st.DB().ExecContext(ctx, `INSERT INTO tenant_domain_mappings (tenant_id, apex_domain, panel_label, panel_hostname, created_at, updated_at, version) VALUES (?, 'example.com', '', '', ?, ?, 1)`, string(tenantID), now, now); err == nil {
+		t.Fatal("empty panel label accepted")
 	}
 	exec(`INSERT INTO tenant_domain_mappings (tenant_id, apex_domain, panel_label, panel_hostname, created_at, updated_at, version) VALUES (?, 'example.com', 'ab12c', 'ab12c.example.com', ?, ?, 1)`, string(tenantID), now, now)
 	if _, err := st.DB().ExecContext(ctx, `INSERT INTO connection_reservations (id, tenant_id, subscription_id, user_id, instance_id, decision_id, source, status, created_at, expires_at, last_seen_at) VALUES ('r1', ?, ?, ?, 'missing-instance', 'd1', 'auth', 'active', ?, ?, ?)`, string(tenantID), string(subID), string(userID), now, now, now); err == nil {

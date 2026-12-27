@@ -48,6 +48,8 @@ type DomainDNSRecordResult struct {
 	Proxied  bool   `json:"proxied"`
 	Created  bool   `json:"created"`
 	Existing bool   `json:"existing"`
+	Purpose  string `json:"purpose"`
+	Verified bool   `json:"verified"`
 }
 
 // DomainInstanceMigration describes an existing Hysteria instance whose
@@ -303,8 +305,12 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 	reuseExistingPanel := !input.Regenerate && explicitLabel == "" && hasExisting && existing.ApexDomain == apex
 	var panelLabel, panelHost string
 	if explicitLabel != "" {
-		if !domain.ValidPanelLabel(explicitLabel) {
-			return result, domain.ValidationError("panel_label", "must be 5 lowercase alphanumeric characters containing a letter")
+		explicitLabel = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(explicitLabel)), ".")
+		if strings.HasSuffix(explicitLabel, "."+apex) {
+			explicitLabel = strings.TrimSuffix(explicitLabel, "."+apex)
+		}
+		if !domain.ValidPanelSubdomain(explicitLabel) {
+			return result, domain.ValidationError("panel_label", "must be a valid lowercase panel subdomain under the apex domain (for example panel or panel.eu)")
 		}
 		panelLabel = explicitLabel
 		panelHost = panelLabel + "." + apex
@@ -368,33 +374,37 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 		}
 	}
 
-	// Upsert DNS records for both domains. Apex is always DNS-only because
-	// Hysteria2 uses QUIC/UDP; the panel can optionally be CDN-proxied.
+	// Upsert the four required address records for the separated configuration
+	// (apex/Hysteria2) and panel domains: apex A/AAAA and panel A/AAAA when the
+	// corresponding public address family exists. Apex is always DNS-only
+	// because Hysteria2 uses QUIC/UDP; the panel can optionally be CDN-proxied.
+	// Every record carries its exact purpose so wizard/API/report output never
+	// presents an opaque record list.
 	var records []DomainDNSRecordResult
-	upsert := func(host string, rtype acme.AddressRecordType, content string, proxied bool) error {
+	upsert := func(host string, rtype acme.AddressRecordType, content string, proxied bool, purpose string) error {
 		res, upErr := cf.UpsertAddressRecord(ctx, host, rtype, content, proxied, 300)
 		if upErr != nil {
 			return domain.ValidationError("dns", "%s", redactACMEError(upErr))
 		}
 		records = append(records, DomainDNSRecordResult{
 			Hostname: host, Type: string(rtype), Content: content, Proxied: proxied,
-			Created: res.Created, Existing: res.FoundExisting,
+			Created: res.Created, Existing: res.FoundExisting, Purpose: purpose,
 		})
 		return nil
 	}
 	if ipv4 != "" {
-		if err := upsert(apex, acme.RecordTypeA, ipv4, false); err != nil {
+		if err := upsert(apex, acme.RecordTypeA, ipv4, false, "Hysteria2 configuration/apex endpoint (IPv4); used as subscription server address and TLS identity"); err != nil {
 			return result, err
 		}
-		if err := upsert(panelHost, acme.RecordTypeA, ipv4, input.PanelProxied); err != nil {
+		if err := upsert(panelHost, acme.RecordTypeA, ipv4, input.PanelProxied, "Panel HTTPS, subscription delivery and ACME DNS-01 hostname (IPv4)"); err != nil {
 			return result, err
 		}
 	}
 	if ipv6 != "" {
-		if err := upsert(apex, acme.RecordTypeAAAA, ipv6, false); err != nil {
+		if err := upsert(apex, acme.RecordTypeAAAA, ipv6, false, "Hysteria2 configuration/apex endpoint (IPv6); used as subscription server address and TLS identity"); err != nil {
 			return result, err
 		}
-		if err := upsert(panelHost, acme.RecordTypeAAAA, ipv6, input.PanelProxied); err != nil {
+		if err := upsert(panelHost, acme.RecordTypeAAAA, ipv6, input.PanelProxied, "Panel HTTPS, subscription delivery and ACME DNS-01 hostname (IPv6)"); err != nil {
 			return result, err
 		}
 	}
@@ -403,27 +413,12 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 		if timeout <= 0 || timeout > 10*time.Minute {
 			timeout = 2 * time.Minute
 		}
-		verify := func(host string, rtype acme.AddressRecordType, content string, proxied bool) error {
-			if _, verifyErr := acme.CheckAddressRecordResolution(ctx, host, rtype, content, !proxied, timeout); verifyErr != nil {
-				return domain.ValidationError("dns", "%s %s did not resolve as expected: %v", rtype, host, verifyErr)
+		for i := range records {
+			rec := &records[i]
+			if _, verifyErr := acme.CheckAddressRecordResolution(ctx, rec.Hostname, acme.AddressRecordType(rec.Type), rec.Content, !rec.Proxied, timeout); verifyErr != nil {
+				return result, domain.ValidationError("dns", "%s %s did not resolve as expected: %v", rec.Type, rec.Hostname, verifyErr)
 			}
-			return nil
-		}
-		if ipv4 != "" {
-			if err := verify(apex, acme.RecordTypeA, ipv4, false); err != nil {
-				return result, err
-			}
-			if err := verify(panelHost, acme.RecordTypeA, ipv4, input.PanelProxied); err != nil {
-				return result, err
-			}
-		}
-		if ipv6 != "" {
-			if err := verify(apex, acme.RecordTypeAAAA, ipv6, false); err != nil {
-				return result, err
-			}
-			if err := verify(panelHost, acme.RecordTypeAAAA, ipv6, input.PanelProxied); err != nil {
-				return result, err
-			}
+			rec.Verified = true
 		}
 	}
 
@@ -629,7 +624,7 @@ func (s *Service) migrateInstanceConfigToApexTx(ctx context.Context, tx store.St
 	if err != nil {
 		return nil, err
 	}
-	certMaterial, _ := s.trustedCertificateMaterialTx(ctx, tx, scope, inst.ID, prepared.TLS.SANs, now)
+	certMaterial, _ := s.trustedCertificateMaterialTx(ctx, tx, scope, inst.ID, core.RequiredCertificateSANs(prepared), now)
 	newDoc, err := core.GenerateConfigDocumentWithOptions(prepared, inst.Name, now, "", certMaterial)
 	if err != nil {
 		return nil, domain.ValidationError("config", "could not generate apex-migrated core configuration")

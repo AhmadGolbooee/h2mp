@@ -142,9 +142,9 @@ func ValidateConfigInput(input *ConfigInput) error {
 		guard = "strict"
 	}
 	switch guard {
-	case "strict", "dns-san":
+	case "strict", "dns-san", "disable":
 	default:
-		return errors.New("core: tls.sni_guard must be strict or dns-san")
+		return errors.New("core: tls.sni_guard must be strict, dns-san or disable")
 	}
 	input.TLS.SNIGuard = guard
 	if len(input.TLS.SANs) == 0 {
@@ -554,7 +554,7 @@ func ValidateRenderedInvariants(yamlConfig string) error {
 	if !strings.Contains(yamlConfig, "secret: \"") {
 		return errors.New("core: rendered config lacks stats secret")
 	}
-	if !strings.Contains(yamlConfig, `sniGuard: "strict"`) && !strings.Contains(yamlConfig, `sniGuard: "dns-san"`) {
+	if !strings.Contains(yamlConfig, `sniGuard: "strict"`) && !strings.Contains(yamlConfig, `sniGuard: "dns-san"`) && !strings.Contains(yamlConfig, `sniGuard: "disable"`) {
 		return errors.New("core: rendered config lacks allowed SNI guard")
 	}
 	if strings.Contains(yamlConfig, "\nech:\n") || strings.HasPrefix(yamlConfig, "ech:\n") {
@@ -682,6 +682,11 @@ func RedactedConfig(input ConfigInput) map[string]any {
 		if input.TLS.ECH.ConfigID != nil {
 			ech["config_id"] = *input.TLS.ECH.ConfigID
 		}
+		if input.TLS.ECH.KeyPEM != "" && input.TLS.ECH.KeyPEM != "[REDACTED]" {
+			if publicList, listErr := ECHConfigListBase64(input.TLS.ECH.KeyPEM); listErr == nil {
+				ech["ech_config_list"] = publicList
+			}
+		}
 		out["tls"].(map[string]any)["ech"] = ech
 	}
 	out["ignore_client_bandwidth"] = input.IgnoreClientBandwidth
@@ -725,6 +730,30 @@ func ValidatePublicCertificate(c PublicCertificate) error {
 		return errors.New("core: invalid certificate metadata")
 	}
 	return nil
+}
+
+// RequiredCertificateSANs returns the TLS SANs that the server certificate
+// must cover: the configured TLS SANs plus the ECH public name when ECH is
+// enabled. ECH requires the certificate to authenticate the plaintext outer
+// SNI as well as the inner server name.
+func RequiredCertificateSANs(input ConfigInput) []string {
+	out := make([]string, 0, len(input.TLS.SANs)+1)
+	seen := map[string]bool{}
+	add := func(raw string) {
+		v := strings.ToLower(strings.TrimSpace(raw))
+		if v == "" || seen[v] {
+			return
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	for _, san := range input.TLS.SANs {
+		add(san)
+	}
+	if input.TLS.ECH != nil && input.TLS.ECH.Enabled {
+		add(input.TLS.ECH.PublicName)
+	}
+	return out
 }
 
 // CleanPathForTest is a small helper for internally constructed fixed paths.
