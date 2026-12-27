@@ -549,3 +549,59 @@ live/manual run performed in this campaign; **FAIL** = criterion failed.
 - Subscriptions/client config: `implementation/internal/clientconfig/{render.go,variants.go,native.go}`, `implementation/internal/app/{subscriptions.go,diagnostics.go,domains.go}`.
 - Web UI: `implementation/web/src/views/{OnboardingView.vue,InstanceDetailView.vue}`, `implementation/web/src/api/types.ts`, rebuilt `implementation/internal/web/dist/`.
 - Docs/release: `README.md`, `implementation/docs/{installer-wizard.md,first-run-setup.md,standalone-installation.md,release-notes-m13.md}`, `research/installer-and-onboarding-automation-report.md`.
+
+---
+
+## 11. Release publication evidence (`1.0.0-m15`)
+
+Authorized by the owner after completion: changes were committed, pushed to
+`origin master`, tagged, built reproducibly from a clean clone of the pushed
+commit, and published as a GitHub pre-release.
+
+- **Source commit:** `f8b684844d526cfdcc6a0581ab2f92d4102d2592`
+  (`feat: complete installer and first-run onboarding automation for 1.0.0-m15`),
+  pushed to `origin master`.
+- **Release tag:** annotated tag `v1.0.0-m15` (tag object
+  `2967ae4f5c9e05dd702cb6315ba800dce64ff0b9` -> commit
+  `f8b684844d526cfdcc6a0581ab2f92d4102d2592`), pushed to `origin`.
+- **GitHub pre-release:** <https://github.com/AhmadGolbooee/h2mp/releases/tag/v1.0.0-m15>
+  (release ID `499053140`, `draft=false`, `prerelease=true`, 17 uploaded assets).
+- **Clean-clone build:** cloned from the committed repository into a clean
+  temporary directory (`HEAD=f8b684844d526cfdcc6a0581ab2f92d4102d2592`,
+  `git status --porcelain` empty), build date `2026-12-27T01:18:39Z`,
+  `dirty=false`; standalone and agent channels each built twice into separate
+  output directories:
+  - `release-reproducibility.log`: **DIFFERENCES=0**; every bundle file
+    compared (standalone 20 files, agent 18 files); both `.tar.gz` files
+    byte-identical across builds.
+  - Standalone manifest SHA-256
+    `06295ef20b1657ea23170a7c488281dc0388f60ee6a34253c846c1cac46d2483`,
+    standalone tar SHA-256
+    `6ea7d166723a178549c55dfde1de6c4568c8d26c8f91920c1dc3b43e409b5997`
+    (size `46147942`).
+  - Agent manifest SHA-256
+    `3b20326a4be6536de92b3d7a8278420c300ddd85782a96377492448e6f3383c4`,
+    agent tar SHA-256
+    `9c356eb087262ee08d90a0dcb2239c8afb2f4d5b3912fd14225ea7dcad61994e`
+    (size `36708762`).
+- **Bundle verification (`bundle-verify.log`):** standalone extracted
+  `sha256sum -c SHA256SUMS` all OK and `h2mp update verify --bundle .
+  --public-key public.key` PASS (`artifacts=16`, `ok=true`); agent extracted
+  `sha256sum -c SHA256SUMS` all OK, `bin/h2mp-server` and
+  `units/h2mp-server.service` absent (`AGENT_BUNDLE_EXCLUDES_SERVER=pass`), and
+  `release-tool verify` PASS (`artifacts=14`); `BUNDLE_VERIFY_ALL=pass`.
+- **Public download/API verification (`public-download-verify.log`,
+  `github-release-public-verify.json`):** unauthenticated GitHub release API
+  shows 17 assets with GitHub digests matching local SHA-256 values for all 16
+  listed assets (`release-assets.sha256` itself present but not self-listed);
+  unauthenticated public downloads of both tarballs, `install.sh`, `public.key`
+  and `release-assets.sha256` matched local hashes (`PUBLIC_RELEASE_VERIFY=PASS`).
+- **Key asset SHA-256 values:**
+  - `install.sh`: `3f4440a35567304aa132cc3bd2abe28984318178264dc763d1861d6424167849`
+  - `public.key`: `691a87060db3fb39a7b01bb90eabdc977ad5214a2b3a388e084e98e97b5ff9b5`
+  - `release-assets.sha256`: `b14f4a34209be7cd7d9cbc1479078b4afe039915c2de0ba416b8d624684a280a`
+  - standalone `SHA256SUMS`: `cedced53e4d52f9496b8806bc4c68a3b9278c05f00784ccc3aa1c2074588b327`
+  - agent `SHA256SUMS`: `40602402167aaca48de505380f1980830bddf31fe312eafd8663f729f67f3b72`
+- Evidence copies live outside git in `dist/m15-release-evidence/` and
+  `dist/release-assets-m15/` (binaries, tarballs and private keys are never
+  committed).
