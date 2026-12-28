@@ -809,3 +809,98 @@ panel on its separate panel subdomain.
   `d12b435583299e6e56741e4e5484d510dd56ec8a55cde59db7cb441e3a6ea7db`.
 - Evidence copies live outside git in `dist/m16-release-evidence/` and
   `dist/release-assets-m16/`.
+
+---
+
+## 15. Optional Manual DNS & HTTP-01 certificates (`1.0.0-m17`)
+
+`1.0.0-m17` makes Cloudflare optional during installation while preserving the
+existing Cloudflare API path.
+
+- **Installer/CLI:** `install.sh` and `h2mp-wizard install` ask for a DNS
+  configuration method: `1) Cloudflare API` or `2) Manual DNS`. New
+  `--dns-method cloudflare|manual` flag (a supplied Cloudflare token still
+  implies Cloudflare for backward compatibility). Manual DNS requires no
+  Cloudflare account or token. `install.sh` VERSION/TAG bumped to `1.0.0-m17`
+  (fixed before final publication; the first draft release was deleted and
+  republished from commit `b57f379` with the updated installer asset).
+- **Manual DNS flow:** prints every required record (`Type`, `Name`, `Value`,
+  `TTL`, `Proxy`, `Purpose`) for A/AAAA, waits up to 10 minutes for public
+  propagation via `/api/v1/wizard/dns-verify` (or direct resolver checks on the
+  Remote Node), and fails closed if records do not match.
+- **Certificates without Cloudflare:** manual DNS hostnames pointing at the
+  server use ACME HTTP-01 through the existing ACME pipeline (Standalone apex +
+  panel, legacy panel hostname, Control Plane panel hostname). In Control
+  Plane-only mode the apex certificate (apex DNS points at the Remote Node)
+  uses two-step manual DNS-01 (`/api/v1/wizard/manual-dns-challenge` prepare
+  returns the TXT record; `/complete` waits for propagation, answers the
+  challenge and stores the certificate with the `wizard-apex-` name so domain
+  setup reuses it). Manual DNS-01 apex certs are not auto-renewed.
+- **HTTP-01 renewal:** the panel's port-80 redirect listener serves active
+  HTTP-01 challenge tokens from the in-process token store, so HTTP-01
+  certificates renew automatically after the redirect listener owns port 80.
+- **Remote Node:** `install.sh` node profile and `h2mp-wizard enroll --node-side`
+  ask the same Cloudflare vs Manual DNS question for apex A/AAAA records;
+  manual mode displays records and verifies propagation without reading a
+  Cloudflare token.
+- **API compatibility:** domain setup accepts `dns_method=manual` without
+  `dns_provider_id` and optional `http01_listen`; wizard panel-certificate
+  accepts `challenge=http01` without a provider; DNS-01 still requires a
+  provider. Existing Cloudflare requests/behavior are unchanged.
+- **Tests added:** `TestManualDNSDomainSetupWithHTTP01AndPropagationCheck`,
+  `TestManualDNSPanelOnlyReusesManualDNS01ApexCertificate`,
+  `TestWizardPanelCertificateHTTP01RequiresNoDNSProvider`,
+  `TestCheckAddressRecordResolutionManualDNSValidation`,
+  `TestIssueHTTP01WithExternalTokenHandler`,
+  `TestParseWizardDNSMethodFlag`, `TestResolveDNSMethodPromptAndInference`,
+  `TestManualAddressRecordsAndPrinting`,
+  `TestVerifyManualDNSRecordsCallsWizardDNSVerify`,
+  `TestEnsureManualWizardCertificateFlow`,
+  `TestProvisionNodeApexDNSManualNoCloudflareToken`,
+  `TestEnrollNodeSideAcceptsManualDNSMethodFlag`,
+  `TestWizardApexManualDNSEndToEnd`,
+  `TestWizardApexManualDNSPanelOnlyEndToEnd`; existing Cloudflare DNS/provider
+  acceptance tests continue to pass.
+- **Verification:** full `go test ./... -count=1` PASS, `go vet ./...` PASS,
+  `bash -n install.sh` PASS; clean-clone reproducible builds `DIFFERENCES=0`
+  (43 files compared); standalone bundle verifies 19 artifacts (including
+  `website/cloud-panah/*`), agent bundle 14 artifacts (no `h2mp-server`, no
+  website); public release verification PASS.
+- **NOT VERIFIED:** real public-DNS/Let's Encrypt manual DNS installation on a
+  fresh VPS (HTTP-01 public reachability and real TXT propagation) remains an
+  owner validation step; automated tests used loopback ACME fixtures and
+  deterministic DNS fixtures.
+
+### Release publication evidence (`1.0.0-m17`)
+
+- **Source commit:** `b57f3797b9f3dd489379168298ccb8546d4b03fb`
+  (`fix(installer): bump installer version to 1.0.0-m17 (1.0.0-m17)`), pushed
+  to `origin master`; feature commit `a71dbf2`.
+- **Release tag:** annotated tag `v1.0.0-m17` (tag object
+  `8d8afb2a980a18c33f548072697c8834a983f3ea` -> commit
+  `b57f3797b9f3dd489379168298ccb8546d4b03fb`), pushed to `origin`.
+- **GitHub pre-release:** <https://github.com/AhmadGolbooee/h2mp/releases/tag/v1.0.0-m17>
+  (release ID `501344675`, `draft=false`, `prerelease=true`, 17 uploaded assets).
+- **Reproducible clean-clone builds:** build date `2026-12-28T19:02:29Z`,
+  `dirty=false`; standalone manifest
+  `6033e24d7dde303c41135207e20ac98c318d94b5171610becdb6ef4c37eb0d1f`,
+  standalone tar
+  `9078aed956d0c6e68cc9f3c6da0ea8630e0213dec32808a76d265023201c2835`
+  (`46304031` bytes); agent manifest
+  `6954361a2d07cf042260ec2a7bf0e9eb31f10f0c2f32903735a7f86c4313f173`,
+  agent tar
+  `2aa9b7d9ff395a75fc1e57d62ff07b71f7a98215de1662a038682a63d7e135c6`
+  (`36789487` bytes); `DIFFERENCES=0` (43 files compared).
+- **Bundle and public verification:** standalone `h2mp update verify` PASS
+  (19 artifacts), agent `release-tool verify` PASS (14 artifacts) and excludes
+  `h2mp-server`/`website/`; public release API digests and unauthenticated
+  downloads of both tarballs, `install.sh`, `public.key` and
+  `release-assets.sha256` matched local hashes (`PUBLIC_RELEASE_VERIFY=PASS`).
+- **Key asset SHA-256:** `install.sh`
+  `248d8cb624bc39094ff2b7f66a4ddfbfd83ecb4b96803fd8f93f5861fc7d79e8`,
+  `public.key`
+  `691a87060db3fb39a7b01bb90eabdc977ad5214a2b3a388e084e98e97b5ff9b5`,
+  `release-assets.sha256`
+  `fdd185ef220164f5b74e7d249ddd2bb91c0eef573e5605ee84774f6756a35b36`.
+- Evidence copies live outside git in `dist/m17-release-evidence/` and
+  `dist/release-assets-m17/`.
