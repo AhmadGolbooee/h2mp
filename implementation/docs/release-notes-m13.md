@@ -1,3 +1,67 @@
+# H2MP 1.0.0-m16 Release Candidate Notes - Cloud Panah Static Website & Installer Integration
+
+## Release identifier and status
+
+- **Version:** `1.0.0-m16`
+- **Channel:** `standalone` (`h2mp-1.0.0-m16-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m16-linux-amd64`), Linux `amd64`.
+- **Schema:** 17 (unchanged from `1.0.0-m15.2`).
+- **Status:** campaign-signed release candidate published on GitHub as a
+  **pre-release** (`v1.0.0-m16`). Supersedes `1.0.0-m15.2`.
+- **Baseline:** preserves all `1.0.0-m15.2` and earlier features and the pinned
+  Hysteria 2 Core `v2.14.1`.
+
+## What changed in 1.0.0-m16
+
+- **Cloud Panah static website:** added `cloud-panah/` (plain HTML/CSS/vanilla
+  JS, Persian RTL, responsive) with a public landing page, pricing with
+  monthly/yearly toggle, browser-local registration/login, dashboard, file
+  manager (upload with 2 MB/s progress bar, download, preview, delete),
+  categories, recent files, shared links, plans, profile/settings and password
+  change. All state is browser-local (localStorage/IndexedDB); no backend,
+  API or external network requests. The site intentionally contains no demo
+  labels or fake seed data.
+- **Release bundle:** standalone bundles now include
+  `website/cloud-panah/{index.html,styles.css,app.js}`; agent bundles do not.
+- **Installer/helper:** `installWebsite` copies signed website artifacts
+  atomically to `/usr/local/share/h2mp/cloud-panah` on install/upgrade,
+  snapshots/restores them on upgrade rollback, removes them on uninstall, and
+  tolerates legacy bundles without website artifacts. New option
+  `WebsiteRoot` (`DefaultWebsiteRoot`).
+- **h2mp-server:** shared 443 listener selects the website certificate via SNI
+  for the configured apex hostname and the panel certificate for all other
+  hosts. Host-based routing serves static website files and `/healthz` on the
+  website host (with `/api` and `/sub` returning 404) while all other hosts
+  continue to the existing panel handler unchanged. Added flags
+  `--website-dir`, `--website-host`, `--website-tls-cert`, `--website-tls-key`
+  and env mappings `H2MP_SERVE_WEBSITE_*`; website config requires panel TLS
+  and all four values together. Static handler rejects traversal/symlinks,
+  sets security headers and CSP (self + data:/blob: for local previews).
+- **Wizard:** in apex mode, writes the apex certificate/key to
+  `/etc/h2mp/panel-tls/website.{crt,key}`, enables website flags only when
+  website files are present at `/usr/local/share/h2mp/cloud-panah/index.html`,
+  performs a local loopback HTTPS health check with the website Host header
+  (`/healthz`) and reports the public check informationally.
+- **Verification:** full Go tests, `go vet`, `bash -n install.sh`, and a
+  62-check headless browser audit of the site served with the production CSP
+  (public/auth/upload/download/preview/categories/search/share/plans/profile/
+  settings/password/mobile/tablet, no console or CSP errors) PASS.
+  **NOT VERIFIED:** a privileged fresh VPS install/reboot/real HTTPS run of the
+  new website serving path was not performed in this environment; validate on
+  a disposable host after release.
+
+## Assets
+
+- `h2mp-1.0.0-m16-linux-amd64.tar.gz` — standalone/control-plane bundle
+  (includes `website/cloud-panah/`)
+- `h2mp-agent-1.0.0-m16-linux-amd64.tar.gz` — remote node bundle (no
+  `h2mp-server` binary/unit, no website files)
+- `install.sh`, `public.key`, `RELEASE-NOTES.md`, `DEPENDENCY-INVENTORY.md`,
+  per-channel `manifest.json`/`manifest.sig`/`SHA256SUMS`/`sbom.json`/
+  `BUILD-INFO.txt`, and `release-assets.sha256`.
+
+---
+
 # H2MP 1.0.0-m15.2 Release Candidate Notes - No-CLI Server Selection & Mode-Aware DNS
 
 ## Release identifier and status

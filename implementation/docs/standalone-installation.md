@@ -1,6 +1,6 @@
 # Standalone Installation and Uninstall
 
-Release candidate: **`1.0.0-m15`** (Linux amd64; schema 17).
+Release candidate: **`1.0.0-m16`** (Linux amd64; schema 17).
 
 The recommended path is the guided `h2mp-wizard` inside the signed bundle.
 The main installation walkthrough is in the root
@@ -21,7 +21,10 @@ A release consists of:
     `h2mp-agent`, `h2mp-authd`, `h2mp-instance@`);
   - `manifest.json`, `manifest.sig`, `SHA256SUMS`, `public.key`, `sbom.json`,
     and `docs/` (`BUILD-INFO.txt`, `DEPENDENCY-INVENTORY.md`,
-    `RELEASE-NOTES.md`).
+    `RELEASE-NOTES.md`);
+  - `website/cloud-panah/{index.html,styles.css,app.js}` — the Cloud Panah
+    static website, installed to `/usr/local/share/h2mp/cloud-panah` and served
+    on the apex domain when the installer runs in apex mode.
 - `h2mp-agent-<version>-linux-amd64/` and matching `.tar.gz` â€” **agent bundle**
   used for the Remote Node profile. It contains five static Go binaries
   (`h2mp`, `h2mp-agent`, `h2mp-helper`, `h2mp-authd`, `h2mp-wizard`), the
@@ -32,7 +35,7 @@ A release consists of:
 release public key through a separate trusted channel and pass it explicitly
 with `--public-key`.
 
-The current `1.0.0-m15` candidate is signed with a disposable campaign Ed25519
+The current `1.0.0-m16` candidate is signed with a disposable campaign Ed25519
 test key; production signing-key generation, custody and ceremony remain
 owner-controlled (`release-ceremony.md`). For build/verification commands see
 `release-artifacts.md`.
@@ -59,8 +62,8 @@ Extract the standalone bundle and run its wizard as root:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y nftables
-tar -xzf h2mp-1.0.0-m15-linux-amd64.tar.gz
-cd h2mp-1.0.0-m15-linux-amd64
+tar -xzf h2mp-1.0.0-m16-linux-amd64.tar.gz
+cd h2mp-1.0.0-m16-linux-amd64
 read -rsp 'Cloudflare API token: ' H2MP_CF_TOKEN; echo
 export H2MP_CF_TOKEN
 sudo --preserve-env=H2MP_CF_TOKEN ./bin/h2mp-wizard install \
@@ -83,7 +86,11 @@ the four address records (apex A/AAAA DNS-only and panel A/AAAA TTL 300),
 issues separate apex/panel certificates, wires TLS and reconciles local
 firewall rules from the actual generated config with a per-port report.
 `--panel-label` is optional (empty generates a random 5-character subdomain).
-Missing IPv6 is reported explicitly rather than silently skipped.
+Missing IPv6 is reported explicitly rather than silently skipped. The same
+stage installs the Cloud Panah website files, writes the apex certificate/key
+for the website host and enables static serving on the shared HTTPS listener
+(`/healthz` on the apex host returns `{"status":"ok","service":"cloud-panah"}`);
+the panel API/subscription routes remain panel-host only.
 
 Profiles:
 

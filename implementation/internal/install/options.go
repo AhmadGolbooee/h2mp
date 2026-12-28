@@ -38,6 +38,7 @@ const (
 	DefaultSystemdRoot   = "/etc/systemd/system"
 	DefaultBinaryRoot    = "/usr/local/lib/h2mp"
 	DefaultCLIBinDir     = "/usr/local/bin"
+	DefaultWebsiteRoot   = "/usr/local/share/h2mp/cloud-panah"
 	DefaultMetadataPath  = "/var/lib/h2mp/install.json"
 	DefaultPanelListen   = "127.0.0.1:8080"
 	MinFreeBytes         = 256 << 20
@@ -63,6 +64,7 @@ type Options struct {
 	SystemdRoot      string
 	BinaryRoot       string
 	CLIBinDir        string
+	WebsiteRoot      string
 	MetadataPath     string
 	PanelListen      string
 	Start            bool
@@ -109,6 +111,7 @@ func DefaultOptions() Options {
 		AuthdStateRoot: DefaultAuthdState, RuntimeRoot: DefaultRuntimeRoot,
 		AuthdRuntimeRoot: DefaultAuthdRuntime, AgentRuntimeRoot: DefaultAgentRuntime,
 		SystemdRoot: DefaultSystemdRoot, BinaryRoot: DefaultBinaryRoot, CLIBinDir: DefaultCLIBinDir,
+		WebsiteRoot: DefaultWebsiteRoot,
 		MetadataPath: DefaultMetadataPath, PanelListen: DefaultPanelListen,
 		Start: true, Bootstrap: true, TenantSlug: "default", AdminUsername: "owner",
 		Output: io.Discard,
@@ -137,6 +140,7 @@ func (o *Options) normalize() error {
 	setDefault(&o.SystemdRoot, d.SystemdRoot)
 	setDefault(&o.BinaryRoot, d.BinaryRoot)
 	setDefault(&o.CLIBinDir, d.CLIBinDir)
+	setDefault(&o.WebsiteRoot, d.WebsiteRoot)
 	setDefault(&o.MetadataPath, d.MetadataPath)
 	setDefault(&o.PanelListen, d.PanelListen)
 	setDefault(&o.TenantSlug, d.TenantSlug)
@@ -150,7 +154,7 @@ func (o *Options) normalize() error {
 		"master_key": o.MasterKeyPath, "authd_state": o.AuthdStateRoot, "runtime_root": o.RuntimeRoot,
 		"authd_runtime": o.AuthdRuntimeRoot, "agent_runtime": o.AgentRuntimeRoot,
 		"systemd_root": o.SystemdRoot, "binary_root": o.BinaryRoot, "cli_bin_dir": o.CLIBinDir,
-		"metadata_path": o.MetadataPath,
+		"website_root": o.WebsiteRoot, "metadata_path": o.MetadataPath,
 	} {
 		if err := validateAbsPath(path); err != nil {
 			return fmt.Errorf("%s: %w", name, err)

@@ -24,6 +24,9 @@ const (
 	installMetadataPath = "/var/lib/h2mp/install.json"
 	panelCertPath       = "/etc/h2mp/panel-tls/panel.crt"
 	panelKeyPath        = "/etc/h2mp/panel-tls/panel.key"
+	websiteCertPath     = "/etc/h2mp/panel-tls/website.crt"
+	websiteKeyPath      = "/etc/h2mp/panel-tls/website.key"
+	websiteStaticDir    = "/usr/local/share/h2mp/cloud-panah"
 	flagsEnvPath        = "/etc/h2mp/server-flags.env"
 
 	// Remote Agent gateway wiring (P3): the panel serves the mTLS Agent
@@ -776,6 +779,44 @@ func wizardTLSStage(opts *wizardOptions, state *wizardState, client **wizardAPIC
 		fmt.Fprintf(stderr, "error: granting panel read access to %s: %v\n", panelKeyPath, err)
 		return 1
 	}
+	websiteHostForFlags := ""
+	if apexMode && state.ApexCertID != "" {
+		websiteHost := state.ApexDomain
+		if websiteHost == "" {
+			if normalizedApex, normErr := acme.NormalizeHostname(opts.ApexDomain); normErr == nil {
+				websiteHost = normalizedApex
+			}
+		}
+		if websiteHost != "" {
+			if _, statErr := os.Stat(filepath.Join(websiteStaticDir, "index.html")); statErr != nil {
+				fmt.Fprintf(stderr, "warning: static Cloud Panah website files are not installed at %s (%v); website serving skipped\n", websiteStaticDir, statErr)
+			} else {
+				websiteMaterial, websiteErr := c.panelTLSMaterial(state.ApexCertID, websiteHost)
+				if websiteErr != nil {
+					fmt.Fprintf(stderr, "error: retrieving website TLS material failed: %v\n", websiteErr)
+					return 1
+				}
+				if err := writeFileAtomic(websiteCertPath, []byte(str(websiteMaterial["cert_pem"])), 0o644); err != nil {
+					fmt.Fprintf(stderr, "error: writing %s: %v\n", websiteCertPath, err)
+					return 1
+				}
+				if err := grantPanelReadable(websiteCertPath, 0o600); err != nil {
+					fmt.Fprintf(stderr, "error: granting panel read access to %s: %v\n", websiteCertPath, err)
+					return 1
+				}
+				if err := writeFileAtomic(websiteKeyPath, []byte(str(websiteMaterial["key_pem"])), 0o600); err != nil {
+					fmt.Fprintf(stderr, "error: writing %s: %v\n", websiteKeyPath, err)
+					return 1
+				}
+				if err := grantPanelReadable(websiteKeyPath, 0o600); err != nil {
+					fmt.Fprintf(stderr, "error: granting panel read access to %s: %v\n", websiteKeyPath, err)
+					return 1
+				}
+				websiteHostForFlags = websiteHost
+				fmt.Fprintf(stdout, "  Cloud Panah static website configured: host=%s dir=%s (HTTPS via SNI on the shared listener)\n", websiteHost, websiteStaticDir)
+			}
+		}
+	}
 	port := promptLine(opts.Stdin, stdout, "Public panel HTTPS listen port", "443")
 	if err := validatePanelPort(port); err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
@@ -786,7 +827,7 @@ func wizardTLSStage(opts *wizardOptions, state *wizardState, client **wizardAPIC
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 2
 	}
-	if err := writeFileAtomic(flagsEnvPath, []byte(serverFlagsEnv(port, trusted)), 0o600); err != nil {
+	if err := writeFileAtomic(flagsEnvPath, []byte(serverFlagsEnvFor(port, trusted, websiteHostForFlags)), 0o600); err != nil {
 		fmt.Fprintf(stderr, "error: writing %s: %v\n", flagsEnvPath, err)
 		return 1
 	}
@@ -802,6 +843,13 @@ func wizardTLSStage(opts *wizardOptions, state *wizardState, client **wizardAPIC
 		return 1
 	}
 	fmt.Fprintf(stdout, "  local HTTPS health check ok (%s, HSTS %s)\n", loopURL, map[bool]string{true: "present", false: "missing"}[hstsPresent(loopURL)])
+	if websiteHostForFlags != "" {
+		if err := httpsCheckHostHeader("127.0.0.1:"+port, websiteHostForFlags, "/healthz", true, 30*time.Second); err != nil {
+			fmt.Fprintf(stderr, "error: local Cloud Panah website HTTPS health check failed for host %s: %v\n", websiteHostForFlags, err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "  local Cloud Panah website HTTPS health check ok (host %s)\n", websiteHostForFlags)
+	}
 	if err := waitTCP("127.0.0.1:"+agentGatewayPort, 10*time.Second); err != nil {
 		fmt.Fprintf(stderr, "error: remote Agent gateway did not start on %s: %v\n", agentGatewayListen, err)
 		return 1
@@ -812,6 +860,14 @@ func wizardTLSStage(opts *wizardOptions, state *wizardState, client **wizardAPIC
 		fmt.Fprintf(stdout, "  note: public URL check not confirmed from this host (%v); verify from a client once DNS is live\n", err)
 	} else {
 		fmt.Fprintf(stdout, "  public HTTPS health check ok (%s)\n", publicURL)
+	}
+	if websiteHostForFlags != "" {
+		websiteURL := "https://" + websiteHostForFlags + "/healthz"
+		if err := httpsCheck(websiteURL, false, 10*time.Second); err != nil {
+			fmt.Fprintf(stdout, "  note: public Cloud Panah website check not confirmed from this host (%v); verify from a client once DNS is live\n", err)
+		} else {
+			fmt.Fprintf(stdout, "  public Cloud Panah website health check ok (%s)\n", websiteURL)
+		}
 	}
 	if apexMode {
 		if err := httpRedirectCheck("http://" + host + "/healthz"); err != nil {
@@ -1061,7 +1117,9 @@ func wizardApexDomainProvision(opts *wizardOptions, state *wizardState, c *wizar
 		fmt.Fprintln(stderr, "error: domain provisioning returned an incomplete panel mapping/certificate")
 		return 1
 	}
-	fmt.Fprintf(stdout, "  apex domain:     %s (Hysteria2 subscriptions/configs)\n", result.Mapping.ApexDomain)
+	state.ApexCertID = result.ApexCertificate.ID
+	saveStateOrWarn(state, opts.StatePath, stderr)
+	fmt.Fprintf(stdout, "  apex domain:     %s (Hysteria2 subscriptions/configs + Cloud Panah website)\n", result.Mapping.ApexDomain)
 	fmt.Fprintf(stdout, "  panel hostname:  %s (label %s)\n", host, result.Mapping.PanelLabel)
 	if opts.PanelLabel == "" {
 		fmt.Fprintf(stdout, "  generated panel subdomain confirmed: %s\n", host)
@@ -1209,12 +1267,22 @@ func validateTrustedProxyList(raw string) error {
 // to /etc/h2mp/server-flags.env: panel TLS wiring + the remote Agent gateway
 // listener and dedicated Agent CA directory (P3 needs no manual flags).
 func serverFlagsEnv(port, trusted string) string {
+	return serverFlagsEnvFor(port, trusted, "")
+}
+
+func serverFlagsEnvFor(port, trusted, websiteHost string) string {
 	var env strings.Builder
 	env.WriteString("# h2mp-wizard: bounded, non-secret serve flag environment (G-1).\n")
 	env.WriteString("# Loaded by h2mp-server.service EnvironmentFile; explicit argv flags take precedence.\n")
 	env.WriteString("H2MP_SERVE_LISTEN=0.0.0.0:" + port + "\n")
 	env.WriteString("H2MP_SERVE_TLS_CERT=" + panelCertPath + "\n")
 	env.WriteString("H2MP_SERVE_TLS_KEY=" + panelKeyPath + "\n")
+	if strings.TrimSpace(websiteHost) != "" {
+		env.WriteString("H2MP_SERVE_WEBSITE_DIR=" + websiteStaticDir + "\n")
+		env.WriteString("H2MP_SERVE_WEBSITE_HOST=" + strings.TrimSpace(websiteHost) + "\n")
+		env.WriteString("H2MP_SERVE_WEBSITE_TLS_CERT=" + websiteCertPath + "\n")
+		env.WriteString("H2MP_SERVE_WEBSITE_TLS_KEY=" + websiteKeyPath + "\n")
+	}
 	env.WriteString("H2MP_SERVE_HTTP_REDIRECT=0.0.0.0:80\n")
 	if strings.TrimSpace(trusted) != "" {
 		env.WriteString("H2MP_SERVE_TRUSTED_PROXY=" + strings.TrimSpace(trusted) + "\n")
@@ -1316,6 +1384,41 @@ func httpsCheck(url string, insecure bool, within time.Duration) error {
 				return nil
 			}
 			last = fmt.Errorf("%s returned %d", url, resp.StatusCode)
+		} else {
+			last = err
+		}
+		if time.Now().After(deadline) {
+			return last
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+// httpsCheckHostHeader verifies a local HTTPS listener with a specific Host
+// header (used to test the static website hostname on the shared 443 listener
+// before public DNS points at this server).
+func httpsCheckHostHeader(addr, hostHeader, requestPath string, insecure bool, within time.Duration) error {
+	deadline := time.Now().Add(within)
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: insecure}, //nolint:gosec // loopback verification path
+		},
+	}
+	var last error
+	for {
+		req, err := http.NewRequest(http.MethodGet, "https://"+addr+requestPath, nil)
+		if err != nil {
+			return err
+		}
+		req.Host = hostHeader
+		resp, err := client.Do(req)
+		if err == nil {
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return nil
+			}
+			last = fmt.Errorf("host %s %s returned %d", hostHeader, requestPath, resp.StatusCode)
 		} else {
 			last = err
 		}

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 
@@ -268,6 +269,47 @@ func installCoreBinary(opts Options, v release.VerifiedBundle) (core.BinaryIdent
 		return core.BinaryIdentity{}, errors.New("installed Core identity mismatch")
 	}
 	return identity, nil
+}
+
+// installWebsite copies the signed static Cloud Panah website from the
+// release bundle (website/cloud-panah/*) to the fixed WebsiteRoot served by
+// h2mp-server. Bundles without website artifacts are tolerated for backward
+// compatibility with older signed releases and test fixtures.
+func installWebsite(opts Options, v release.VerifiedBundle) error {
+	const prefix = "website/cloud-panah/"
+	hasIndex := false
+	var paths []string
+	for path := range v.Artifacts {
+		if !strings.HasPrefix(path, prefix) {
+			continue
+		}
+		rel := strings.TrimPrefix(path, prefix)
+		if rel == "" || strings.Contains(rel, "..") || strings.HasPrefix(rel, "/") || strings.ContainsAny(rel, "\\\x00\r\n") {
+			return fmt.Errorf("website artifact path is unsafe: %q", path)
+		}
+		if rel == "index.html" {
+			hasIndex = true
+		}
+		paths = append(paths, path)
+	}
+	if !hasIndex {
+		return nil
+	}
+	if err := mkdirOwned(opts, opts.WebsiteRoot, 0o755, 0, 0); err != nil {
+		return fmt.Errorf("create website root: %w", err)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		rel := strings.TrimPrefix(path, prefix)
+		dst := filepath.Join(opts.WebsiteRoot, filepath.FromSlash(rel))
+		if err := mkdirOwned(opts, filepath.Dir(dst), 0o755, 0, 0); err != nil {
+			return fmt.Errorf("create website directory: %w", err)
+		}
+		if err := copyFileAtomicOwned(opts, filepath.Join(v.Dir, filepath.FromSlash(path)), dst, 0o644, 0, 0); err != nil {
+			return fmt.Errorf("install website file %s: %w", rel, err)
+		}
+	}
+	return nil
 }
 
 func installUnits(opts Options, v release.VerifiedBundle) error {
@@ -723,6 +765,9 @@ func Install(ctx context.Context, opts Options) (Result, error) {
 	if err := installUnits(opts, verified); err != nil {
 		return result, err
 	}
+	if err := installWebsite(opts, verified); err != nil {
+		return result, err
+	}
 	if !opts.PanelOnly {
 		if err := writeOrValidateAgentConfig(opts, ids); err != nil {
 			return result, err
@@ -869,6 +914,19 @@ func Upgrade(ctx context.Context, opts Options) (Result, error) {
 			}
 		}
 	}
+	// Snapshot the existing static website (if any) for rollback.
+	hadWebsite := false
+	if entries, readErr := os.ReadDir(opts.WebsiteRoot); readErr == nil {
+		hadWebsite = true
+		_ = mkdirOwned(opts, filepath.Join(snapshotDir, "website"), 0o700, 0, 0)
+		for _, entry := range entries {
+			if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+				continue
+			}
+			src := filepath.Join(opts.WebsiteRoot, entry.Name())
+			_ = copyFileAtomicOwned(opts, src, filepath.Join(snapshotDir, "website", entry.Name()), 0o644, 0, 0)
+		}
+	}
 	oldMetaRaw, _ := json.MarshalIndent(meta, "", "  ")
 	_ = writeFileAtomicOwned(opts, filepath.Join(snapshotDir, "install.json"), append(oldMetaRaw, '\n'), 0o644, 0, 0)
 	// Encrypted pre-upgrade backup.
@@ -904,6 +962,19 @@ func Upgrade(ctx context.Context, opts Options) (Result, error) {
 			}
 		}
 		_ = copyFileAtomicOwned(opts, filepath.Join(snapshotDir, "install.json"), opts.MetadataPath, 0o644, 0, 0)
+		if hadWebsite {
+			if entries, readErr := os.ReadDir(filepath.Join(snapshotDir, "website")); readErr == nil {
+				_ = mkdirOwned(opts, opts.WebsiteRoot, 0o755, 0, 0)
+				for _, entry := range entries {
+					if entry.IsDir() {
+						continue
+					}
+					_ = copyFileAtomicOwned(opts, filepath.Join(snapshotDir, "website", entry.Name()), filepath.Join(opts.WebsiteRoot, entry.Name()), 0o644, 0, 0)
+				}
+			}
+		} else {
+			_ = os.RemoveAll(opts.WebsiteRoot)
+		}
 		if opts.Start {
 			_ = helper.Systemctl("daemon-reload", "")
 			_ = startServicesForInstall(opts)
@@ -928,6 +999,9 @@ func Upgrade(ctx context.Context, opts Options) (Result, error) {
 		}
 	}
 	if err := installUnits(opts, verified); err != nil {
+		return rollback(err)
+	}
+	if err := installWebsite(opts, verified); err != nil {
 		return rollback(err)
 	}
 	schema, err := migrateDatabaseForInstall(ctx, opts, ids, verified.Manifest.Version)
@@ -1035,6 +1109,7 @@ func Uninstall(opts Options) error {
 		}
 	}
 	_ = os.Remove(opts.MetadataPath)
+	_ = os.RemoveAll(opts.WebsiteRoot)
 	for _, path := range []string{
 		filepath.Join(opts.RuntimeRoot, "agent.sock"), filepath.Join(opts.RuntimeRoot, "helper.sock"),
 		filepath.Join(opts.RuntimeRoot, "authd.sock"), filepath.Join(opts.AuthdRuntimeRoot, "control.sock"),

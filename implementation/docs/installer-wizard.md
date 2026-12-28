@@ -8,7 +8,7 @@ loopback panel API, and the `h2mp` CLI — and holds no install logic of its own
 It never performs privileged mutation outside the helper verbs, and it never
 runs a parallel install engine. The release build stamps the binary's version
 with `-X main.version=<release version>`; `h2mp-wizard version` reports the
-bundle release version (`1.0.0-m15.2` for the current candidate).
+bundle release version (`1.0.0-m16` for the current candidate).
 
 ## 1. Commands
 
@@ -284,6 +284,13 @@ server.
   upsert and preflight are covered by `internal/api/wizard_endpoints_test.go`
   and `cmd/h2mp-wizard/{wizard,acceptance}_test.go` against in-process mock
   Cloudflare + ACME CA fixtures.
+- `1.0.0-m16` adds the Cloud Panah static website served on the apex domain by
+  `h2mp-server` (SNI cert selection + Host routing; panel stays on its separate
+  subdomain). The installer copies `website/cloud-panah/*` to
+  `/usr/local/share/h2mp/cloud-panah`, and in apex mode the wizard writes the
+  apex certificate/key to `/etc/h2mp/panel-tls/website.{crt,key}`, adds the
+  `H2MP_SERVE_WEBSITE_*` flags to `/etc/h2mp/server-flags.env`, and runs a
+  local loopback HTTPS `/healthz` check with the website Host header.
 - `1.0.0-m15` adds the apex/panel two-input domain flow, four-record DNS
   purpose/verification, per-port firewall reconciliation/verification report,
   full first-run Interface/onboarding wizard with automatic ECH/obfs/BBR/Reno/

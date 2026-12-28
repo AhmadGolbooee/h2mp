@@ -25,6 +25,7 @@ type wizardState struct {
 	Hostname   string    `json:"hostname,omitempty"`
 	ApexDomain string    `json:"apex_domain,omitempty"`
 	CertID     string    `json:"certificate_id,omitempty"`
+	ApexCertID string    `json:"apex_certificate_id,omitempty"`
 	ProviderID string    `json:"dns_provider_id,omitempty"`
 	AccountID  string    `json:"acme_account_id,omitempty"`
 	AdminUser  string    `json:"admin_username,omitempty"`

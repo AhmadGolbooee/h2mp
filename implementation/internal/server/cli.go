@@ -111,6 +111,10 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	trustedProxies := fs.String("trusted-proxy", "", "comma-separated CIDRs allowed to supply X-Forwarded-For (disabled by default)")
 	tlsCert := fs.String("tls-cert", "", "TLS certificate file (required for non-loopback listeners)")
 	tlsKey := fs.String("tls-key", "", "TLS private key file")
+	websiteDir := fs.String("website-dir", "", "optional static Cloud Panah website directory served on website-host")
+	websiteHost := fs.String("website-host", "", "hostname served by the static Cloud Panah website (separate from the panel hostname)")
+	websiteCert := fs.String("website-tls-cert", "", "TLS certificate file for the website hostname")
+	websiteKey := fs.String("website-tls-key", "", "TLS private key file for the website hostname")
 	httpRedirect := fs.String("http-redirect", "", "optional plain-HTTP listener address that redirects to HTTPS (requires TLS)")
 	agentSocket := fs.String("agent-socket", "", "Mode A local Agent Unix socket path (disabled when empty)")
 	agentSocketMode := fs.String("agent-socket-mode", "0660", "local Agent socket mode (0600 or 0660)")
@@ -255,6 +259,10 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	cfg.TrustedProxies = proxies
 	cfg.TLSCertFile = *tlsCert
 	cfg.TLSKeyFile = *tlsKey
+	cfg.WebsiteDir = strings.TrimSpace(*websiteDir)
+	cfg.WebsiteHost = strings.TrimSpace(*websiteHost)
+	cfg.WebsiteCertFile = strings.TrimSpace(*websiteCert)
+	cfg.WebsiteKeyFile = strings.TrimSpace(*websiteKey)
 	cfg.HTTPRedirectAddr = strings.TrimSpace(*httpRedirect)
 	cfg.AgentSocketPath = strings.TrimSpace(*agentSocket)
 	cfg.AgentSocketMode = socketMode
@@ -324,6 +332,10 @@ func applyServeFlagEnvironment(fs *flag.FlagSet, cfg *Config) int {
 	apply("H2MP_SERVE_LISTEN", "listen", func(v string) { cfg.ListenAddr = v })
 	apply("H2MP_SERVE_TLS_CERT", "tls-cert", func(v string) { cfg.TLSCertFile = v })
 	apply("H2MP_SERVE_TLS_KEY", "tls-key", func(v string) { cfg.TLSKeyFile = v })
+	apply("H2MP_SERVE_WEBSITE_DIR", "website-dir", func(v string) { cfg.WebsiteDir = v })
+	apply("H2MP_SERVE_WEBSITE_HOST", "website-host", func(v string) { cfg.WebsiteHost = v })
+	apply("H2MP_SERVE_WEBSITE_TLS_CERT", "website-tls-cert", func(v string) { cfg.WebsiteCertFile = v })
+	apply("H2MP_SERVE_WEBSITE_TLS_KEY", "website-tls-key", func(v string) { cfg.WebsiteKeyFile = v })
 	apply("H2MP_SERVE_HTTP_REDIRECT", "http-redirect", func(v string) { cfg.HTTPRedirectAddr = v })
 	apply("H2MP_SERVE_TRUSTED_PROXY", "trusted-proxy", func(v string) {
 		prefixes, err := parseTrustedProxies(v)

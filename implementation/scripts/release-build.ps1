@@ -53,6 +53,7 @@ if ($Channel -eq 'agent') { $name = "h2mp-agent-$Version-linux-amd64"; $bins = @
 $bundle = Join-Path $OutputRoot $name
 if (Test-Path $bundle) { Remove-Item -Recurse -Force $bundle }
 foreach ($d in @('bin', 'core', 'units', 'docs')) { New-Item -ItemType Directory -Force -Path (Join-Path $bundle $d) | Out-Null }
+if ($Channel -eq 'standalone') { New-Item -ItemType Directory -Force -Path (Join-Path $bundle 'website\cloud-panah') | Out-Null }
 
 $ldflags = @(
     '-s', '-w',
@@ -79,6 +80,12 @@ try {
 }
 Copy-Item -Force $CoreBinary (Join-Path $bundle 'core\hysteria-linux-amd64')
 foreach ($unitName in $units) { Copy-Item -Force (Join-Path $root "internal\helper\units\$unitName") (Join-Path $bundle 'units') }
+if ($Channel -eq 'standalone') {
+    $siteSource = Join-Path (Split-Path -Parent $root) 'cloud-panah'
+    foreach ($siteFile in @('index.html', 'styles.css', 'app.js')) {
+        Copy-Item -Force (Join-Path $siteSource $siteFile) (Join-Path $bundle "website\cloud-panah\$siteFile")
+    }
+}
 Copy-Item -Force (Join-Path $root 'docs\provenance-and-dependencies.md') (Join-Path $bundle 'docs\DEPENDENCY-INVENTORY.md')
 if (Test-Path (Join-Path $root 'docs\release-notes-m13.md')) {
     Copy-Item -Force (Join-Path $root 'docs\release-notes-m13.md') (Join-Path $bundle 'docs\RELEASE-NOTES.md')

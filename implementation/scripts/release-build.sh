@@ -52,6 +52,7 @@ fi
 BUNDLE="$OUT/$NAME"
 rm -rf "$BUNDLE"
 mkdir -p "$BUNDLE"/{bin,core,units,docs}
+if [ "$CHANNEL" = "standalone" ]; then mkdir -p "$BUNDLE/website/cloud-panah"; fi
 LDFLAGS="-s -w -X h2mp.local/h2mp/internal/version.Version=$VERSION -X h2mp.local/h2mp/internal/version.Commit=$COMMIT -X h2mp.local/h2mp/internal/version.Date=$BUILD_DATE -X h2mp.local/h2mp/internal/version.Dirty=false"
 for bin in $BINS; do
   BIN_LDFLAGS="$LDFLAGS"
@@ -62,6 +63,12 @@ for bin in $BINS; do
 done
 cp "$CORE" "$BUNDLE/core/hysteria-linux-amd64"
 for unit in $UNITS; do cp "internal/helper/units/$unit" "$BUNDLE/units/"; done
+if [ "$CHANNEL" = "standalone" ]; then
+  REPO_ROOT=$(CDPATH= cd -- "$ROOT/.." && pwd)
+  for site_file in index.html styles.css app.js; do
+    cp "$REPO_ROOT/cloud-panah/$site_file" "$BUNDLE/website/cloud-panah/$site_file"
+  done
+fi
 cp docs/provenance-and-dependencies.md "$BUNDLE/docs/DEPENDENCY-INVENTORY.md"
 if [ -f docs/release-notes-m13.md ]; then cp docs/release-notes-m13.md "$BUNDLE/docs/RELEASE-NOTES.md"; elif [ -f docs/release-notes-m11.md ]; then cp docs/release-notes-m11.md "$BUNDLE/docs/RELEASE-NOTES.md"; else
   printf '# H2MP %s Standalone Release\n\nCommit: %s\nBuild date: %s\nCore: v2.14.1 (%s)\n' "$VERSION" "$COMMIT" "$BUILD_DATE" "$CORE_SHA" > "$BUNDLE/docs/RELEASE-NOTES.md"

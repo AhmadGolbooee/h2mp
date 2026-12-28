@@ -44,6 +44,12 @@ type Config struct {
 	TrustedProxies   []netip.Prefix
 	TLSCertFile      string
 	TLSKeyFile       string
+	// Optional static Cloud Panah demo website served on the main/apex domain
+	// via SNI certificate selection on the same HTTPS listener as the panel.
+	WebsiteDir      string
+	WebsiteHost     string
+	WebsiteCertFile string
+	WebsiteKeyFile  string
 	HTTPRedirectAddr string // optional plain-HTTP listener that redirects to HTTPS
 	Version          string
 	Logger           logging.Logger
@@ -152,6 +158,20 @@ func validateListener(cfg Config) error {
 			return errors.New("server: HTTP redirect listener must differ from HTTPS listener")
 		}
 	}
+	websiteConfigured := strings.TrimSpace(cfg.WebsiteDir) != "" || strings.TrimSpace(cfg.WebsiteHost) != "" ||
+		strings.TrimSpace(cfg.WebsiteCertFile) != "" || strings.TrimSpace(cfg.WebsiteKeyFile) != ""
+	if websiteConfigured {
+		if !hasCert {
+			return errors.New("server: website serving requires the panel TLS certificate/key")
+		}
+		if strings.TrimSpace(cfg.WebsiteDir) == "" || strings.TrimSpace(cfg.WebsiteHost) == "" ||
+			strings.TrimSpace(cfg.WebsiteCertFile) == "" || strings.TrimSpace(cfg.WebsiteKeyFile) == "" {
+			return errors.New("server: website-dir, website-host, website-tls-cert and website-tls-key must be configured together")
+		}
+		if _, err := normalizeWebsiteHost(cfg.WebsiteHost); err != nil {
+			return fmt.Errorf("server: %w", err)
+		}
+	}
 	return nil
 }
 
@@ -179,6 +199,25 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		certReloader, certErr = newCertificateReloader(cfg.TLSCertFile, cfg.TLSKeyFile)
 		if certErr != nil {
 			return nil, fmt.Errorf("server: load TLS certificate: %w", certErr)
+		}
+	}
+	var websiteReloader *certificateReloader
+	var siteHandler *websiteHandler
+	if strings.TrimSpace(cfg.WebsiteDir) != "" {
+		websiteHost, hostErr := normalizeWebsiteHost(cfg.WebsiteHost)
+		if hostErr != nil {
+			return nil, fmt.Errorf("server: %w", hostErr)
+		}
+		cfg.WebsiteHost = websiteHost
+		var siteErr error
+		siteHandler, siteErr = newWebsiteHandler(cfg.WebsiteDir, websiteHost)
+		if siteErr != nil {
+			return nil, fmt.Errorf("server: website files: %w", siteErr)
+		}
+		var certErr error
+		websiteReloader, certErr = newCertificateReloader(cfg.WebsiteCertFile, cfg.WebsiteKeyFile)
+		if certErr != nil {
+			return nil, fmt.Errorf("server: load website TLS certificate: %w", certErr)
 		}
 	}
 	master, err := crypto.LoadMasterKeyFile(cfg.MasterKeyPath)
@@ -281,7 +320,17 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		_ = data.Close()
 		return nil, err
 	}
-	handler := web.New(apiHandler)
+	panelHandler := web.New(apiHandler)
+	handler := panelHandler
+	if siteHandler != nil {
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if siteHandler.matches(r) {
+				siteHandler.ServeHTTP(w, r)
+				return
+			}
+			panelHandler.ServeHTTP(w, r)
+		})
+	}
 	var agentServer *agentgw.Server
 	if cfg.AgentSocketPath != "" {
 		if cfg.AgentAllowedUID == nil {
@@ -379,7 +428,17 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		MaxHeaderBytes: 1 << 20,
 	}
 	if certReloader != nil {
-		httpSrv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: certReloader.GetCertificate}
+		getCertificate := certReloader.GetCertificate
+		if websiteReloader != nil {
+			websiteHost := cfg.WebsiteHost
+			getCertificate = func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+				if hello != nil && tlsServerName(hello.ServerName) == websiteHost {
+					return websiteReloader.GetCertificate(hello)
+				}
+				return certReloader.GetCertificate(hello)
+			}
+		}
+		httpSrv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: getCertificate}
 	}
 	var redirectSrv *http.Server
 	if strings.TrimSpace(cfg.HTTPRedirectAddr) != "" {
