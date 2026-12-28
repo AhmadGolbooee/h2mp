@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -652,5 +653,57 @@ func TestHealthProbesIncludeTLSListenerFromServerFlags(t *testing.T) {
 	plain := healthProbes(opts)
 	if len(plain) != 1 || plain[0].url != "http://"+opts.PanelListen+"/healthz" {
 		t.Fatalf("plain probes mismatch: %+v", plain)
+	}
+}
+
+func TestInstallWebsiteEnsuresTraversableParentDirectory(t *testing.T) {
+	base := t.TempDir()
+	opts := DefaultOptions()
+	opts.SkipOwnership = true
+	opts.WebsiteRoot = filepath.Join(base, "usr", "local", "share", "h2mp", "cloud-panah")
+	parent := filepath.Dir(opts.WebsiteRoot)
+	if err := os.MkdirAll(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(parent, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bundleDir := filepath.Join(base, "bundle")
+	siteSrc := filepath.Join(bundleDir, "website", "cloud-panah")
+	if err := os.MkdirAll(siteSrc, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(siteSrc, "index.html"), []byte("<!doctype html>ok"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v := release.VerifiedBundle{
+		Dir: bundleDir,
+		Artifacts: map[string]release.BundleArtifact{
+			"website/cloud-panah/index.html": {Path: "website/cloud-panah/index.html"},
+		},
+	}
+	if err := installWebsite(opts, v); err != nil {
+		t.Fatalf("installWebsite: %v", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(opts.WebsiteRoot, "index.html")); err != nil || string(data) != "<!doctype html>ok" {
+		t.Fatalf("installed website index: %q %v", data, err)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(parent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o755 {
+			t.Fatalf("website parent mode=%o want 0755 (h2mp user must traverse it)", info.Mode().Perm())
+		}
+		rootInfo, err := os.Stat(opts.WebsiteRoot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rootInfo.Mode().Perm() != 0o755 {
+			t.Fatalf("website root mode=%o want 0755", rootInfo.Mode().Perm())
+		}
 	}
 }

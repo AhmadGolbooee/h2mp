@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# H2MP one-command installer (1.0.0-m17) for Standalone, Control Plane only
+# H2MP one-command installer (1.0.0-m17.1) for Standalone, Control Plane only
 # and Remote Node profiles. (All-in-one is a legacy alias for Standalone and is
 # no longer shown as a separate profile.)
 # Downloads and verifies the signed release bundle, installs nftables if needed,
@@ -9,8 +9,8 @@
 set -Eeuo pipefail
 umask 077
 
-VERSION="1.0.0-m17"
-TAG="v1.0.0-m17"
+VERSION="1.0.0-m17.1"
+TAG="v1.0.0-m17.1"
 REPO="AhmadGolbooee/h2mp"
 STANDALONE_BUNDLE="h2mp-${VERSION}-linux-amd64"
 STANDALONE_TAR="${STANDALONE_BUNDLE}.tar.gz"

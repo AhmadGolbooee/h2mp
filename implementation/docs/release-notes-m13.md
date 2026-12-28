@@ -1,3 +1,54 @@
+# H2MP 1.0.0-m17.1 Release Candidate Notes - Website Directory Permission Hotfix
+
+## Release identifier and status
+
+- **Version:** `1.0.0-m17.1`
+- **Channel:** `standalone` (`h2mp-1.0.0-m17.1-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m17.1-linux-amd64`), Linux `amd64`.
+- **Schema:** 17 (unchanged from `1.0.0-m17`).
+- **Status:** campaign-signed release candidate published on GitHub as a
+  **pre-release** (`v1.0.0-m17.1`). Supersedes `1.0.0-m17`.
+- **Baseline:** preserves all `1.0.0-m17` features (optional Manual DNS +
+  HTTP-01 certificates, Cloud Panah website) and the pinned Hysteria 2 Core
+  `v2.14.1`.
+
+## What changed in 1.0.0-m17.1
+
+- **Fix `h2mp-server` startup failure after TLS wiring**
+  (`server: website files: lstat /usr/local/share/h2mp/cloud-panah: permission
+  denied`): the installer runs with `umask 077`, so creating
+  `/usr/local/share/h2mp/cloud-panah` also created the parent
+  `/usr/local/share/h2mp` as `0700 root:root`. The unprivileged `h2mp` server
+  user could not traverse it and `h2mp-server.service` restarted in a loop,
+  causing the wizard's local HTTPS health check on `127.0.0.1:443` to report
+  `connection refused`. `installWebsite` now explicitly creates/chmods the
+  parent directory (`/usr/local/share/h2mp`) to `0755 root:root` on install and
+  upgrade rollback restore.
+- **Tests:** added `TestInstallWebsiteEnsuresTraversableParentDirectory` and
+  `TestServeWebsiteHostRoutingAndTLS` (real TLS listener with website host
+  routing, `/healthz`, panel-host routing, `/api` 404 on website host, and HTTP
+  redirect listener).
+- **Installer version:** `install.sh` VERSION/TAG bumped to `1.0.0-m17.1`.
+
+## Verification summary
+
+- Full `go test ./... -count=1`, `go vet ./...`, `bash -n install.sh` PASS.
+- Reproducible signed standalone/agent builds from the clean pushed commit
+  match with `DIFFERENCES=0`; bundle verification and public GitHub download
+  verification PASS.
+
+## Assets
+
+- `h2mp-1.0.0-m17.1-linux-amd64.tar.gz` — standalone/control-plane bundle
+  (includes `website/cloud-panah/`)
+- `h2mp-agent-1.0.0-m17.1-linux-amd64.tar.gz` — remote node bundle (no
+  `h2mp-server` binary/unit, no website files)
+- `install.sh`, `public.key`, `RELEASE-NOTES.md`, `DEPENDENCY-INVENTORY.md`,
+  per-channel `manifest.json`/`manifest.sig`/`SHA256SUMS`/`sbom.json`/
+  `BUILD-INFO.txt`, and `release-assets.sha256`.
+
+---
+
 # H2MP 1.0.0-m17 Release Candidate Notes - Optional Manual DNS & HTTP-01 Certificates
 
 ## Release identifier and status

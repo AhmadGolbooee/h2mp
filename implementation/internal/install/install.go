@@ -275,6 +275,21 @@ func installCoreBinary(opts Options, v release.VerifiedBundle) (core.BinaryIdent
 // release bundle (website/cloud-panah/*) to the fixed WebsiteRoot served by
 // h2mp-server. Bundles without website artifacts are tolerated for backward
 // compatibility with older signed releases and test fixtures.
+// ensureWebsiteDirectories creates the website root and guarantees its parent
+// (/usr/local/share/h2mp) is traversable by the unprivileged h2mp server user.
+// The installer runs with umask 077, so MkdirAll would otherwise create the
+// parent directory mode 0700 root:root and h2mp-server would fail with
+// "website files: permission denied".
+func ensureWebsiteDirectories(opts Options) error {
+	if err := mkdirOwned(opts, filepath.Dir(opts.WebsiteRoot), 0o755, 0, 0); err != nil {
+		return fmt.Errorf("create website parent directory: %w", err)
+	}
+	if err := mkdirOwned(opts, opts.WebsiteRoot, 0o755, 0, 0); err != nil {
+		return fmt.Errorf("create website root: %w", err)
+	}
+	return nil
+}
+
 func installWebsite(opts Options, v release.VerifiedBundle) error {
 	const prefix = "website/cloud-panah/"
 	hasIndex := false
@@ -295,8 +310,8 @@ func installWebsite(opts Options, v release.VerifiedBundle) error {
 	if !hasIndex {
 		return nil
 	}
-	if err := mkdirOwned(opts, opts.WebsiteRoot, 0o755, 0, 0); err != nil {
-		return fmt.Errorf("create website root: %w", err)
+	if err := ensureWebsiteDirectories(opts); err != nil {
+		return err
 	}
 	sort.Strings(paths)
 	for _, path := range paths {
@@ -964,7 +979,7 @@ func Upgrade(ctx context.Context, opts Options) (Result, error) {
 		_ = copyFileAtomicOwned(opts, filepath.Join(snapshotDir, "install.json"), opts.MetadataPath, 0o644, 0, 0)
 		if hadWebsite {
 			if entries, readErr := os.ReadDir(filepath.Join(snapshotDir, "website")); readErr == nil {
-				_ = mkdirOwned(opts, opts.WebsiteRoot, 0o755, 0, 0)
+				_ = ensureWebsiteDirectories(opts)
 				for _, entry := range entries {
 					if entry.IsDir() {
 						continue
