@@ -244,6 +244,9 @@ func collectArtifacts(dir string) ([]release.BundleArtifact, error) {
 			case ".", "bin", "core", "units", "docs", "website":
 				return nil
 			}
+			if strings.HasPrefix(rel, "website/") {
+				return nil
+			}
 			return filepath.SkipDir
 		}
 		if rel == "manifest.json" || rel == "manifest.sig" || rel == "public.key" || rel == "SHA256SUMS" {
