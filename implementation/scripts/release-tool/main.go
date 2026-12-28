@@ -241,7 +241,7 @@ func collectArtifacts(dir string) ([]release.BundleArtifact, error) {
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
 			switch rel {
-			case ".", "bin", "core", "units", "docs":
+			case ".", "bin", "core", "units", "docs", "website":
 				return nil
 			}
 			return filepath.SkipDir
@@ -249,7 +249,7 @@ func collectArtifacts(dir string) ([]release.BundleArtifact, error) {
 		if rel == "manifest.json" || rel == "manifest.sig" || rel == "public.key" || rel == "SHA256SUMS" {
 			return nil
 		}
-		if !allowedTop[rel] && !strings.HasPrefix(rel, "bin/") && !strings.HasPrefix(rel, "core/") && !strings.HasPrefix(rel, "units/") && !strings.HasPrefix(rel, "docs/") {
+		if !allowedTop[rel] && !strings.HasPrefix(rel, "bin/") && !strings.HasPrefix(rel, "core/") && !strings.HasPrefix(rel, "units/") && !strings.HasPrefix(rel, "docs/") && !strings.HasPrefix(rel, "website/") {
 			return fmt.Errorf("unexpected bundle file %s", rel)
 		}
 		info, err := d.Info()
