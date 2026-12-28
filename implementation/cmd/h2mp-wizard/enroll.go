@@ -48,7 +48,8 @@ Usage:
   h2mp-wizard enroll --node-side --bundle DIR --public-key FILE --control-plane URL
                      (--enrollment-token-file FILE | --enrollment-token-fd N)
                      [--apex-domain DOMAIN --ipv4 ADDR --ipv6 ADDR
-                      (--cf-token-env NAME | --cf-token-fd N)]
+                      --dns-method cloudflare|manual
+                      [(--cf-token-env NAME | --cf-token-fd N) for cloudflare]]
 
 CP side: creates a remote server entry + one-time enrollment token (shown
 once, never logged). Node side: installs the agent bundle and enrolls.`)
@@ -169,7 +170,11 @@ type nodeDNSOptions struct {
 	cfTokenEnv string
 	cfTokenFD  int
 	cfBaseURL  string
+	dnsMethod  string
 }
+
+// nodeAddressRecordCheck is a test seam for manual-DNS propagation checks.
+var nodeAddressRecordCheck = acme.CheckAddressRecordResolution
 
 func enrollNodeSide(args []string, stderr *os.File) int {
 	bundleDir, publicKeyPath := "", ""
@@ -193,7 +198,7 @@ func enrollNodeSide(args []string, stderr *os.File) int {
 			publicKeyPath = args[i+1]
 			rest = append(rest, "--public-key", args[i+1])
 			i++
-		case "--apex-domain", "--ipv4", "--ipv6", "--cf-token-env", "--cf-token-fd", "--cf-base-url":
+		case "--apex-domain", "--ipv4", "--ipv6", "--cf-token-env", "--cf-token-fd", "--cf-base-url", "--dns-method":
 			if i+1 >= len(args) {
 				return usageError(args[i] + " requires a value")
 			}
@@ -215,6 +220,12 @@ func enrollNodeSide(args []string, stderr *os.File) int {
 				dnsOpts.cfTokenFD = n
 			case "--cf-base-url":
 				dnsOpts.cfBaseURL = strings.TrimRight(value, "/")
+			case "--dns-method":
+				method := strings.ToLower(value)
+				if method != "cloudflare" && method != "manual" {
+					return usageError("--dns-method must be cloudflare or manual")
+				}
+				dnsOpts.dnsMethod = method
 			}
 			i++
 		default:
@@ -278,6 +289,90 @@ func provisionNodeApexDNS(opts nodeDNSOptions, stdout, stderr *os.File) int {
 		fmt.Fprintf(stderr, "error: invalid apex domain: %v\n", err)
 		return 2
 	}
+	method := strings.ToLower(strings.TrimSpace(opts.dnsMethod))
+	if method == "" {
+		switch {
+		case opts.cfTokenEnv != "" || opts.cfTokenFD > 0:
+			method = "cloudflare"
+		default:
+			fmt.Fprintln(stdout, "Choose the DNS configuration method for apex records:")
+			fmt.Fprintln(stdout, "  1) Cloudflare API  (automatic records; requires a Cloudflare API token)")
+			fmt.Fprintln(stdout, "  2) Manual DNS      (you create the displayed A/AAAA records)")
+			answer := strings.ToLower(strings.TrimSpace(promptLine(bufio.NewReader(os.Stdin), stdout, "Select DNS method [1-2] (default 1)", "1")))
+			switch answer {
+			case "", "1", "cloudflare", "cloudflare api":
+				method = "cloudflare"
+			case "2", "manual", "manual dns":
+				method = "manual"
+			default:
+				fmt.Fprintln(stderr, "error: invalid DNS method choice")
+				return 2
+			}
+		}
+	}
+	if method != "cloudflare" && method != "manual" {
+		fmt.Fprintln(stderr, "error: --dns-method must be cloudflare or manual")
+		return 2
+	}
+	ip4 := strings.TrimSpace(opts.ipv4)
+	if ip4 == "" {
+		ip4 = publicIPv4()
+	}
+	ip6 := strings.TrimSpace(opts.ipv6)
+	if ip6 == "" {
+		if detected, v6Err := detectPublicIPv6(func(network, address string) (net.Conn, error) {
+			return net.DialTimeout(network, address, 3*time.Second)
+		}); v6Err == nil {
+			ip6 = detected
+		}
+	}
+	if ip4 == "" && ip6 == "" {
+		fmt.Fprintln(stderr, "error: no public IPv4 or IPv6 address available for apex DNS records")
+		return 1
+	}
+	if ip4 != "" {
+		normalized, valErr := acme.ValidateAddressContent(acme.RecordTypeA, ip4)
+		if valErr != nil {
+			fmt.Fprintf(stderr, "error: invalid public IPv4 address: %v\n", valErr)
+			return 2
+		}
+		ip4 = normalized
+	}
+	if ip6 != "" {
+		normalized, valErr := acme.ValidateAddressContent(acme.RecordTypeAAAA, ip6)
+		if valErr != nil {
+			fmt.Fprintf(stderr, "error: invalid public IPv6 address: %v\n", valErr)
+			return 2
+		}
+		ip6 = normalized
+	}
+	if method == "manual" {
+		fmt.Fprintln(stdout, "  DNS method: manual (no Cloudflare account or token required)")
+		records := manualAddressRecords(apex, "", false, ip4, ip6)
+		printManualDNSRecords(stdout, records)
+		fmt.Fprintln(stdout, "  Create these records in your DNS provider now; waiting for public DNS propagation...")
+		for _, rec := range records {
+			rtype := acme.RecordTypeA
+			if rec.Type == "AAAA" {
+				rtype = acme.RecordTypeAAAA
+			}
+			verifyCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			_, verifyErr := nodeAddressRecordCheck(verifyCtx, rec.Name, rtype, rec.Value, true, 2*time.Minute)
+			cancel()
+			if verifyErr != nil {
+				fmt.Fprintf(stderr, "error: manual DNS record %s %s -> %s was not verified: %v\n", rec.Type, rec.Name, rec.Value, verifyErr)
+				return 1
+			}
+			fmt.Fprintf(stdout, "  DNS %s %s -> %s [manual, verified, proxied=false]\n", rec.Type, rec.Name, rec.Value)
+		}
+		if ip4 == "" {
+			fmt.Fprintln(stdout, "  DNS A records: SKIPPED (no public IPv4 address provided/detected)")
+		}
+		if ip6 == "" {
+			fmt.Fprintln(stdout, "  DNS AAAA records: SKIPPED (no strict public IPv6 connectivity detected/provided); IPv4-only node")
+		}
+		return 0
+	}
 	token := ""
 	switch {
 	case opts.cfTokenEnv != "":
@@ -314,38 +409,6 @@ func provisionNodeApexDNS(opts nodeDNSOptions, stdout, stderr *os.File) int {
 		return 1
 	}
 	fmt.Fprintf(stdout, "  preflight ok: zone %s verified (Zone:Read + DNS:Edit probe)\n", zone.Name)
-	ip4 := strings.TrimSpace(opts.ipv4)
-	if ip4 == "" {
-		ip4 = publicIPv4()
-	}
-	ip6 := strings.TrimSpace(opts.ipv6)
-	if ip6 == "" {
-		if detected, v6Err := detectPublicIPv6(func(network, address string) (net.Conn, error) {
-			return net.DialTimeout(network, address, 3*time.Second)
-		}); v6Err == nil {
-			ip6 = detected
-		}
-	}
-	if ip4 == "" && ip6 == "" {
-		fmt.Fprintln(stderr, "error: no public IPv4 or IPv6 address available for apex DNS records")
-		return 1
-	}
-	if ip4 != "" {
-		normalized, valErr := acme.ValidateAddressContent(acme.RecordTypeA, ip4)
-		if valErr != nil {
-			fmt.Fprintf(stderr, "error: invalid public IPv4 address: %v\n", valErr)
-			return 2
-		}
-		ip4 = normalized
-	}
-	if ip6 != "" {
-		normalized, valErr := acme.ValidateAddressContent(acme.RecordTypeAAAA, ip6)
-		if valErr != nil {
-			fmt.Fprintf(stderr, "error: invalid public IPv6 address: %v\n", valErr)
-			return 2
-		}
-		ip6 = normalized
-	}
 	upsert := func(rtype acme.AddressRecordType, content, purpose string) error {
 		opCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()

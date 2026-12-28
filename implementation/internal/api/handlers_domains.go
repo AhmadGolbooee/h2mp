@@ -14,7 +14,9 @@ type domainSetupRequest struct {
 	PanelLabel    string `json:"panel_label"`
 	PanelHostname string `json:"panel_hostname"`
 	Regenerate    bool   `json:"regenerate"`
+	DNSMethod     string `json:"dns_method"`
 	DNSProviderID string `json:"dns_provider_id"`
+	HTTP01Listen  string `json:"http01_listen"`
 	IPv4          string `json:"ipv4"`
 	IPv6          string `json:"ipv6"`
 	PanelProxied  bool   `json:"panel_proxied"`
@@ -30,6 +32,8 @@ type domainSetupRequest struct {
 func (req domainSetupRequest) toInput() (app.DomainSetupInput, error) {
 	var in app.DomainSetupInput
 	in.ApexDomain = strings.TrimSpace(req.ApexDomain)
+	in.DNSMethod = strings.ToLower(strings.TrimSpace(req.DNSMethod))
+	in.HTTP01Listen = strings.TrimSpace(req.HTTP01Listen)
 	in.PanelLabel = strings.TrimSpace(req.PanelLabel)
 	in.PanelHostname = strings.TrimSpace(req.PanelHostname)
 	in.Regenerate = req.Regenerate

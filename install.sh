@@ -158,11 +158,24 @@ if [ "$PROFILE" = "node" ]; then
   APEX_DOMAIN="$(ask 'Configuration/apex domain for Hysteria2 subscriptions (e.g. example.com): ')"
   APEX_DOMAIN="$(printf '%s' "$APEX_DOMAIN" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/\.$//')"
   printf '%s' "$APEX_DOMAIN" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' || die "invalid configuration/apex domain: $APEX_DOMAIN"
-  CF_TOKEN="$(ask_secret 'Cloudflare API token (Zone:Read + DNS:Edit; input hidden; used to create apex A/AAAA for this node): ')"
-  CF_TOKEN_FILE="$WORK_DIR/cf-token-node"
-  ( umask 077; printf '%s' "$CF_TOKEN" > "$CF_TOKEN_FILE" )
-  chmod 0600 "$CF_TOKEN_FILE"
-  unset CF_TOKEN
+  say "Choose the DNS configuration method for apex records:"
+  cat >/dev/tty <<'EOF'
+  1) Cloudflare API  Automatically create/update apex A/AAAA records (requires a Cloudflare API token)
+  2) Manual DNS      You create the displayed apex A/AAAA records; the installer verifies propagation
+EOF
+  NODE_DNS_CHOICE="$(ask_default 'Select DNS method [1-2] (default 1): ' '1')"
+  case "$NODE_DNS_CHOICE" in
+    1) NODE_DNS_METHOD="cloudflare" ;;
+    2) NODE_DNS_METHOD="manual" ;;
+    *) die "invalid DNS method choice: $NODE_DNS_CHOICE (expected 1 or 2)" ;;
+  esac
+  if [ "$NODE_DNS_METHOD" = "cloudflare" ]; then
+    CF_TOKEN="$(ask_secret 'Cloudflare API token (Zone:Read + DNS:Edit; input hidden; used to create apex A/AAAA for this node): ')"
+    CF_TOKEN_FILE="$WORK_DIR/cf-token-node"
+    ( umask 077; printf '%s' "$CF_TOKEN" > "$CF_TOKEN_FILE" )
+    chmod 0600 "$CF_TOKEN_FILE"
+    unset CF_TOKEN
+  fi
 
   # Detect this node's public addresses for automatic apex DNS records.
   local_src4="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1 || true)"
@@ -184,6 +197,9 @@ if [ "$PROFILE" = "node" ]; then
       PUBLIC_IPV6="$v6_src"
     fi
   fi
+  if [ "$NODE_DNS_METHOD" = "manual" ] && [ -z "$PUBLIC_IPV4" ] && [ -z "$PUBLIC_IPV6" ]; then
+    die "manual DNS requires a public IPv4 or IPv6 address for the apex A/AAAA records"
+  fi
 
   say "Downloading signed Agent bundle ${VERSION}..."
   curl -fsSL --retry 3 --connect-timeout 20 -o "$WORK_DIR/$AGENT_TAR" \
@@ -193,17 +209,30 @@ if [ "$PROFILE" = "node" ]; then
   [ -x "$BUNDLE/bin/h2mp-wizard" ] || die "agent bundle is missing bin/h2mp-wizard"
   ( cd "$BUNDLE" && sha256sum -c SHA256SUMS >/dev/null )
 
-  say "Installing H2MP Remote Node, enrolling with ${CP_URL} and provisioning apex DNS for ${APEX_DOMAIN}..."
-  NODE_DNS_ARGS=(--apex-domain "$APEX_DOMAIN" --cf-token-fd 3)
+  say "Installing H2MP Remote Node, enrolling with ${CP_URL} and configuring apex DNS (${NODE_DNS_METHOD}) for ${APEX_DOMAIN}..."
+  NODE_DNS_ARGS=(--apex-domain "$APEX_DOMAIN" --dns-method "$NODE_DNS_METHOD")
+  if [ "$NODE_DNS_METHOD" = "cloudflare" ]; then
+    NODE_DNS_ARGS+=(--cf-token-fd 3)
+  fi
   if [ -n "$PUBLIC_IPV4" ]; then NODE_DNS_ARGS+=(--ipv4 "$PUBLIC_IPV4"); fi
   if [ -n "$PUBLIC_IPV6" ]; then NODE_DNS_ARGS+=(--ipv6 "$PUBLIC_IPV6"); fi
-  "$BUNDLE/bin/h2mp-wizard" enroll --node-side \
-    --bundle "$BUNDLE" \
-    --public-key "$PUBFILE" \
-    --control-plane "$CP_URL" \
-    --cp-ca-file "$CA_FILE" \
-    --enrollment-token-file "$TOKEN_FILE" \
-    "${NODE_DNS_ARGS[@]}" 3< "$CF_TOKEN_FILE"
+  if [ "$NODE_DNS_METHOD" = "cloudflare" ]; then
+    "$BUNDLE/bin/h2mp-wizard" enroll --node-side \
+      --bundle "$BUNDLE" \
+      --public-key "$PUBFILE" \
+      --control-plane "$CP_URL" \
+      --cp-ca-file "$CA_FILE" \
+      --enrollment-token-file "$TOKEN_FILE" \
+      "${NODE_DNS_ARGS[@]}" 3< "$CF_TOKEN_FILE"
+  else
+    "$BUNDLE/bin/h2mp-wizard" enroll --node-side \
+      --bundle "$BUNDLE" \
+      --public-key "$PUBFILE" \
+      --control-plane "$CP_URL" \
+      --cp-ca-file "$CA_FILE" \
+      --enrollment-token-file "$TOKEN_FILE" \
+      "${NODE_DNS_ARGS[@]}"
+  fi
   rm -f "$TOKEN_FILE"
   say "Remote Node installation finished!"
   printf '\nVerify on node: /usr/local/lib/h2mp/h2mp-helper doctor --mode agent\nCheck Control Plane: Servers page / h2mp server list\n' >&2
@@ -237,11 +266,24 @@ while :; do
   [ "$ADMIN_PASSWORD" = "$ADMIN_PASSWORD_CONFIRM" ] || { printf 'Passwords did not match.\n' >/dev/tty; continue; }
   break
 done
-CF_TOKEN="$(ask_secret 'Cloudflare API token (Zone:Read + DNS:Edit; input hidden): ')"
-CF_TOKEN_FILE="$WORK_DIR/cf-token"
-( umask 077; printf '%s' "$CF_TOKEN" > "$CF_TOKEN_FILE" )
-chmod 0600 "$CF_TOKEN_FILE"
-unset CF_TOKEN
+say "Choose the DNS configuration method:"
+cat >/dev/tty <<'EOF'
+  1) Cloudflare API  Automatically create/manage DNS records (requires a Cloudflare API token)
+  2) Manual DNS      You create the displayed DNS records; certificates use HTTP-01
+EOF
+DNS_CHOICE="$(ask_default 'Select DNS method [1-2] (default 1): ' '1')"
+case "$DNS_CHOICE" in
+  1) DNS_METHOD="cloudflare" ;;
+  2) DNS_METHOD="manual" ;;
+  *) die "invalid DNS method choice: $DNS_CHOICE (expected 1 or 2)" ;;
+esac
+if [ "$DNS_METHOD" = "cloudflare" ]; then
+  CF_TOKEN="$(ask_secret 'Cloudflare API token (Zone:Read + DNS:Edit; input hidden): ')"
+  CF_TOKEN_FILE="$WORK_DIR/cf-token"
+  ( umask 077; printf '%s' "$CF_TOKEN" > "$CF_TOKEN_FILE" )
+  chmod 0600 "$CF_TOKEN_FILE"
+  unset CF_TOKEN
+fi
 
 # ---- detect public IPv4/IPv6 (matching the wizard's own checks) ----
 local_src4="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1 || true)"
@@ -253,8 +295,12 @@ for url in https://api.ipify.org https://ipv4.icanhazip.com https://ifconfig.me/
 done
 if [ -z "$PUBLIC_IPV4" ] && [ "$WIZARD_DETECTS_IPV4" = yes ]; then PUBLIC_IPV4="$local_src4"; fi
 if [ -z "$PUBLIC_IPV4" ]; then
-  PUBLIC_IPV4="$(ask 'Public IPv4 address of this server (or type none to skip DNS record creation): ')"
-  [ "$PUBLIC_IPV4" = "none" ] && PUBLIC_IPV4=""
+  if [ "$DNS_METHOD" = "manual" ]; then
+    PUBLIC_IPV4="$(ask 'Public IPv4 address of this server (required for manual DNS A records unless this host has public IPv6): ')"
+  else
+    PUBLIC_IPV4="$(ask 'Public IPv4 address of this server (or type none to skip DNS record creation): ')"
+    [ "$PUBLIC_IPV4" = "none" ] && PUBLIC_IPV4=""
+  fi
   if [ -n "$PUBLIC_IPV4" ] && ! is_public_ipv4 "$PUBLIC_IPV4"; then die "invalid public IPv4 address: $PUBLIC_IPV4"; fi
 fi
 
@@ -292,7 +338,10 @@ chmod 0600 "$ANSWERS_FILE"
 WIZARD_ARGS=(install --profile "$PROFILE" --bundle "$BUNDLE"
   --public-key "$PUBFILE"
   --apex-domain "$APEX_DOMAIN" --email "$EMAIL_VALUE"
-  --yes --cf-token-fd 3)
+  --yes --dns-method "$DNS_METHOD")
+if [ "$DNS_METHOD" = "cloudflare" ]; then
+  WIZARD_ARGS+=(--cf-token-fd 3)
+fi
 if [ -n "$PANEL_SUBDOMAIN" ]; then
   WIZARD_ARGS+=(--panel-label "$PANEL_SUBDOMAIN")
 fi
@@ -312,9 +361,13 @@ if [ "${H2MP_STAGING:-0}" = "1" ]; then
   WIZARD_ARGS+=(--staging)
 fi
 WIZARD_LOG="$WORK_DIR/wizard.log"
-say "Installing H2MP (${PROFILE}) for configuration domain ${APEX_DOMAIN} (this takes a couple of minutes)..."
+say "Installing H2MP (${PROFILE}) for configuration domain ${APEX_DOMAIN} with ${DNS_METHOD} DNS (this can take a few minutes)..."
 set +e
-"$BUNDLE/bin/h2mp-wizard" "${WIZARD_ARGS[@]}" < "$ANSWERS_FILE" 3< "$CF_TOKEN_FILE" | tee "$WIZARD_LOG"
+if [ "$DNS_METHOD" = "cloudflare" ]; then
+  "$BUNDLE/bin/h2mp-wizard" "${WIZARD_ARGS[@]}" < "$ANSWERS_FILE" 3< "$CF_TOKEN_FILE" | tee "$WIZARD_LOG"
+else
+  "$BUNDLE/bin/h2mp-wizard" "${WIZARD_ARGS[@]}" < "$ANSWERS_FILE" | tee "$WIZARD_LOG"
+fi
 WIZARD_RC=${PIPESTATUS[0]}
 set -e
 if [ "$WIZARD_RC" -ne 0 ]; then
@@ -333,6 +386,7 @@ cat > /root/h2mp-install-summary.txt <<EOF
 H2MP ${VERSION} installation completed
 Profile: ${PROFILE}
 Configuration/apex domain: ${APEX_DOMAIN}
+DNS configuration method: ${DNS_METHOD}
 Panel hostname: ${PANEL_HOST}
 Panel URL: https://${PANEL_HOST}/
 Username: owner

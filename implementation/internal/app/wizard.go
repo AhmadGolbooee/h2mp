@@ -93,6 +93,12 @@ type WizardPanelCertInput struct {
 	DirectoryURL  string
 	ContactEmail  string
 	AutoRenew     bool
+	// Name overrides the certificate inventory name (default wizard-panel-<host>).
+	Name string
+	// Challenge selects "dns01" (default, requires DNSProviderID) or "http01"
+	// (no DNS provider required; used with manual DNS).
+	Challenge    string
+	HTTP01Listen string
 }
 
 // WizardTLSMaterial is the serving material for the fixed panel TLS files.
@@ -291,8 +297,20 @@ func (s *Service) WizardPanelCertificateIssue(ctx context.Context, principal *Pr
 	if err != nil {
 		return view, domain.ValidationError("hostname", "%v", err)
 	}
-	if input.DNSProviderID == "" {
-		return view, domain.ValidationError("dns_provider_id", "DNS provider is required for the wizard DNS-01 issue")
+	challenge := strings.ToLower(strings.TrimSpace(input.Challenge))
+	if challenge == "" {
+		challenge = "dns01"
+	}
+	if challenge != "dns01" && challenge != "http01" {
+		return view, domain.ValidationError("challenge", "must be dns01 or http01")
+	}
+	var providerPtr *domain.ID
+	if challenge == "dns01" {
+		if input.DNSProviderID == "" {
+			return view, domain.ValidationError("dns_provider_id", "DNS provider is required for the wizard DNS-01 issue")
+		}
+		providerID := input.DNSProviderID
+		providerPtr = &providerID
 	}
 	var account domain.ACMEAccount
 	if input.ACMEAccountID != "" {
@@ -305,10 +323,14 @@ func (s *Service) WizardPanelCertificateIssue(ctx context.Context, principal *Pr
 			return view, err
 		}
 	}
-	challenge := "dns01"
-	name := wizardPanelCertNamePrefix + host
-	providerID := input.DNSProviderID
-	cert, err := s.issueACME(ctx, scope, account, name, []string{host}, "", challenge, &providerID, input.AutoRenew, nil)
+	name := strings.TrimSpace(input.Name)
+	if name == "" {
+		name = wizardPanelCertNamePrefix + host
+	}
+	if len(name) > 200 || strings.ContainsAny(name, "\x00\r\n") {
+		return view, domain.ValidationError("name", "name must be at most 200 safe characters")
+	}
+	cert, err := s.issueACME(ctx, scope, account, name, []string{host}, input.HTTP01Listen, challenge, providerPtr, input.AutoRenew, nil)
 	if err != nil {
 		return view, err
 	}

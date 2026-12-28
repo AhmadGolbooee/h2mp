@@ -55,6 +55,7 @@ Install flags:
   --ipv4 <addr>             public IPv4 for automatic apex/panel A records (otherwise auto-detected)
   --ipv6 <addr>             public IPv6 for automatic apex/panel AAAA records (otherwise auto-detected when strictly reachable)
   --panel-proxied           proxy the panel subdomain through Cloudflare (requires Full strict acknowledgement)
+  --dns-method <cloudflare|manual> DNS configuration method (prompted when omitted; manual needs no Cloudflare token)
   --cf-token-env <name>     env var holding the Cloudflare API token (secrets are never accepted in argv)
   --cf-token-fd <n>         fd holding the Cloudflare API token
   --cf-base-url <url>       override the Cloudflare API endpoint (loopback test fixtures / air-gapped only)

@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -371,6 +372,42 @@ func (p *CloudflareProvider) upsertAddressRecord(ctx context.Context, hostname s
 	return result, nil
 }
 
+// lookupAddressIPs resolves via the system resolver, or via the deterministic
+// test-only H2MP_ACME_DNS_FIXTURE map ("host=ip,host=ip") when set.
+func lookupAddressIPs(ctx context.Context, network, host string) ([]net.IP, error) {
+	if fixture := strings.TrimSpace(os.Getenv("H2MP_ACME_DNS_FIXTURE")); fixture != "" {
+		var ips []net.IP
+		foundHost := false
+		for _, pair := range strings.Split(fixture, ",") {
+			parts := strings.SplitN(strings.TrimSpace(pair), "=", 2)
+			if len(parts) != 2 {
+				continue
+			}
+			name := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(parts[0]), "."))
+			if name != host {
+				continue
+			}
+			foundHost = true
+			ip := net.ParseIP(strings.TrimSpace(parts[1]))
+			if ip == nil {
+				continue
+			}
+			if network == "ip4" && ip.To4() == nil {
+				continue
+			}
+			if network == "ip6" && ip.To4() != nil {
+				continue
+			}
+			ips = append(ips, ip)
+		}
+		if !foundHost || len(ips) == 0 {
+			return nil, fmt.Errorf("test DNS fixture has no matching %s address for %s", network, host)
+		}
+		return ips, nil
+	}
+	return net.DefaultResolver.LookupIP(ctx, network, host)
+}
+
 // CheckAddressRecordResolution verifies public DNS resolution. For DNS-only
 // records the resolved address must equal content; for proxied records any
 // non-empty answer set is accepted (Cloudflare edge IPs are expected) — the
@@ -393,7 +430,7 @@ func CheckAddressRecordResolution(ctx context.Context, hostname string, recordTy
 	var lastErr error
 	for {
 		lookupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		addrs, lookupErr := net.DefaultResolver.LookupIP(lookupCtx, network, host)
+		addrs, lookupErr := lookupAddressIPs(lookupCtx, network, host)
 		cancel()
 		if lookupErr == nil && len(addrs) > 0 {
 			if !requireContentMatch {

@@ -28,7 +28,12 @@ type DomainSetupInput struct {
 	PanelLabel    string
 	PanelHostname string
 	Regenerate    bool
+	// DNSMethod is "cloudflare" (provider-managed records + DNS-01) or
+	// "manual" (operator-created records + HTTP-01 certificates). Empty
+	// defaults to cloudflare when DNSProviderID is set (backward compatible).
+	DNSMethod     string
 	DNSProviderID domain.ID
+	HTTP01Listen  string
 	IPv4          string
 	IPv6          string
 	PanelProxied  bool
@@ -255,11 +260,35 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 		return result, err
 	}
 	providerID := input.DNSProviderID
-	if providerID == "" && hasExisting && existing.DNSProviderID != nil {
-		providerID = *existing.DNSProviderID
+	dnsMethod := strings.ToLower(strings.TrimSpace(input.DNSMethod))
+	if dnsMethod == "" {
+		if providerID == "" && hasExisting && existing.DNSProviderID != nil {
+			providerID = *existing.DNSProviderID
+		}
+		if providerID != "" {
+			dnsMethod = "cloudflare"
+		} else {
+			return result, domain.ValidationError("dns_provider_id", "DNS provider is required for domain automation unless dns_method=manual")
+		}
 	}
-	if providerID == "" {
-		return result, domain.ValidationError("dns_provider_id", "DNS provider is required for domain automation")
+	if dnsMethod != "cloudflare" && dnsMethod != "manual" {
+		return result, domain.ValidationError("dns_method", "must be cloudflare or manual")
+	}
+	if dnsMethod == "cloudflare" {
+		if providerID == "" && hasExisting && existing.DNSProviderID != nil {
+			providerID = *existing.DNSProviderID
+		}
+		if providerID == "" {
+			return result, domain.ValidationError("dns_provider_id", "DNS provider is required for dns_method=cloudflare")
+		}
+	} else {
+		if input.DNSProviderID != "" {
+			return result, domain.ValidationError("dns_provider_id", "must not be set when dns_method=manual")
+		}
+		if input.PanelProxied {
+			return result, domain.ValidationError("panel_proxied", "panel_proxied is only supported with Cloudflare DNS automation")
+		}
+		providerID = ""
 	}
 	ipv4 := strings.TrimSpace(input.IPv4)
 	ipv6 := strings.TrimSpace(input.IPv6)
@@ -299,15 +328,18 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 		return result, findErr
 	}
 
-	cf, err := wizardCloudflareProvider(ctx, s, scope, providerID)
-	if err != nil {
-		return result, err
+	var cf *acme.CloudflareProvider
+	if dnsMethod == "cloudflare" {
+		cf, err = wizardCloudflareProvider(ctx, s, scope, providerID)
+		if err != nil {
+			return result, err
+		}
+		zone, zoneErr := cf.PreflightZone(ctx, apex, true)
+		if zoneErr != nil {
+			return result, domain.ValidationError("dns_provider", "%s", redactACMEError(zoneErr))
+		}
+		_ = zone
 	}
-	zone, err := cf.PreflightZone(ctx, apex, true)
-	if err != nil {
-		return result, domain.ValidationError("dns_provider", "%s", redactACMEError(err))
-	}
-	_ = zone
 
 	// Resolve manual/regenerated/reused panel label.
 	explicitLabel := strings.ToLower(strings.TrimSpace(input.PanelLabel))
@@ -357,12 +389,14 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 			} else if !domain.IsCode(findErr, domain.ProblemNotFound) {
 				return result, findErr
 			}
-			hasRecords, collErr := cf.NameHasRecords(ctx, host)
-			if collErr != nil {
-				return result, domain.ValidationError("dns", "panel-label collision check failed: %s", redactACMEError(collErr))
-			}
-			if hasRecords {
-				continue
+			if cf != nil {
+				hasRecords, collErr := cf.NameHasRecords(ctx, host)
+				if collErr != nil {
+					return result, domain.ValidationError("dns", "panel-label collision check failed: %s", redactACMEError(collErr))
+				}
+				if hasRecords {
+					continue
+				}
 			}
 			chosen = candidate
 			break
@@ -385,12 +419,14 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 		} else if !domain.IsCode(findErr, domain.ProblemNotFound) {
 			return result, findErr
 		}
-		hasRecords, collErr := cf.NameHasRecords(ctx, panelHost)
-		if collErr != nil {
-			return result, domain.ValidationError("dns", "panel hostname collision check failed: %s", redactACMEError(collErr))
-		}
-		if hasRecords {
-			return result, domain.ConflictError("panel hostname already has DNS records; choose another label or regenerate")
+		if cf != nil {
+			hasRecords, collErr := cf.NameHasRecords(ctx, panelHost)
+			if collErr != nil {
+				return result, domain.ValidationError("dns", "panel hostname collision check failed: %s", redactACMEError(collErr))
+			}
+			if hasRecords {
+				return result, domain.ConflictError("panel hostname already has DNS records; choose another label or regenerate")
+			}
 		}
 	}
 
@@ -404,6 +440,14 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 	panelOnly := input.PanelOnly || (hasExisting && mappingPanelOnly(existing))
 	var records []DomainDNSRecordResult
 	upsert := func(host string, rtype acme.AddressRecordType, content string, proxied bool, purpose string) error {
+		if cf == nil {
+			// Manual DNS: records are created by the operator and verified below.
+			records = append(records, DomainDNSRecordResult{
+				Hostname: host, Type: string(rtype), Content: content, Proxied: false,
+				Created: false, Existing: false, Purpose: purpose,
+			})
+			return nil
+		}
 		res, upErr := cf.UpsertAddressRecord(ctx, host, rtype, content, proxied, 300)
 		if upErr != nil {
 			return domain.ValidationError("dns", "%s", redactACMEError(upErr))
@@ -464,11 +508,19 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 	if account.Status != "active" {
 		return result, domain.ConflictError("ACME account is not active")
 	}
+	challenge := "dns01"
+	var providerRef *domain.ID
+	if dnsMethod == "manual" {
+		challenge = "http01"
+	} else {
+		id := providerID
+		providerRef = &id
+	}
 	issueOrReuse := func(host, prefix string) (domain.Certificate, error) {
 		if cert, findErr := s.reusableDomainCertificate(ctx, scope, host, prefix, now); findErr == nil && cert != nil {
 			return *cert, nil
 		}
-		return s.issueACME(ctx, scope, account, prefix+host, []string{host}, "", "dns01", &providerID, input.AutoRenew, nil)
+		return s.issueACME(ctx, scope, account, prefix+host, []string{host}, input.HTTP01Listen, challenge, providerRef, input.AutoRenew, nil)
 	}
 	panelCert, err := issueOrReuse(panelHost, panelCertNamePrefix)
 	if err != nil {
@@ -504,7 +556,6 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 	if ipv6 != "" {
 		addresses = append(addresses, addressPrefix+"AAAA:"+ipv6)
 	}
-	providerCopy := providerID
 	panelCertCopy := panelCert.ID
 	apexCertCopy := apexCert.ID
 	createdAt := now
@@ -513,7 +564,7 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 	}
 	mapping := domain.TenantDomainMapping{
 		TenantID: scope.TenantID, ApexDomain: apex, PanelLabel: panelLabel, PanelHostname: panelHost,
-		DNSProviderID: &providerCopy, PanelCertificateID: &panelCertCopy, ApexCertificateID: &apexCertCopy,
+		DNSProviderID: providerRef, PanelCertificateID: &panelCertCopy, ApexCertificateID: &apexCertCopy,
 		DNSAddresses: addresses, VerifiedAt: &now, CreatedAt: createdAt, UpdatedAt: now, Version: 1,
 	}
 	if err := mapping.Validate(); err != nil {
@@ -534,7 +585,7 @@ func (s *Service) SetupDomainConfiguration(ctx context.Context, principal *Princ
 			Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{
 				"apex_domain": apex, "panel_label": panelLabel, "panel_hostname": panelHost,
 				"panel_certificate_id": string(panelCert.ID), "apex_certificate_id": string(apexCert.ID),
-				"dns_provider_id": string(providerID), "regenerated": input.Regenerate,
+				"dns_method": dnsMethod, "dns_provider_id": string(providerID), "regenerated": input.Regenerate,
 			}),
 		}); auditErr != nil {
 			return auditErr

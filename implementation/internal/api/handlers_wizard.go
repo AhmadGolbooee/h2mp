@@ -42,6 +42,23 @@ type wizardPanelIssueRequest struct {
 	DirectoryURL  string `json:"directory_url"`
 	ContactEmail  string `json:"contact_email"`
 	AutoRenew     bool   `json:"auto_renew"`
+	Name          string `json:"name"`
+	Challenge     string `json:"challenge"`
+	HTTP01Listen  string `json:"http01_listen"`
+}
+
+type wizardManualDNSChallengeRequest struct {
+	Hostname           string `json:"hostname"`
+	Name               string `json:"name"`
+	ACMEAccountID      string `json:"acme_account_id"`
+	DirectoryURL       string `json:"directory_url"`
+	ContactEmail       string `json:"contact_email"`
+	AutoRenew          bool   `json:"auto_renew"`
+	PropagationTimeout string `json:"propagation_timeout"`
+}
+
+type wizardManualDNSCompleteRequest struct {
+	Timeout string `json:"timeout"`
 }
 
 type wizardTLSMaterialRequest struct {
@@ -143,15 +160,72 @@ func (h *Handler) handleWizardPanelIssue(w http.ResponseWriter, r *http.Request)
 		}
 		accountID = parsed
 	}
-	providerID, err := domain.ParseID(strings.TrimSpace(req.DNSProviderID))
-	if err != nil {
-		h.writeProblem(w, r, domain.ValidationError("dns_provider_id", "invalid DNS provider id"))
-		return
+	var providerID domain.ID
+	if raw := strings.TrimSpace(req.DNSProviderID); raw != "" {
+		parsed, parseErr := domain.ParseID(raw)
+		if parseErr != nil {
+			h.writeProblem(w, r, domain.ValidationError("dns_provider_id", "invalid DNS provider id"))
+			return
+		}
+		providerID = parsed
 	}
 	view, err := h.svc.WizardPanelCertificateIssue(r.Context(), principalFromContext(r.Context()), app.WizardPanelCertInput{
 		ACMEAccountID: accountID, DNSProviderID: providerID, Hostname: req.Hostname,
 		DirectoryURL: req.DirectoryURL, ContactEmail: req.ContactEmail, AutoRenew: req.AutoRenew,
+		Name: req.Name, Challenge: req.Challenge, HTTP01Listen: req.HTTP01Listen,
 	})
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	w.Header().Set("Location", "/api/v1/certificates/"+string(view.ID))
+	writeJSON(w, http.StatusCreated, view)
+}
+
+func (h *Handler) handleWizardManualDNSChallenge(w http.ResponseWriter, r *http.Request) {
+	var req wizardManualDNSChallengeRequest
+	if err := decodeJSON(r, &req, true); err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	var accountID domain.ID
+	if raw := strings.TrimSpace(req.ACMEAccountID); raw != "" {
+		parsed, parseErr := domain.ParseID(raw)
+		if parseErr != nil {
+			h.writeProblem(w, r, domain.ValidationError("acme_account_id", "invalid ACME account id"))
+			return
+		}
+		accountID = parsed
+	}
+	var propagation time.Duration
+	if raw := strings.TrimSpace(req.PropagationTimeout); raw != "" {
+		parsed, parseErr := time.ParseDuration(raw)
+		if parseErr != nil || parsed <= 0 || parsed > 10*time.Minute {
+			h.writeProblem(w, r, domain.ValidationError("propagation_timeout", "must be a positive Go duration up to 10m such as 5m"))
+			return
+		}
+		propagation = parsed
+	}
+	view, err := h.svc.WizardManualDNSChallengePrepare(r.Context(), principalFromContext(r.Context()), app.WizardManualDNSChallengeInput{
+		Hostname: req.Hostname, Name: req.Name, ACMEAccountID: accountID,
+		DirectoryURL: req.DirectoryURL, ContactEmail: req.ContactEmail, AutoRenew: req.AutoRenew,
+		PropagationTimeout: propagation,
+	})
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusCreated, view)
+}
+
+func (h *Handler) handleWizardManualDNSComplete(w http.ResponseWriter, r *http.Request) {
+	challengeID, err := parsePathID(r)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	view, err := h.svc.WizardManualDNSChallengeComplete(r.Context(), principalFromContext(r.Context()), string(challengeID))
 	if err != nil {
 		h.writeProblem(w, r, err)
 		return

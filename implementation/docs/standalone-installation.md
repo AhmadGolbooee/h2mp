@@ -1,6 +1,6 @@
 # Standalone Installation and Uninstall
 
-Release candidate: **`1.0.0-m16`** (Linux amd64; schema 17).
+Release candidate: **`1.0.0-m17`** (Linux amd64; schema 17).
 
 The recommended path is the guided `h2mp-wizard` inside the signed bundle.
 The main installation walkthrough is in the root
@@ -35,7 +35,7 @@ A release consists of:
 release public key through a separate trusted channel and pass it explicitly
 with `--public-key`.
 
-The current `1.0.0-m16` candidate is signed with a disposable campaign Ed25519
+The current `1.0.0-m17` candidate is signed with a disposable campaign Ed25519
 test key; production signing-key generation, custody and ceremony remain
 owner-controlled (`release-ceremony.md`). For build/verification commands see
 `release-artifacts.md`.
@@ -62,8 +62,8 @@ Extract the standalone bundle and run its wizard as root:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y nftables
-tar -xzf h2mp-1.0.0-m16-linux-amd64.tar.gz
-cd h2mp-1.0.0-m16-linux-amd64
+tar -xzf h2mp-1.0.0-m17-linux-amd64.tar.gz
+cd h2mp-1.0.0-m17-linux-amd64
 read -rsp 'Cloudflare API token: ' H2MP_CF_TOKEN; echo
 export H2MP_CF_TOKEN
 sudo --preserve-env=H2MP_CF_TOKEN ./bin/h2mp-wizard install \
@@ -85,6 +85,24 @@ descriptor for the Cloudflare token; the wizard automatically creates/verifies
 the four address records (apex A/AAAA DNS-only and panel A/AAAA TTL 300),
 issues separate apex/panel certificates, wires TLS and reconciles local
 firewall rules from the actual generated config with a per-port report.
+### DNS configuration methods
+
+The installer asks for a DNS method before certificate issuance:
+
+- **Cloudflare API:** provide a Cloudflare API token; the wizard creates/updates
+  A/AAAA records and uses DNS-01 through the existing provider integration.
+- **Manual DNS:** no Cloudflare token is needed. For each required record the
+  wizard prints `Type`, `Name`, `Value`, `TTL`, `Proxy` and `Purpose`, asks you
+  to create it at your DNS provider, and verifies public propagation before
+  continuing. Certificates are issued with ACME HTTP-01 (the panel must be
+  reachable on port 80 during issuance). In Control Plane-only mode the apex
+  record belongs to the Remote Node, so the apex certificate is issued with a
+  manual `_acme-challenge.<apex>` TXT record instead. HTTP-01 certificates renew
+  automatically via the panel's port-80 listener; manually-created DNS-01 apex
+  certificates require re-running the wizard for renewal.
+- Remote Node mode asks the same question for apex A/AAAA records and verifies
+  manual records before continuing.
+
 `--panel-label` is optional (empty generates a random 5-character subdomain).
 Missing IPv6 is reported explicitly rather than silently skipped. The same
 stage installs the Cloud Panah website files, writes the apex certificate/key

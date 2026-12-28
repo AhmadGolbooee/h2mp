@@ -336,9 +336,25 @@ func (c *wizardAPIClient) dnsVerify(hostname, rtype, content string, proxied boo
 }
 
 func (c *wizardAPIClient) issuePanelCertificate(providerID, hostname, accountID, directory, email string, autoRenew bool) (certificateOut, error) {
+	return c.issuePanelCertificateChallenge(providerID, hostname, "", "dns01", "", accountID, directory, email, autoRenew)
+}
+
+func (c *wizardAPIClient) issuePanelCertificateChallenge(providerID, hostname, name, challenge, http01Listen, accountID, directory, email string, autoRenew bool) (certificateOut, error) {
 	var out certificateOut
 	body := map[string]any{
-		"dns_provider_id": providerID, "hostname": hostname, "auto_renew": autoRenew,
+		"hostname": hostname, "auto_renew": autoRenew,
+	}
+	if providerID != "" {
+		body["dns_provider_id"] = providerID
+	}
+	if name != "" {
+		body["name"] = name
+	}
+	if challenge != "" {
+		body["challenge"] = challenge
+	}
+	if http01Listen != "" {
+		body["http01_listen"] = http01Listen
 	}
 	if accountID != "" {
 		body["acme_account_id"] = accountID
@@ -350,6 +366,34 @@ func (c *wizardAPIClient) issuePanelCertificate(providerID, hostname, accountID,
 		body["contact_email"] = email
 	}
 	err := c.do(http.MethodPost, "/api/v1/wizard/panel-certificate", body, &out)
+	return out, err
+}
+
+type manualDNSChallengeOut struct {
+	ID        string `json:"id"`
+	Hostname  string `json:"hostname"`
+	Name      string `json:"name"`
+	TXTName   string `json:"txt_name"`
+	TXTValue  string `json:"txt_value"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+func (c *wizardAPIClient) prepareManualDNSChallenge(hostname, name, directory, email string, autoRenew bool) (manualDNSChallengeOut, error) {
+	var out manualDNSChallengeOut
+	body := map[string]any{"hostname": hostname, "name": name, "auto_renew": autoRenew}
+	if directory != "" {
+		body["directory_url"] = directory
+	}
+	if email != "" {
+		body["contact_email"] = email
+	}
+	err := c.do(http.MethodPost, "/api/v1/wizard/manual-dns-challenge", body, &out)
+	return out, err
+}
+
+func (c *wizardAPIClient) completeManualDNSChallenge(id string) (certificateOut, error) {
+	var out certificateOut
+	err := c.do(http.MethodPost, "/api/v1/wizard/manual-dns-challenge/"+url.PathEscape(id)+"/complete", map[string]any{}, &out)
 	return out, err
 }
 
@@ -600,13 +644,23 @@ type domainSetupResultOut struct {
 }
 
 func (c *wizardAPIClient) setupDomainConfiguration(apex, panelLabel, providerID, ipv4, ipv6 string, panelProxied, panelOnly bool, directory, email string) (domainSetupResultOut, error) {
+	return c.setupDomainConfigurationWithMethod(apex, panelLabel, "cloudflare", providerID, "", ipv4, ipv6, panelProxied, panelOnly, directory, email)
+}
+
+func (c *wizardAPIClient) setupDomainConfigurationWithMethod(apex, panelLabel, dnsMethod, providerID, http01Listen, ipv4, ipv6 string, panelProxied, panelOnly bool, directory, email string) (domainSetupResultOut, error) {
 	var out domainSetupResultOut
 	body := map[string]any{
-		"apex_domain": apex, "dns_provider_id": providerID,
+		"apex_domain": apex, "dns_method": dnsMethod,
 		"ipv4": ipv4, "ipv6": ipv6, "panel_proxied": panelProxied,
 		"panel_only":    panelOnly,
 		"directory_url": directory, "contact_email": email,
 		"auto_renew": true, "verify_dns": true, "dns_timeout": "2m",
+	}
+	if providerID != "" {
+		body["dns_provider_id"] = providerID
+	}
+	if http01Listen != "" {
+		body["http01_listen"] = http01Listen
 	}
 	if panelLabel != "" {
 		body["panel_label"] = panelLabel

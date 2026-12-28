@@ -34,7 +34,11 @@ const (
 	agentGatewayListen = "0.0.0.0:8443"
 	agentGatewayPort   = "8443"
 	agentCADir         = "/var/lib/h2mp/agent-ca"
+)
 
+// ACME directories are variables so tests can point the wizard at a loopback
+// mock CA without contacting the public ACME service.
+var (
 	leProductionDirectory = "https://acme-v02.api.letsencrypt.org/directory"
 	leStagingDirectory    = "https://acme-staging-v02.api.letsencrypt.org/directory"
 )
@@ -154,6 +158,16 @@ func parseWizardInstallArgs(args []string) (*wizardOptions, int) {
 				return opts, usageError("--cf-base-url requires a URL")
 			}
 			opts.CFBaseURL = strings.TrimRight(value, "/")
+			i++
+		case "--dns-method":
+			if !hasValue() {
+				return opts, usageError("--dns-method requires a value")
+			}
+			method := strings.ToLower(strings.TrimSpace(value))
+			if method != "cloudflare" && method != "manual" {
+				return opts, usageError("--dns-method must be cloudflare or manual")
+			}
+			opts.DNSMethod = method
 			i++
 		case "--staging":
 			opts.Staging = true
@@ -532,11 +546,21 @@ func wizardTLSStage(opts *wizardOptions, state *wizardState, client **wizardAPIC
 		fmt.Fprintln(stderr, "error: panel authentication is required before the TLS stage")
 		return 1
 	}
+	if opts.DNSMethod == "" && state.DNSMethod != "" {
+		opts.DNSMethod = state.DNSMethod
+	}
+	dnsMethod, methodErr := resolveDNSMethod(opts, stdout)
+	if methodErr != nil {
+		fmt.Fprintf(stderr, "error: %v\n", methodErr)
+		return 2
+	}
+	state.DNSMethod = dnsMethod
+	saveStateOrWarn(state, opts.StatePath, stderr)
 	apexMode := strings.TrimSpace(opts.ApexDomain) != ""
 	var host string
 	var cert certificateOut
 	if apexMode {
-		if code := wizardApexDomainProvision(opts, state, c, stdout, stderr, &host, &cert); code != 0 {
+		if code := wizardApexDomainProvision(opts, state, c, dnsMethod, stdout, stderr, &host, &cert); code != 0 {
 			return code
 		}
 	} else {
@@ -558,7 +582,45 @@ func wizardTLSStage(opts *wizardOptions, state *wizardState, client **wizardAPIC
 
 	if !apexMode {
 		if state.isDone(stageDNS) {
-			fmt.Fprintln(stdout, "  DNS setup already completed in state; skipping Cloudflare preflight/provider step")
+			fmt.Fprintln(stdout, "  DNS setup already completed in state; skipping DNS provider/preflight step")
+		} else if dnsMethod == "manual" {
+			ip4 := strings.TrimSpace(opts.IPv4)
+			if ip4 == "" {
+				ip4 = publicIPv4()
+			}
+			if ip4 == "" {
+				ip4 = strings.TrimSpace(promptLine(opts.Stdin, stdout, "Public IPv4 address for the panel DNS A record (leave empty if IPv6-only)", ""))
+			}
+			if ip4 != "" && !isPublicIPv4(net.ParseIP(ip4)) {
+				fmt.Fprintf(stderr, "error: invalid public IPv4 address: %s\n", ip4)
+				return 2
+			}
+			ip6 := strings.TrimSpace(opts.IPv6)
+			if ip6 == "" {
+				if detected, v6Err := detectPublicIPv6(func(network, address string) (net.Conn, error) {
+					return net.DialTimeout(network, address, 3*time.Second)
+				}); v6Err == nil {
+					if opts.Yes || strings.EqualFold(strings.TrimSpace(promptLine(opts.Stdin, stdout, fmt.Sprintf("Create DNS AAAA record for %s -> %s? [Y/n]", host, detected), "y")), "y") {
+						ip6 = detected
+					}
+				} else {
+					fmt.Fprintf(stdout, "  IPv6: no strict public IPv6 reachability detected (%v); AAAA record not required\n", v6Err)
+				}
+			}
+			if ip4 == "" && ip6 == "" {
+				fmt.Fprintln(stderr, "error: at least one public IPv4 or IPv6 address is required for manual DNS records")
+				return 1
+			}
+			records := manualAddressRecords("", host, false, ip4, ip6)
+			printManualDNSRecords(stdout, records)
+			fmt.Fprintln(stdout, "  Create these records in your DNS provider now; waiting for public DNS propagation...")
+			if err := verifyManualDNSRecords(c, records, stdout); err != nil {
+				fmt.Fprintf(stderr, "error: %v\n", err)
+				return 1
+			}
+			state.ProviderID = ""
+			state.markDone(stageDNS)
+			saveStateOrWarn(state, opts.StatePath, stderr)
 		} else {
 			// Cloudflare token via env/fd/stdin (never argv).
 			token := ""
@@ -731,19 +793,30 @@ func wizardTLSStage(opts *wizardOptions, state *wizardState, client **wizardAPIC
 			cert = existing
 		}
 		if cert.ID == "" {
-			fmt.Fprintln(stdout, "  issuing panel certificate via DNS-01 (this can take up to a minute)...")
-			providerID := state.ProviderID
-			if providerID == "" {
-				fmt.Fprintln(stderr, "error: DNS provider id is missing from wizard state; cannot issue the certificate")
-				return 1
+			if dnsMethod == "manual" {
+				fmt.Fprintln(stdout, "  issuing panel certificate via ACME HTTP-01 (port 80; this can take up to a minute)...")
+				issued, issueErr := c.issuePanelCertificateChallenge("", host, "wizard-panel-"+host, "http01", wizardHTTP01Listen, "", directory, email, true)
+				if issueErr != nil {
+					fmt.Fprintf(stderr, "error: certificate issuance failed: %v\n", issueErr)
+					return 1
+				}
+				cert = issued
+				state.CertID = cert.ID
+			} else {
+				fmt.Fprintln(stdout, "  issuing panel certificate via DNS-01 (this can take up to a minute)...")
+				providerID := state.ProviderID
+				if providerID == "" {
+					fmt.Fprintln(stderr, "error: DNS provider id is missing from wizard state; cannot issue the certificate")
+					return 1
+				}
+				issued, issueErr := c.issuePanelCertificate(providerID, host, "", directory, email, true)
+				if issueErr != nil {
+					fmt.Fprintf(stderr, "error: certificate issuance failed: %v\n", issueErr)
+					return 1
+				}
+				cert = issued
+				state.CertID = cert.ID
 			}
-			issued, issueErr := c.issuePanelCertificate(providerID, host, "", directory, email, true)
-			if issueErr != nil {
-				fmt.Fprintf(stderr, "error: certificate issuance failed: %v\n", issueErr)
-				return 1
-			}
-			cert = issued
-			state.CertID = cert.ID
 		}
 		fmt.Fprintf(stdout, "  certificate %s (id %s, expires %s, auto_renew=%v)\n", cert.Name, cert.ID, cert.NotAfter, cert.AutoRenew)
 		state.markDone(stageCert)
@@ -969,77 +1042,90 @@ func printFirewallReport(w io.Writer, report firewallPortReportOut) {
 // stores the Cloudflare provider after preflight, asks the panel to
 // automatically provision DNS records and TLS certificates for both the apex
 // domain and a random 5-char panel subdomain, then verifies the result.
-func wizardApexDomainProvision(opts *wizardOptions, state *wizardState, c *wizardAPIClient, stdout, stderr io.Writer, hostOut *string, certOut *certificateOut) int {
+func wizardApexDomainProvision(opts *wizardOptions, state *wizardState, c *wizardAPIClient, dnsMethod string, stdout, stderr io.Writer, hostOut *string, certOut *certificateOut) int {
 	apex, err := acme.NormalizeHostname(opts.ApexDomain)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: invalid apex domain: %v\n", err)
 		return 2
 	}
 	state.ApexDomain = apex
-	token := ""
-	switch {
-	case opts.CFTokenEnv != "":
-		t, readErr := readSecretEnv(opts.CFTokenEnv)
-		if readErr != nil {
-			fmt.Fprintf(stderr, "error: %v\n", readErr)
+	providerIDForSetup := ""
+	if dnsMethod == "cloudflare" {
+		token := ""
+		switch {
+		case opts.CFTokenEnv != "":
+			t, readErr := readSecretEnv(opts.CFTokenEnv)
+			if readErr != nil {
+				fmt.Fprintf(stderr, "error: %v\n", readErr)
+				return 1
+			}
+			token = t
+		case opts.CFTokenFD > 0:
+			t, readErr := readSecretFD(opts.CFTokenFD)
+			if readErr != nil {
+				fmt.Fprintf(stderr, "error: %v\n", readErr)
+				return 1
+			}
+			token = t
+		default:
+			printTokenGuidance(stdout)
+			t, readErr := readSecretStdin(opts.Stdin, stdout, "Cloudflare API token")
+			if readErr != nil {
+				fmt.Fprintf(stderr, "error: %v\n", readErr)
+				return 1
+			}
+			token = t
+		}
+		provider, provErr := acme.NewCloudflareProvider(token, opts.CFBaseURL)
+		if provErr != nil {
+			fmt.Fprintf(stderr, "error: %v\n", provErr)
 			return 1
 		}
-		token = t
-	case opts.CFTokenFD > 0:
-		t, readErr := readSecretFD(opts.CFTokenFD)
-		if readErr != nil {
-			fmt.Fprintf(stderr, "error: %v\n", readErr)
+		zone, preErr := provider.PreflightZone(ensureCtx2(), apex, true)
+		if preErr != nil {
+			fmt.Fprintf(stderr, "error: Cloudflare preflight failed: %v\n", redactToken(preErr.Error(), token))
 			return 1
 		}
-		token = t
-	default:
-		printTokenGuidance(stdout)
-		t, readErr := readSecretStdin(opts.Stdin, stdout, "Cloudflare API token")
-		if readErr != nil {
-			fmt.Fprintf(stderr, "error: %v\n", readErr)
-			return 1
-		}
-		token = t
-	}
-	provider, provErr := acme.NewCloudflareProvider(token, opts.CFBaseURL)
-	if provErr != nil {
-		fmt.Fprintf(stderr, "error: %v\n", provErr)
-		return 1
-	}
-	zone, preErr := provider.PreflightZone(ensureCtx2(), apex, true)
-	if preErr != nil {
-		fmt.Fprintf(stderr, "error: Cloudflare preflight failed: %v\n", redactToken(preErr.Error(), token))
-		return 1
-	}
-	fmt.Fprintf(stdout, "  preflight ok: zone %s verified (Zone:Read + DNS:Edit probe)\n", zone.Name)
-	providerName := "wizard-apex-" + apex
-	stored := dnsProviderOut{}
-	if existingProviders, listErr := c.listDNSProviders(); listErr == nil {
-		for _, p := range existingProviders {
-			if p.Name == providerName {
-				stored = p
-				break
+		fmt.Fprintf(stdout, "  preflight ok: zone %s verified (Zone:Read + DNS:Edit probe)\n", zone.Name)
+		providerName := "wizard-apex-" + apex
+		stored := dnsProviderOut{}
+		if existingProviders, listErr := c.listDNSProviders(); listErr == nil {
+			for _, p := range existingProviders {
+				if p.Name == providerName {
+					stored = p
+					break
+				}
 			}
 		}
-	}
-	if stored.ID == "" {
-		s, storeErr := c.createDNSProvider(providerName, token, opts.CFBaseURL)
-		if storeErr != nil {
-			fmt.Fprintf(stderr, "error: storing the DNS provider failed: %v\n", storeErr)
-			return 1
+		if stored.ID == "" {
+			s, storeErr := c.createDNSProvider(providerName, token, opts.CFBaseURL)
+			if storeErr != nil {
+				fmt.Fprintf(stderr, "error: storing the DNS provider failed: %v\n", storeErr)
+				return 1
+			}
+			stored = s
+			fmt.Fprintf(stdout, "  DNS provider stored (id %s); plaintext token discarded from wizard memory\n", stored.ID)
+		} else {
+			updated, updateErr := c.updateDNSProvider(stored.ID, providerName, token, opts.CFBaseURL)
+			if updateErr != nil {
+				fmt.Fprintf(stderr, "error: updating the stored DNS provider credentials failed: %v\n", updateErr)
+				return 1
+			}
+			stored = updated
+			fmt.Fprintf(stdout, "  DNS provider reused and credentials updated (id %s)\n", stored.ID)
 		}
-		stored = s
-		fmt.Fprintf(stdout, "  DNS provider stored (id %s); plaintext token discarded from wizard memory\n", stored.ID)
+		state.ProviderID = stored.ID
+		providerIDForSetup = stored.ID
 	} else {
-		updated, updateErr := c.updateDNSProvider(stored.ID, providerName, token, opts.CFBaseURL)
-		if updateErr != nil {
-			fmt.Fprintf(stderr, "error: updating the stored DNS provider credentials failed: %v\n", updateErr)
-			return 1
+		state.ProviderID = ""
+		fmt.Fprintln(stdout, "  DNS method: manual (no Cloudflare account or token required)")
+		label, labelErr := normalizeWizardPanelLabel(opts.PanelLabel, apex)
+		if labelErr != nil {
+			fmt.Fprintf(stderr, "error: %v\n", labelErr)
+			return 2
 		}
-		stored = updated
-		fmt.Fprintf(stdout, "  DNS provider reused and credentials updated (id %s)\n", stored.ID)
+		opts.PanelLabel = label
 	}
-	state.ProviderID = stored.ID
 
 	ip4 := strings.TrimSpace(opts.IPv4)
 	if ip4 == "" {
@@ -1073,21 +1159,25 @@ func wizardApexDomainProvision(opts *wizardOptions, state *wizardState, c *wizar
 		return 1
 	}
 	panelProxied := opts.PanelProxied
-	if !opts.Yes && !panelProxied {
-		panelProxied = strings.EqualFold(strings.TrimSpace(promptLine(opts.Stdin, stdout, "Proxy the panel subdomain through the Cloudflare edge? (apex stays DNS-only for Hysteria2 UDP) [y/N]", "n")), "y")
-	}
-	if panelProxied {
-		if !opts.PanelProxied || !opts.Yes {
-			ack := promptLine(opts.Stdin, stdout, "  Proxied mode requires zone SSL/TLS = Full (strict) end-to-end. The wizard NEVER changes zone settings. Type 'full-strict' to accept or 'dns-only' to keep the panel record unproxied", "")
-			switch strings.ToLower(strings.TrimSpace(ack)) {
-			case "full-strict":
-			case "dns-only":
-				panelProxied = false
-			default:
-				fmt.Fprintln(stderr, "error: explicit acknowledgement required; domain provisioning aborted")
-				return 1
+	if dnsMethod == "cloudflare" {
+		if !opts.Yes && !panelProxied {
+			panelProxied = strings.EqualFold(strings.TrimSpace(promptLine(opts.Stdin, stdout, "Proxy the panel subdomain through the Cloudflare edge? (apex stays DNS-only for Hysteria2 UDP) [y/N]", "n")), "y")
+		}
+		if panelProxied {
+			if !opts.PanelProxied || !opts.Yes {
+				ack := promptLine(opts.Stdin, stdout, "  Proxied mode requires zone SSL/TLS = Full (strict) end-to-end. The wizard NEVER changes zone settings. Type 'full-strict' to accept or 'dns-only' to keep the panel record unproxied", "")
+				switch strings.ToLower(strings.TrimSpace(ack)) {
+				case "full-strict":
+				case "dns-only":
+					panelProxied = false
+				default:
+					fmt.Fprintln(stderr, "error: explicit acknowledgement required; domain provisioning aborted")
+					return 1
+				}
 			}
 		}
+	} else {
+		panelProxied = false
 	}
 	email := opts.Email
 	if email == "" {
@@ -1102,12 +1192,54 @@ func wizardApexDomainProvision(opts *wizardOptions, state *wizardState, c *wizar
 		directory = leStagingDirectory
 	}
 	panelOnly := opts.Profile == "control-plane"
-	if panelOnly {
+	panelHostForManual := opts.PanelLabel + "." + apex
+	if dnsMethod == "manual" {
+		if panelOnly {
+			fmt.Fprintf(stdout, "  manual DNS for panel %s (Control Plane only: only panel A/AAAA records are needed here; Remote Node creates apex endpoint records)\n", panelHostForManual)
+		} else {
+			fmt.Fprintf(stdout, "  manual DNS for apex %s and panel %s\n", apex, panelHostForManual)
+		}
+		records := manualAddressRecords(apex, panelHostForManual, panelOnly, ip4, ip6)
+		printManualDNSRecords(stdout, records)
+		fmt.Fprintln(stdout, "  Create these records in your DNS provider now; waiting for public DNS propagation...")
+		if err := verifyManualDNSRecords(c, records, stdout); err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+		// Pre-issue certificates with the wizard inventory names so the manual
+		// domain setup below reuses them instead of attempting a provider API.
+		panelCert, certErr := ensureManualWizardCertificate(c, panelHostForManual, "wizard-panel-"+panelHostForManual, "http01", directory, email, stdout, stderr)
+		if certErr != nil {
+			fmt.Fprintf(stderr, "error: panel certificate issuance failed: %v\n", certErr)
+			return 1
+		}
+		apexChallenge := "http01"
+		if panelOnly {
+			// In Control Plane-only mode apex DNS points at the Remote Node,
+			// not this panel, so HTTP-01 cannot validate the apex: use a
+			// manually-created DNS-01 TXT record instead.
+			apexChallenge = "dns01-manual"
+		}
+		apexCert, certErr := ensureManualWizardCertificate(c, apex, "wizard-apex-"+apex, apexChallenge, directory, email, stdout, stderr)
+		if certErr != nil {
+			fmt.Fprintf(stderr, "error: apex certificate issuance failed: %v\n", certErr)
+			return 1
+		}
+		state.CertID = panelCert.ID
+		state.ApexCertID = apexCert.ID
+		saveStateOrWarn(state, opts.StatePath, stderr)
+	} else if panelOnly {
 		fmt.Fprintf(stdout, "  provisioning panel DNS+TLS for apex %s and panel subdomain (Control Plane only: only panel A/AAAA records are created here; Remote Node creates apex endpoint records)...\n", apex)
 	} else {
 		fmt.Fprintf(stdout, "  provisioning DNS+TLS for apex %s and panel subdomain (this can take a minute)...\n", apex)
 	}
-	result, setupErr := c.setupDomainConfiguration(apex, opts.PanelLabel, stored.ID, ip4, ip6, panelProxied, panelOnly, directory, email)
+	var result domainSetupResultOut
+	var setupErr error
+	if dnsMethod == "manual" {
+		result, setupErr = c.setupDomainConfigurationWithMethod(apex, opts.PanelLabel, "manual", "", wizardHTTP01Listen, ip4, ip6, false, panelOnly, directory, email)
+	} else {
+		result, setupErr = c.setupDomainConfiguration(apex, opts.PanelLabel, providerIDForSetup, ip4, ip6, panelProxied, panelOnly, directory, email)
+	}
 	if setupErr != nil {
 		fmt.Fprintf(stderr, "error: domain provisioning failed: %v\n", setupErr)
 		return 1
@@ -1128,6 +1260,8 @@ func wizardApexDomainProvision(opts *wizardOptions, state *wizardState, c *wizar
 		state := "verified"
 		if rec.Created {
 			state = "created"
+		} else if dnsMethod == "manual" {
+			state = "verified (manual)"
 		}
 		if !rec.Verified {
 			state += " (public resolution not yet confirmed)"

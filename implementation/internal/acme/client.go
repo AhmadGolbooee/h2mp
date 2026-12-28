@@ -29,6 +29,12 @@ type IssueRequest struct {
 	Email        string
 	Domains      []string
 	HTTP01Listen string
+	// SetToken/ClearTokens, when SetToken is non-nil, register the HTTP-01
+	// challenge responses with an already-running HTTP server (for example the
+	// panel's port-80 listener after installation) instead of binding a
+	// temporary listener on HTTP01Listen.
+	SetToken    func(token, response string)
+	ClearTokens func()
 }
 
 // IssueResult contains PEM certificate chain and a fresh private key.
@@ -154,25 +160,35 @@ func IssueHTTP01(ctx context.Context, accountKey crypto.Signer, req IssueRequest
 	if err != nil {
 		return result, fmt.Errorf("ACME order creation failed: %w", err)
 	}
-	tokens := &tokenStore{tokens: map[string]string{}}
-	listener, err := net.Listen("tcp", listenAddr)
-	if err != nil {
-		return result, fmt.Errorf("HTTP-01 challenge listener failed: %w", err)
-	}
-	server := &http.Server{Handler: http.HandlerFunc(tokens.handler)}
+	externalTokens := req.SetToken != nil
+	var tokens *tokenStore
 	serveErr := make(chan error, 1)
-	go func() {
-		err := server.Serve(listener)
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serveErr <- err
+	if externalTokens {
+		defer func() {
+			if req.ClearTokens != nil {
+				req.ClearTokens()
+			}
+		}()
+	} else {
+		tokens = &tokenStore{tokens: map[string]string{}}
+		listener, listenErr := net.Listen("tcp", listenAddr)
+		if listenErr != nil {
+			return result, fmt.Errorf("HTTP-01 challenge listener failed: %w", listenErr)
 		}
-		close(serveErr)
-	}()
-	defer func() {
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = server.Shutdown(shutdownCtx)
-	}()
+		server := &http.Server{Handler: http.HandlerFunc(tokens.handler)}
+		go func() {
+			err := server.Serve(listener)
+			if err != nil && !errors.Is(err, http.ErrServerClosed) {
+				serveErr <- err
+			}
+			close(serveErr)
+		}()
+		defer func() {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = server.Shutdown(shutdownCtx)
+		}()
+	}
 	for _, authURL := range order.AuthzURLs {
 		authz, err := client.GetAuthorization(ctx, authURL)
 		if err != nil {
@@ -195,19 +211,25 @@ func IssueHTTP01(ctx context.Context, accountKey crypto.Signer, req IssueRequest
 		if err != nil {
 			return result, errors.New("ACME challenge response generation failed")
 		}
-		tokens.set(challenge.Token, response)
+		if externalTokens {
+			req.SetToken(challenge.Token, response)
+		} else {
+			tokens.set(challenge.Token, response)
+		}
 		if _, err := client.Accept(ctx, challenge); err != nil {
 			return result, fmt.Errorf("ACME challenge accept failed: %w", err)
 		}
 		if _, err := client.WaitAuthorization(ctx, authURL); err != nil {
 			return result, fmt.Errorf("ACME challenge validation failed: %w", err)
 		}
-		select {
-		case err, ok := <-serveErr:
-			if ok && err != nil {
-				return result, errors.New("HTTP-01 challenge listener failed")
+		if !externalTokens {
+			select {
+			case err, ok := <-serveErr:
+				if ok && err != nil {
+					return result, errors.New("HTTP-01 challenge listener failed")
+				}
+			default:
 			}
-		default:
 		}
 	}
 	csr, keyPEM, err := createCSR(req.Domains)

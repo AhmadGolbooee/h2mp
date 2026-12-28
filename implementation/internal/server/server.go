@@ -442,9 +442,20 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	}
 	var redirectSrv *http.Server
 	if strings.TrimSpace(cfg.HTTPRedirectAddr) != "" {
+		// ACME HTTP-01 renewals must work while the redirect listener owns
+		// port 80: serve active challenge tokens in-process and redirect all
+		// other plaintext requests to HTTPS.
+		if svc != nil {
+			svc.EnableExternalHTTP01Challenge()
+		}
 		redirectSrv = &http.Server{
-			Addr:              cfg.HTTPRedirectAddr,
-			Handler:           http.HandlerFunc(redirectToHTTPS),
+			Addr: cfg.HTTPRedirectAddr,
+			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if serveACMEHTTP01(svc, w, r) {
+					return
+				}
+				redirectToHTTPS(w, r)
+			}),
 			ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout:       10 * time.Second,
 			WriteTimeout:      10 * time.Second,
@@ -453,6 +464,34 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		}
 	}
 	return &Server{cfg: cfg, store: st, data: data, dbDriver: driver, svc: svc, handler: handler, httpServer: httpSrv, redirectServer: redirectSrv, agent: agentServer, remoteAgent: remoteAgent, remoteTLS: remoteTLS, authdInternal: authdInternal, authdCoord: authdCoord}, nil
+}
+
+// serveACMEHTTP01 answers active HTTP-01 challenge requests from the panel's
+// in-process token store. It returns false for any other request so the caller
+// can fall back to the HTTPS redirect.
+func serveACMEHTTP01(svc *app.Service, w http.ResponseWriter, r *http.Request) bool {
+	if svc == nil || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+		return false
+	}
+	const prefix = "/.well-known/acme-challenge/"
+	if !strings.HasPrefix(r.URL.Path, prefix) {
+		return false
+	}
+	token := strings.TrimPrefix(r.URL.Path, prefix)
+	if token == "" || strings.Contains(token, "/") {
+		return false
+	}
+	value, ok := svc.ACMEHTTP01Token(token)
+	if !ok {
+		return false
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write([]byte(value))
+	}
+	return true
 }
 
 // redirectToHTTPS issues a permanent redirect for any plaintext HTTP request,

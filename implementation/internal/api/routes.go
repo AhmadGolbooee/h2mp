@@ -519,7 +519,11 @@ func (h *Handler) registerRoutes() {
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/wizard/dns-verify", Handler: h.handleWizardDNSVerify, Auth: authAny, Permission: "dnsprovider:write",
 		JSONBody: true, Documented: true, OperationID: "wizardDNSVerify", Summary: "Wait for public DNS resolution of an installer hostname", Tags: []string{"wizard"}, RequestBody: "WizardDNSVerifyRequest"})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/wizard/panel-certificate", Handler: h.handleWizardPanelIssue, Auth: authAny, Permission: "certificate:write",
-		JSONBody: true, Idempotent: true, Documented: true, OperationID: "wizardPanelCertificate", Summary: "Issue the panel serving certificate via DNS-01 through the regular ACME pipeline", Tags: []string{"wizard"}, RequestBody: "WizardPanelCertRequest", SuccessStatus: http.StatusCreated})
+		JSONBody: true, Idempotent: true, Documented: true, OperationID: "wizardPanelCertificate", Summary: "Issue the panel serving certificate via DNS-01 or HTTP-01 through the regular ACME pipeline", Tags: []string{"wizard"}, RequestBody: "WizardPanelCertRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/wizard/manual-dns-challenge", Handler: h.handleWizardManualDNSChallenge, Auth: authAny, Permission: "certificate:write",
+		JSONBody: true, Documented: true, OperationID: "wizardManualDNSChallenge", Summary: "Prepare a manual DNS-01 challenge and return the TXT record to create", Tags: []string{"wizard"}, RequestBody: "WizardManualDNSChallengeRequest", SuccessStatus: http.StatusCreated})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/wizard/manual-dns-challenge/{id}/complete", Handler: h.handleWizardManualDNSComplete, Auth: authAny, Permission: "certificate:write",
+		Documented: true, OperationID: "wizardManualDNSChallengeComplete", Summary: "Verify the manual TXT record, finish DNS-01 issuance and store the certificate", Tags: []string{"wizard"}, SuccessStatus: http.StatusCreated})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/wizard/panel-certificate/{id}/tls-material", Handler: h.handleWizardPanelMaterial, Auth: authAny, Permission: "certificate:write",
 		JSONBody: true, Documented: true, OperationID: "wizardPanelTLSMaterial", Summary: "Decrypt panel certificate material for writing the fixed panel TLS files (audited)", Tags: []string{"wizard"}, RequestBody: "WizardTLSMaterialRequest"})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/wizard/panel-certificate", Handler: h.handleWizardPanelCertForHostname, Auth: authAny, Permission: "certificate:read",
@@ -825,14 +829,29 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 					},
 				},
 				"WizardPanelCertRequest": map[string]any{
-					"type": "object", "required": []string{"dns_provider_id", "hostname"},
+					"type": "object", "required": []string{"hostname"},
 					"properties": map[string]any{
-						"dns_provider_id": map[string]any{"type": "string"},
+						"dns_provider_id": map[string]any{"type": "string", "description": "Required for challenge=dns01 (default); omitted for challenge=http01"},
 						"hostname":        map[string]any{"type": "string", "description": "Panel hostname; becomes the issued SAN"},
 						"acme_account_id": map[string]any{"type": "string", "description": "Existing ACME account; omit to create/reuse the reserved wizard account"},
 						"directory_url":   map[string]any{"type": "string", "format": "uri", "description": "Required with acme_account_id omitted on first wizard use (choose production or staging explicitly)"},
 						"contact_email":   map[string]any{"type": "string", "format": "email"},
 						"auto_renew":      map[string]any{"type": "boolean"},
+						"name":            map[string]any{"type": "string", "description": "Optional certificate inventory name (default wizard-panel-<host>)"},
+						"challenge":       map[string]any{"type": "string", "enum": []string{"dns01", "http01"}, "description": "ACME challenge type; default dns01"},
+						"http01_listen":   map[string]any{"type": "string", "description": "Optional HTTP-01 listener bind address (default :80)"},
+					},
+				},
+				"WizardManualDNSChallengeRequest": map[string]any{
+					"type": "object", "required": []string{"hostname"},
+					"properties": map[string]any{
+						"hostname":            map[string]any{"type": "string"},
+						"name":                map[string]any{"type": "string"},
+						"acme_account_id":     map[string]any{"type": "string"},
+						"directory_url":       map[string]any{"type": "string", "format": "uri"},
+						"contact_email":       map[string]any{"type": "string", "format": "email"},
+						"auto_renew":          map[string]any{"type": "boolean"},
+						"propagation_timeout": map[string]any{"type": "string", "description": "Go duration bound for TXT propagation, e.g. 5m"},
 					},
 				},
 				"WizardTLSMaterialRequest": map[string]any{
@@ -848,7 +867,9 @@ func buildOpenAPI(routes []route) ([]byte, error) {
 						"panel_label":     map[string]any{"type": "string", "description": "Optional explicit lowercase panel subdomain under the apex (for example panel or panel.eu); empty generates a cryptographically random collision-checked 5-character label"},
 						"panel_hostname":  map[string]any{"type": "string", "description": "Optional manual panel hostname under the apex domain"},
 						"regenerate":      map[string]any{"type": "boolean", "description": "Force a new random 5-char panel subdomain"},
-						"dns_provider_id": map[string]any{"type": "string"},
+						"dns_method":      map[string]any{"type": "string", "enum": []string{"cloudflare", "manual"}, "description": "DNS automation method; default cloudflare when dns_provider_id is present, manual otherwise"},
+						"dns_provider_id": map[string]any{"type": "string", "description": "Cloudflare provider id; omitted for manual DNS"},
+						"http01_listen":   map[string]any{"type": "string", "description": "Optional HTTP-01 listener bind address for manual DNS issuance (default :80)"},
 						"ipv4":            map[string]any{"type": "string", "description": "Public A record content for apex and panel (DNS-only for apex)"},
 						"ipv6":            map[string]any{"type": "string", "description": "Optional public AAAA record content"},
 						"panel_proxied":   map[string]any{"type": "boolean", "description": "Panel-only CDN proxying; apex records are always DNS-only for Hysteria2 QUIC/UDP"},

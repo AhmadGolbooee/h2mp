@@ -190,9 +190,14 @@ func (s *Service) issueACME(ctx context.Context, scope domain.TenantScope, accou
 			DirectoryURL: account.DirectoryURL, Email: account.ContactEmail, Domains: normalized, Provider: provider,
 		})
 	} else {
-		issued, err = acme.IssueHTTP01(issueCtx, accountKey, acme.IssueRequest{
+		req := acme.IssueRequest{
 			DirectoryURL: account.DirectoryURL, Email: account.ContactEmail, Domains: normalized, HTTP01Listen: listen,
-		})
+		}
+		if s.http01ExternalEnabled() {
+			req.SetToken = s.registerHTTP01Token
+			req.ClearTokens = s.clearHTTP01Tokens
+		}
+		issued, err = acme.IssueHTTP01(issueCtx, accountKey, req)
 	}
 	if err != nil {
 		return domain.Certificate{}, domain.ValidationError("acme", "%s", redactACMEError(err))

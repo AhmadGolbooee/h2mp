@@ -59,6 +59,69 @@ func TestIssueHTTP01AgainstLocalMockCA(t *testing.T) {
 	}
 }
 
+func TestIssueHTTP01WithExternalTokenHandler(t *testing.T) {
+	t.Setenv("H2MP_ACME_ALLOW_LOOPBACK", "1")
+	port := freeTCPPort(t)
+	ca := newMockCA(t, port)
+	caServer := httptest.NewServer(ca)
+	defer caServer.Close()
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	tokens := map[string]string{}
+	httpSrv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const prefix = "/.well-known/acme-challenge/"
+		if !strings.HasPrefix(r.URL.Path, prefix) {
+			http.NotFound(w, r)
+			return
+		}
+		mu.Lock()
+		value, ok := tokens[strings.TrimPrefix(r.URL.Path, prefix)]
+		mu.Unlock()
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(value))
+	})}
+	go func() { _ = httpSrv.Serve(ln) }()
+	defer httpSrv.Close()
+	key, err := NewAccountKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := IssueHTTP01(context.Background(), key, IssueRequest{
+		DirectoryURL: caServer.URL + "/directory",
+		Email:        "ops@example.com",
+		Domains:      []string{"localhost.test"},
+		HTTP01Listen: "127.0.0.1:1",
+		SetToken: func(token, response string) {
+			mu.Lock()
+			tokens[token] = response
+			mu.Unlock()
+		},
+		ClearTokens: func() {
+			mu.Lock()
+			tokens = map[string]string{}
+			mu.Unlock()
+		},
+	})
+	if err != nil {
+		t.Fatalf("issue HTTP-01 with external token handler: %v", err)
+	}
+	if !strings.Contains(result.CertPEM, "BEGIN CERTIFICATE") {
+		t.Fatal("missing certificate PEM")
+	}
+	mu.Lock()
+	remaining := len(tokens)
+	mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("challenge tokens were not cleared after issuance: %d", remaining)
+	}
+}
+
 func TestDirectoryAndHTTP01Validation(t *testing.T) {
 	if _, err := ValidateDirectoryURL("http://example.com/directory"); err == nil {
 		t.Fatal("plain HTTP non-loopback accepted")

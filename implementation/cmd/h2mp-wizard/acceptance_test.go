@@ -146,7 +146,7 @@ func newWizardMockCA(t *testing.T, dns *wizardMockCF) *wizardMockCA {
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Wizard Mock DNS ACME CA"},
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
+		NotBefore: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), NotAfter: time.Date(2027, 12, 1, 0, 0, 0, 0, time.UTC),
 		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
@@ -230,7 +230,7 @@ func (m *wizardMockCA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		serial, _ := rand.Int(rand.Reader, big.NewInt(1<<62))
 		tmpl := &x509.Certificate{
 			SerialNumber: serial, Subject: pkix.Name{CommonName: "localhost.test"}, DNSNames: csr.DNSNames,
-			NotBefore: time.Now().Add(-96 * time.Hour), NotAfter: time.Now().Add(90 * 24 * time.Hour),
+			NotBefore: time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), NotAfter: time.Date(2027, 3, 20, 0, 0, 0, 0, time.UTC),
 			KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		}
 		der, err := x509.CreateCertificate(rand.Reader, tmpl, m.caCert, csr.PublicKey, m.caKey)

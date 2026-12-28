@@ -8,7 +8,7 @@ loopback panel API, and the `h2mp` CLI — and holds no install logic of its own
 It never performs privileged mutation outside the helper verbs, and it never
 runs a parallel install engine. The release build stamps the binary's version
 with `-X main.version=<release version>`; `h2mp-wizard version` reports the
-bundle release version (`1.0.0-m16` for the current candidate).
+bundle release version (`1.0.0-m17` for the current candidate).
 
 ## 1. Commands
 
@@ -28,6 +28,7 @@ Install flags:
 | `--url <https://host>` | Panel base URL for API calls (default `http://127.0.0.1:8080`). |
 | `--hostname <fqdn>` | Legacy single-domain public panel hostname for DNS+TLS. |
 | `--apex-domain <fqdn>` | Configuration/apex domain for Hysteria2 subscriptions; panel uses an explicit or generated subdomain. |
+| `--dns-method <cloudflare\|manual>` | DNS configuration method. `cloudflare` uses the Cloudflare token (env/fd/stdin) for records + DNS-01; `manual` needs no Cloudflare account/token, prints required A/AAAA (and panel-only apex `_acme-challenge` TXT) records, verifies propagation and issues certificates via ACME HTTP-01. Prompted when omitted; a supplied Cloudflare token implies `cloudflare` for backward compatibility. |
 | `--panel-label <subdomain>` | Optional panel subdomain under the apex (e.g. `panel` or `panel.eu`); empty generates a random 5-character label. |
 | `--ipv4 <addr>` / `--ipv6 <addr>` | Public addresses for automatic apex+panel A/AAAA records (otherwise auto-detected; missing IPv6 is reported explicitly). |
 | `--panel-proxied` | Proxy the panel subdomain through Cloudflare (requires explicit Full-strict acknowledgement; apex records always stay DNS-only). |
@@ -284,6 +285,15 @@ server.
   upsert and preflight are covered by `internal/api/wizard_endpoints_test.go`
   and `cmd/h2mp-wizard/{wizard,acceptance}_test.go` against in-process mock
   Cloudflare + ACME CA fixtures.
+- `1.0.0-m17` makes Cloudflare optional with a prompted DNS configuration
+  method: Cloudflare API (existing automatic records + DNS-01) or Manual DNS
+  (print all required records with type/name/value/TTL/proxy/purpose, wait for
+  propagation verification, no Cloudflare token; certificates use ACME HTTP-01,
+  with a manual `_acme-challenge` TXT DNS-01 flow for the Control Plane-only
+  apex certificate). HTTP-01 renewals are served by the port-80 redirect
+  listener. Remote Node manual apex DNS follows the same choice and
+  propagation verification. `--dns-method` defaults to Cloudflare when a
+  token env/fd is supplied, preserving existing scripts.
 - `1.0.0-m16` adds the Cloud Panah static website served on the apex domain by
   `h2mp-server` (SNI cert selection + Host routing; panel stays on its separate
   subdomain). The installer copies `website/cloud-panah/*` to

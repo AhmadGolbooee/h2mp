@@ -27,6 +27,7 @@ type wizardState struct {
 	CertID     string    `json:"certificate_id,omitempty"`
 	ApexCertID string    `json:"apex_certificate_id,omitempty"`
 	ProviderID string    `json:"dns_provider_id,omitempty"`
+	DNSMethod  string    `json:"dns_method,omitempty"`
 	AccountID  string    `json:"acme_account_id,omitempty"`
 	AdminUser  string    `json:"admin_username,omitempty"`
 }
@@ -205,6 +206,7 @@ type wizardOptions struct {
 	CFTokenEnv    string
 	CFTokenFD     int
 	CFBaseURL     string
+	DNSMethod     string
 	Staging       bool
 	Email         string
 	APIKeyEnv     string

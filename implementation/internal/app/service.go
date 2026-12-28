@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"h2mp.local/h2mp/internal/config"
@@ -312,6 +313,12 @@ type Service struct {
 	authdState       *authdServiceState
 	authdCoord       AuthdCoordinator
 	monitorCollector *monitor.Collector
+
+	http01Mu       sync.RWMutex
+	http01Tokens   map[string]string
+	http01External bool
+	manualDNSMu    sync.Mutex
+	manualDNS      map[string]*manualDNSState
 }
 
 // New validates dependencies and constructs Service; missing master key fails closed.

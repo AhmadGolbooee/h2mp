@@ -1,3 +1,75 @@
+# H2MP 1.0.0-m17 Release Candidate Notes - Optional Manual DNS & HTTP-01 Certificates
+
+## Release identifier and status
+
+- **Version:** `1.0.0-m17`
+- **Channel:** `standalone` (`h2mp-1.0.0-m17-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m17-linux-amd64`), Linux `amd64`.
+- **Schema:** 17 (unchanged from `1.0.0-m16`).
+- **Status:** campaign-signed release candidate published on GitHub as a
+  **pre-release** (`v1.0.0-m17`). Supersedes `1.0.0-m16`.
+- **Baseline:** preserves all `1.0.0-m16` and earlier features and the pinned
+  Hysteria 2 Core `v2.14.1`.
+
+## What changed in 1.0.0-m17
+
+- **Optional DNS configuration method:** the installer (`install.sh` and
+  `h2mp-wizard`) now asks the operator to choose:
+  1. **Cloudflare API** — existing automatic DNS record management and DNS-01
+     certificate issuance (unchanged; a Cloudflare token is still used).
+  2. **Manual DNS** — no Cloudflare account or token is required. The installer
+     prints every required DNS record (`Type`, `Name`, `Value`, `TTL`, `Proxy`,
+     `Purpose`), asks the operator to create them in their DNS provider and
+     waits for/verifies public DNS propagation before continuing.
+- **Manual DNS certificate issuance without Cloudflare:** certificates for
+  hostnames pointing at this server (Standalone apex + panel, legacy panel
+  hostname, Control Plane panel hostname) are issued with **ACME HTTP-01**
+  through the regular ACME pipeline. In Control Plane-only mode the apex
+  certificate (whose A/AAAA record points at the Remote Node) uses a
+  manually-created `_acme-challenge.<apex>` TXT record (two-step manual DNS-01
+  API endpoints) so the existing apex certificate/instance migration workflow
+  still works without any DNS provider integration.
+- **HTTP-01 renewal:** the panel's port-80 redirect listener now serves active
+  ACME HTTP-01 challenge tokens in-process, so HTTP-01 certificates can renew
+  automatically even though the redirect listener owns port 80.
+- **Remote Node:** `h2mp-wizard enroll --node-side` and `install.sh` also ask
+  for Cloudflare API vs Manual DNS for apex A/AAAA records. Manual mode prints
+  the apex records and verifies propagation before continuing; no Cloudflare
+  token is read.
+- **API/CLI compatibility:** new `--dns-method cloudflare|manual` wizard flag;
+  domain setup API accepts `dns_method=manual` without `dns_provider_id` and
+  optional `http01_listen`; wizard panel-certificate API accepts
+  `challenge=http01` without a DNS provider; new manual DNS-01 challenge
+  prepare/complete endpoints. Existing Cloudflare requests without `dns_method`
+  keep working unchanged (provider presence implies Cloudflare).
+- **Tests:** added tests for manual DNS domain setup with HTTP-01 and
+  propagation success/failure, panel-only manual DNS-01 apex certificate reuse,
+  HTTP-01 panel certificate prerequisites, DNS resolution validation fixture
+  success/mismatch/missing cases, external HTTP-01 token handling, wizard DNS
+  method selection/helpers, wizard end-to-end manual standalone and
+  Control Plane-only flows, and Remote Node manual apex DNS. Existing
+  Cloudflare acceptance tests continue to pass.
+
+## Verification summary
+
+- Full `go test ./... -count=1` and `go vet ./...` PASS; `bash -n install.sh`
+  PASS; targeted manual/Cloudflare DNS tests PASS.
+- Reproducible signed standalone/agent builds from the clean pushed commit
+  match with `DIFFERENCES=0`; bundle verification and public GitHub download
+  verification PASS.
+
+## Assets
+
+- `h2mp-1.0.0-m17-linux-amd64.tar.gz` — standalone/control-plane bundle
+  (includes `website/cloud-panah/`)
+- `h2mp-agent-1.0.0-m17-linux-amd64.tar.gz` — remote node bundle (no
+  `h2mp-server` binary/unit, no website files)
+- `install.sh`, `public.key`, `RELEASE-NOTES.md`, `DEPENDENCY-INVENTORY.md`,
+  per-channel `manifest.json`/`manifest.sig`/`SHA256SUMS`/`sbom.json`/
+  `BUILD-INFO.txt`, and `release-assets.sha256`.
+
+---
+
 # H2MP 1.0.0-m16 Release Candidate Notes - Cloud Panah Static Website & Installer Integration
 
 ## Release identifier and status

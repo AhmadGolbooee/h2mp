@@ -8,7 +8,29 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
+
+func TestCheckAddressRecordResolutionManualDNSValidation(t *testing.T) {
+	t.Setenv("H2MP_ACME_DNS_FIXTURE", "panel.example.test=203.0.113.10,v6.example.test=2001:db8::10")
+	addrs, err := CheckAddressRecordResolution(context.Background(), "panel.example.test", RecordTypeA, "203.0.113.10", true, 200*time.Millisecond)
+	if err != nil || len(addrs) != 1 || addrs[0].String() != "203.0.113.10" {
+		t.Fatalf("matching A record: addrs=%v err=%v", addrs, err)
+	}
+	addrs6, err := CheckAddressRecordResolution(context.Background(), "v6.example.test", RecordTypeAAAA, "2001:db8::10", true, 200*time.Millisecond)
+	if err != nil || len(addrs6) != 1 || addrs6[0].String() != "2001:db8::10" {
+		t.Fatalf("matching AAAA record: addrs=%v err=%v", addrs6, err)
+	}
+	if _, err := CheckAddressRecordResolution(context.Background(), "panel.example.test", RecordTypeA, "203.0.113.11", true, -time.Second); err == nil || !strings.Contains(err.Error(), "resolves to") {
+		t.Fatalf("mismatched A record must fail: %v", err)
+	}
+	if _, err := CheckAddressRecordResolution(context.Background(), "missing.example.test", RecordTypeA, "203.0.113.10", true, -time.Second); err == nil {
+		t.Fatal("missing manual DNS record must fail propagation verification")
+	}
+	if _, err := CheckAddressRecordResolution(context.Background(), "panel.example.test", RecordTypeAAAA, "2001:db8::10", true, -time.Second); err == nil {
+		t.Fatal("family mismatch must fail propagation verification")
+	}
+}
 
 func TestReplaceAddressRecordUpdatesSingleConflictWhileUpsertFailsClosed(t *testing.T) {
 	t.Setenv("H2MP_ACME_ALLOW_LOOPBACK", "1")
