@@ -733,3 +733,79 @@ deployment, the following gaps were found and fixed:
   `784ed5024eed183e5e008ef02d0eb20492fc982d6f5e0a23bbdd873968833e0b`.
 - Evidence copies live outside git in `dist/m15.2-release-evidence/` and
   `dist/release-assets-m15.2/`.
+
+---
+
+## 14. Cloud Panah static website + installer integration and release (`1.0.0-m16`)
+
+The `1.0.0-m16` release candidate adds the Cloud Panah static website and
+automatic serving on the configured main/apex domain while keeping the H2MP
+panel on its separate panel subdomain.
+
+- **Website:** `cloud-panah/{index.html,styles.css,app.js}` — Persian RTL
+  responsive frontend (landing, pricing, browser-local registration/login,
+  dashboard, file manager with 2 MB/s upload progress/download/preview/delete,
+  categories, recent files, shared links, plans, profile/settings, password
+  change). All state is browser-local; no backend/API/external requests.
+- **Installer/helper:** standalone bundles include `website/cloud-panah/*`
+  (signed manifest artifacts), install atomically to
+  `/usr/local/share/h2mp/cloud-panah`, snapshot/restore on upgrade rollback,
+  remove on uninstall, and tolerate legacy bundles without website files.
+- **Server:** `h2mp-server` shared 443 listener selects the website certificate
+  via SNI for the apex host and the panel certificate for all other hosts;
+  Host-based routing serves static files + `/healthz` on the website host
+  (`/api` and `/sub` 404 there) while other hosts continue to the panel handler.
+  Added `--website-dir`, `--website-host`, `--website-tls-cert`,
+  `--website-tls-key` and `H2MP_SERVE_WEBSITE_*` env mappings.
+- **Wizard:** apex mode writes `/etc/h2mp/panel-tls/website.{crt,key}`, enables
+  website flags only when website files exist, and runs a local loopback HTTPS
+  health check with the website Host header.
+- **Release tooling fix:** `release-tool sign` now includes nested `website/`
+  artifacts in the signed manifest and SHA256SUMS (fixed in `b7a0fea` and
+  `f210c10` after verifying the bundle manifest covered the website files).
+- **Verification:** full `go test ./... -count=1` PASS, `go vet ./...` PASS,
+  `bash -n install.sh` PASS; 62-check headless browser audit against the site
+  served with the production CSP PASS (zero console/CSP errors; desktop/tablet/
+  mobile overflow checks); reproducible clean-clone builds `DIFFERENCES=0`
+  (43 files compared); standalone bundle verifies 19 artifacts including
+  `website/cloud-panah/{app.js,index.html,styles.css}`; agent bundle verifies
+  14 artifacts and excludes `h2mp-server` and `website/`.
+- **NOT VERIFIED:** privileged fresh-VPS install, public Let's Encrypt
+  issuance and reboot recovery of the new website-serving path were not
+  executed in this environment; validate on a disposable host after release.
+
+### Release publication evidence (`1.0.0-m16`)
+
+- **Source commit:** `f210c10b8dee7f2ec62ffd6d58163118042411b9`
+  (`fix(release): walk nested website paths in bundle manifest (1.0.0-m16)`),
+  pushed to `origin master`; feature commit `08eaa39`, release-tool manifest
+  fixes `b7a0fea` and `f210c10`.
+- **Release tag:** annotated tag `v1.0.0-m16` (tag object
+  `f14fcbb45e874c321f7e70147cc53592d371ab54` -> commit
+  `f210c10b8dee7f2ec62ffd6d58163118042411b9`), pushed to `origin`.
+- **GitHub pre-release:** <https://github.com/AhmadGolbooee/h2mp/releases/tag/v1.0.0-m16>
+  (release ID `500186425`, `draft=false`, `prerelease=true`, 17 uploaded assets).
+- **Reproducible clean-clone builds:** build date `2026-12-28T00:52:38Z`,
+  `dirty=false`; standalone manifest
+  `502d0372344dbe89acd3fc13779752a2aef8d0d363274b9c224f06f6691a872a`,
+  standalone tar
+  `ff78083042e5b83fd7222a3bf0a5d8bae4fc2661cbc78f4ac7c58092d7d34e47`
+  (`46246669` bytes); agent manifest
+  `152891e6a7e8bc5bbfae9399d85e851a59b2ea4a8c77e34e3da23aaf2a49e14e`,
+  agent tar
+  `3f1b260ef0c7c348bd27cbf3c006c2e1a5d3fda63950d19d72984350c16a14f4`
+  (`36784188` bytes); `DIFFERENCES=0` (43 files compared).
+- **Bundle and public verification:** standalone `h2mp update verify` PASS
+  (19 artifacts, includes three website files), agent `release-tool verify`
+  PASS (14 artifacts) and excludes `h2mp-server` and `website/`; public release
+  API digests and unauthenticated downloads of both tarballs, `install.sh`,
+  `public.key` and `release-assets.sha256` matched local hashes
+  (`PUBLIC_RELEASE_VERIFY=PASS`).
+- **Key asset SHA-256:** `install.sh`
+  `464cd7a1586c522cb43626fed8bf21ab3adb32a7d0cc88fc959750bfec7723d8`,
+  `public.key`
+  `691a87060db3fb39a7b01bb90eabdc977ad5214a2b3a388e084e98e97b5ff9b5`,
+  `release-assets.sha256`
+  `d12b435583299e6e56741e4e5484d510dd56ec8a55cde59db7cb441e3a6ea7db`.
+- Evidence copies live outside git in `dist/m16-release-evidence/` and
+  `dist/release-assets-m16/`.
