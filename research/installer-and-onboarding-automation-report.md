@@ -904,3 +904,65 @@ existing Cloudflare API path.
   `fdd185ef220164f5b74e7d249ddd2bb91c0eef573e5605ee84774f6756a35b36`.
 - Evidence copies live outside git in `dist/m17-release-evidence/` and
   `dist/release-assets-m17/`.
+
+---
+
+## 16. Website directory permission hotfix (`1.0.0-m17.1`)
+
+Live fresh-install validation of `1.0.0-m17` on an Ubuntu 24.04 VPS exposed a
+startup failure after TLS wiring:
+
+- `h2mp-server.service` restarted continuously with
+  `error: server: website files: lstat /usr/local/share/h2mp/cloud-panah: permission denied`,
+  so the wizard's local HTTPS health check on `127.0.0.1:443` failed with
+  `connection refused`. DNS records, both certificates, TLS material and website
+  files had been created successfully; the parent path
+  `/usr/local/share/h2mp` was `drwx------ root root` because `installWebsite`
+  ran under the installer's `umask 077` and only chmodded the leaf
+  `cloud-panah` directory. The unprivileged `h2mp` user could not traverse it.
+- **Fix:** `ensureWebsiteDirectories` now creates/chmods the parent
+  `/usr/local/share/h2mp` and the website root to `0755 root:root` on install
+  and on upgrade rollback restore. `install.sh` VERSION/TAG bumped to
+  `1.0.0-m17.1`.
+- **Immediate workaround for already-installed hosts:**
+  `chmod 0755 /usr/local/share/h2mp && systemctl restart h2mp-server`.
+- **Tests added:** `TestInstallWebsiteEnsuresTraversableParentDirectory` and
+  `TestServeWebsiteHostRoutingAndTLS`; full `go test ./... -count=1`, `go vet
+  ./...` and `bash -n install.sh` PASS.
+- **Verification:** clean-clone builds `DIFFERENCES=0` (43 files compared);
+  standalone verifies 19 artifacts (with `website/cloud-panah/*`), agent 14
+  artifacts (no `h2mp-server`, no website); public release verification PASS.
+
+### Release publication evidence (`1.0.0-m17.1`)
+
+- **Source commit:** `d7c825a2e3a1db9e1fccf864e283195a5ce41551`
+  (`fix(installer): make website parent directory traversable for h2mp-server (1.0.0-m17.1)`),
+  pushed to `origin master`.
+- **Release tag:** annotated tag `v1.0.0-m17.1` (tag object
+  `d57a8bc5647c125652f8907cd2df37c294b08cb7` -> commit
+  `d7c825a2e3a1db9e1fccf864e283195a5ce41551`), pushed to `origin`.
+- **GitHub pre-release:** <https://github.com/AhmadGolbooee/h2mp/releases/tag/v1.0.0-m17.1>
+  (release ID `501415109`, `draft=false`, `prerelease=true`, 17 uploaded assets).
+- **Reproducible clean-clone builds:** build date `2026-12-28T20:04:58Z`,
+  `dirty=false`; standalone manifest
+  `edda1aa0c00b4eba28e238883037569cd27debb08f05fdc644d3bdd760d14129`,
+  standalone tar
+  `d32e2c0f8081bb495da2740eec1dbdaa21c298c526ba3e141bade026711d40fb`
+  (`46305265` bytes); agent manifest
+  `bd333ebc6b02d21e010e17ab04bc1fb80f7fe204f2aad0908fe3968da12735af`,
+  agent tar
+  `3799893d5e664ae995cccace7b7cc2c1ec6976867bdcb7eddbecba69feafb9f5`
+  (`36790645` bytes); `DIFFERENCES=0` (43 files compared).
+- **Bundle and public verification:** standalone `h2mp update verify` PASS
+  (19 artifacts), agent `release-tool verify` PASS (14 artifacts) and excludes
+  `h2mp-server`/`website/`; public release API digests and unauthenticated
+  downloads of both tarballs, `install.sh`, `public.key` and
+  `release-assets.sha256` matched local hashes (`PUBLIC_RELEASE_VERIFY=PASS`).
+- **Key asset SHA-256:** `install.sh`
+  `2fbbc8ab6048d8016f12f2b46aa9dea7b527008de797c44b8b75839e42ee94be`,
+  `public.key`
+  `691a87060db3fb39a7b01bb90eabdc977ad5214a2b3a388e084e98e97b5ff9b5`,
+  `release-assets.sha256`
+  `22b07e3f9f6fa0c6e439e0e3c21bff404621e2a46b5624d682c5492403f91f23`.
+- Evidence copies live outside git in `dist/m17.1-release-evidence/` and
+  `dist/release-assets-m17.1/`.
