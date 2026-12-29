@@ -16,14 +16,14 @@ type accountingRepo struct{ s *Store }
 
 func (s *Store) Accounting() store.AccountingRepository { return accountingRepo{s: s} }
 
-const quotaColumns = `id, tenant_id, subject_type, subject_id, period, limit_bytes, reset_anchor, action, enabled, created_at, updated_at, version`
+const quotaColumns = `id, tenant_id, subject_type, subject_id, period, limit_bytes, reset_anchor, action, enabled, origin_key, created_at, updated_at, version`
 
 func scanQuota(row interface{ Scan(...any) error }) (domain.TrafficQuota, error) {
 	var q domain.TrafficQuota
-	var subject, period, anchor, action, created, updated string
+	var subject, period, anchor, action, created, updated, origin string
 	var enabled int
 	var version int64
-	if err := row.Scan(&q.ID, &q.TenantID, &subject, &q.SubjectID, &period, &q.LimitBytes, &anchor, &action, &enabled, &created, &updated, &version); err != nil {
+	if err := row.Scan(&q.ID, &q.TenantID, &subject, &q.SubjectID, &period, &q.LimitBytes, &anchor, &action, &enabled, &origin, &created, &updated, &version); err != nil {
 		return q, store.MapError(err)
 	}
 	q.SubjectType = domain.QuotaSubjectType(subject)
@@ -34,6 +34,10 @@ func scanQuota(row interface{ Scan(...any) error }) (domain.TrafficQuota, error)
 	}
 	q.ResetAnchor = parsedAnchor
 	q.Action = domain.QuotaAction(action)
+	q.OriginKey = origin
+	if q.OriginKey == "" {
+		q.OriginKey = "explicit"
+	}
 	q.Enabled = enabled != 0
 	q.Version = version
 	if q.CreatedAt, err = parseTS(created); err != nil {
@@ -58,11 +62,15 @@ func (r accountingRepo) CreateQuota(ctx context.Context, scope domain.TenantScop
 	if err := quota.Validate(); err != nil {
 		return err
 	}
+	origin := quota.OriginKey
+	if origin == "" {
+		origin = "explicit"
+	}
 	_, err := r.s.q().ExecContext(ctx, `INSERT INTO traffic_quotas
-		(id, tenant_id, subject_type, subject_id, period, limit_bytes, reset_anchor, action, enabled, created_at, updated_at, version)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(id, tenant_id, subject_type, subject_id, period, limit_bytes, reset_anchor, action, enabled, origin_key, created_at, updated_at, version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(quota.ID), string(quota.TenantID), string(quota.SubjectType), string(quota.SubjectID), string(quota.Period),
-		quota.LimitBytes, domain.FormatResetAnchor(quota.ResetAnchor), string(quota.Action), boolToInt(quota.Enabled),
+		quota.LimitBytes, domain.FormatResetAnchor(quota.ResetAnchor), string(quota.Action), boolToInt(quota.Enabled), origin,
 		formatTS(quota.CreatedAt), formatTS(quota.UpdatedAt), quota.Version)
 	return store.MapError(err)
 }
@@ -153,6 +161,13 @@ func (r accountingRepo) ListEnabledQuotasForUser(ctx context.Context, scope doma
 	return r.listQuotas(ctx, `SELECT `+quotaColumns+` FROM traffic_quotas WHERE tenant_id=? AND enabled=1 AND
 		((subject_type='user' AND subject_id=?) OR (subject_type='access_profile' AND subject_id=?))
 		ORDER BY period ASC, id ASC`, string(scope.TenantID), string(userID), string(accessProfileID))
+}
+
+func (r accountingRepo) ListEnabledQuotasForSubscription(ctx context.Context, scope domain.TenantScope, subscriptionID domain.ID) ([]domain.TrafficQuota, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	return r.listQuotas(ctx, `SELECT `+quotaColumns+` FROM traffic_quotas WHERE tenant_id=? AND subject_type='subscription' AND subject_id=? AND enabled=1 ORDER BY period ASC, origin_key ASC, id ASC`, string(scope.TenantID), string(subscriptionID))
 }
 
 func (r accountingRepo) UsageBytes(ctx context.Context, scope domain.TenantScope, userID domain.ID, start, end *time.Time) (int64, error) {
@@ -611,9 +626,9 @@ func (r accountingRepo) InsertUsageEvent(ctx context.Context, scope domain.Tenan
 		}
 		bucketStart := event.WindowStart.UTC().Truncate(time.Hour)
 		_, err = tx.q().ExecContext(ctx, `INSERT INTO traffic_usage_buckets
-			(tenant_id, user_id, instance_id, bucket_start, granularity, tx_bytes, rx_bytes, updated_at)
-			VALUES (?, ?, ?, ?, 'hour', ?, ?, ?)
-			ON CONFLICT(tenant_id, user_id, instance_id, bucket_start, granularity)
+			(tenant_id, user_id, instance_id, subscription_key, bucket_start, granularity, tx_bytes, rx_bytes, updated_at)
+			VALUES (?, ?, ?, '', ?, 'hour', ?, ?, ?)
+			ON CONFLICT(tenant_id, user_id, instance_id, subscription_key, bucket_start, granularity)
 			DO UPDATE SET tx_bytes = traffic_usage_buckets.tx_bytes + excluded.tx_bytes,
 			              rx_bytes = traffic_usage_buckets.rx_bytes + excluded.rx_bytes,
 			              updated_at = excluded.updated_at`,
@@ -876,13 +891,17 @@ func (r accountingRepo) UpsertOnlineSession(ctx context.Context, scope domain.Te
 	if session.OnlineCount < 0 || session.ObservedAt.IsZero() || session.UpdatedAt.IsZero() {
 		return domain.ValidationError("online_session", "invalid online session")
 	}
-	_, err := r.s.q().ExecContext(ctx, `INSERT INTO online_sessions (tenant_id, instance_id, user_id, online_count, observed_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT(tenant_id, instance_id, user_id) DO UPDATE SET online_count=excluded.online_count,
-			observed_at=excluded.observed_at, updated_at=excluded.updated_at
+	authID := session.AuthID
+	if authID == "" {
+		authID = session.UserID
+	}
+	_, err := r.s.q().ExecContext(ctx, `INSERT INTO online_sessions (tenant_id, instance_id, auth_id, user_id, subscription_id, online_count, observed_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(tenant_id, instance_id, auth_id) DO UPDATE SET user_id=excluded.user_id, subscription_id=excluded.subscription_id,
+			online_count=excluded.online_count, observed_at=excluded.observed_at, updated_at=excluded.updated_at
 		WHERE excluded.observed_at >= online_sessions.observed_at`,
-		string(scope.TenantID), string(session.InstanceID), string(session.UserID), session.OnlineCount,
-		formatTS(session.ObservedAt), formatTS(session.UpdatedAt))
+		string(scope.TenantID), string(session.InstanceID), string(authID), string(session.UserID), nullableIDPtr(session.SubscriptionID),
+		session.OnlineCount, formatTS(session.ObservedAt), formatTS(session.UpdatedAt))
 	return store.MapError(err)
 }
 
@@ -890,7 +909,7 @@ func (r accountingRepo) ListOnlineSessions(ctx context.Context, scope domain.Ten
 	if err := scope.Validate(); err != nil {
 		return nil, err
 	}
-	query := `SELECT tenant_id, instance_id, user_id, online_count, observed_at, updated_at FROM online_sessions WHERE tenant_id=?`
+	query := `SELECT tenant_id, instance_id, auth_id, user_id, subscription_id, online_count, observed_at, updated_at FROM online_sessions WHERE tenant_id=?`
 	args := []any{string(scope.TenantID)}
 	if instanceID != nil {
 		query += ` AND instance_id=?`
@@ -906,9 +925,11 @@ func (r accountingRepo) ListOnlineSessions(ctx context.Context, scope domain.Ten
 	for rows.Next() {
 		var s domain.OnlineSession
 		var observed, updated string
-		if err := rows.Scan(&s.TenantID, &s.InstanceID, &s.UserID, &s.OnlineCount, &observed, &updated); err != nil {
+		var subID sql.NullString
+		if err := rows.Scan(&s.TenantID, &s.InstanceID, &s.AuthID, &s.UserID, &subID, &s.OnlineCount, &observed, &updated); err != nil {
 			return nil, store.MapError(err)
 		}
+		s.SubscriptionID = nullIDPtr(subID)
 		var parseErr error
 		if s.ObservedAt, parseErr = parseTS(observed); parseErr != nil {
 			return nil, parseErr

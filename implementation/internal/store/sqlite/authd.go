@@ -150,17 +150,18 @@ type userCredentialRepo struct{ s *Store }
 
 func (s *Store) Credentials() store.UserCredentialRepository { return userCredentialRepo{s: s} }
 
-const userCredentialColumns = `id, tenant_id, user_id, kind, secret_ciphertext, lookup_hash, version, status, rotated_at, expires_at, created_at`
+const userCredentialColumns = `id, tenant_id, user_id, subscription_id, kind, secret_ciphertext, lookup_hash, version, status, rotated_at, expires_at, created_at`
 
 func scanUserCredential(row interface{ Scan(...any) error }) (domain.UserCredential, error) {
 	var out domain.UserCredential
 	var kind, status, created string
-	var rotated, expires sql.NullString
+	var rotated, expires, subID sql.NullString
 	var version int64
-	if err := row.Scan(&out.ID, &out.TenantID, &out.UserID, &kind, &out.SecretCiphertext, &out.LookupHash,
+	if err := row.Scan(&out.ID, &out.TenantID, &out.UserID, &subID, &kind, &out.SecretCiphertext, &out.LookupHash,
 		&version, &status, &rotated, &expires, &created); err != nil {
 		return out, store.MapError(err)
 	}
+	out.SubscriptionID = nullIDPtr(subID)
 	out.Kind = domain.UserCredentialKind(kind)
 	out.Status = domain.UserCredentialStatus(status)
 	out.Version = version
@@ -191,9 +192,9 @@ func (r userCredentialRepo) Create(ctx context.Context, scope domain.TenantScope
 		return err
 	}
 	_, err := r.s.q().ExecContext(ctx, `INSERT INTO user_credentials
-		(id, tenant_id, user_id, kind, secret_ciphertext, lookup_hash, version, status, rotated_at, expires_at, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		string(cred.ID), string(cred.TenantID), string(cred.UserID), string(cred.Kind), cred.SecretCiphertext,
+		(id, tenant_id, user_id, subscription_id, kind, secret_ciphertext, lookup_hash, version, status, rotated_at, expires_at, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		string(cred.ID), string(cred.TenantID), string(cred.UserID), nullableIDPtr(cred.SubscriptionID), string(cred.Kind), cred.SecretCiphertext,
 		cred.LookupHash, cred.Version, string(cred.Status), formatNullableTS(cred.RotatedAt),
 		formatNullableTS(cred.ExpiresAt), formatTS(cred.CreatedAt))
 	return store.MapError(err)
@@ -204,7 +205,7 @@ func (r userCredentialRepo) GetActiveForUser(ctx context.Context, scope domain.T
 		return domain.UserCredential{}, err
 	}
 	row := r.s.q().QueryRowContext(ctx, `SELECT `+userCredentialColumns+` FROM user_credentials
-		WHERE tenant_id = ? AND user_id = ? AND kind = ? AND status = 'active'`, string(scope.TenantID), string(userID), string(kind))
+		WHERE tenant_id = ? AND user_id = ? AND subscription_id IS NULL AND kind = ? AND status = 'active'`, string(scope.TenantID), string(userID), string(kind))
 	return scanUserCredential(row)
 }
 
@@ -223,6 +224,27 @@ func (r userCredentialRepo) ListByUser(ctx context.Context, scope domain.TenantS
 	}
 	rows, err := r.s.q().QueryContext(ctx, `SELECT `+userCredentialColumns+` FROM user_credentials
 		WHERE tenant_id = ? AND user_id = ? ORDER BY version DESC, created_at DESC`, string(scope.TenantID), string(userID))
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.UserCredential
+	for rows.Next() {
+		item, scanErr := scanUserCredential(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (r userCredentialRepo) ListBySubscription(ctx context.Context, scope domain.TenantScope, subscriptionID domain.ID) ([]domain.UserCredential, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	rows, err := r.s.q().QueryContext(ctx, `SELECT `+userCredentialColumns+` FROM user_credentials
+		WHERE tenant_id = ? AND subscription_id = ? ORDER BY version DESC, created_at DESC`, string(scope.TenantID), string(subscriptionID))
 	if err != nil {
 		return nil, store.MapError(err)
 	}

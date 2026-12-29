@@ -79,12 +79,12 @@ func (r retentionRepo) PruneUsageBefore(ctx context.Context, scope domain.Tenant
 	err = r.s.WithTx(ctx, func(txStore store.Store) error {
 		tx := txStore.(*Store)
 		_, err := tx.q().ExecContext(ctx, pgRebind(`INSERT INTO traffic_usage_buckets
-			(tenant_id, user_id, instance_id, bucket_start, granularity, tx_bytes, rx_bytes, updated_at)
-			SELECT tenant_id, user_id, instance_id, date_trunc('day', window_start), 'day',
+			(tenant_id, user_id, instance_id, subscription_key, bucket_start, granularity, tx_bytes, rx_bytes, updated_at)
+			SELECT tenant_id, user_id, instance_id, COALESCE(subscription_id,''), date_trunc('day', window_start), 'day',
 			       COALESCE(SUM(tx_bytes), 0), COALESCE(SUM(rx_bytes), 0), ?
 			FROM traffic_usage_events WHERE tenant_id=? AND window_start < ?
-			GROUP BY tenant_id, user_id, instance_id, date_trunc('day', window_start)
-			ON CONFLICT (tenant_id, user_id, instance_id, bucket_start, granularity)
+			GROUP BY tenant_id, user_id, instance_id, COALESCE(subscription_id,''), date_trunc('day', window_start)
+			ON CONFLICT (tenant_id, user_id, instance_id, subscription_key, bucket_start, granularity)
 			DO UPDATE SET tx_bytes = traffic_usage_buckets.tx_bytes + EXCLUDED.tx_bytes,
 			              rx_bytes = traffic_usage_buckets.rx_bytes + EXCLUDED.rx_bytes,
 			              updated_at = EXCLUDED.updated_at`), now.UTC(), tenantID, rawCutoff.UTC())

@@ -66,6 +66,7 @@ func (s *Service) subscriptionTokenHash(token string) string { return s.hashToke
 // CreateSubscriptionInput describes a new user subscription.
 type CreateSubscriptionInput struct {
 	UserID                   string
+	Label                    string
 	Formats                  []string
 	ExpiresAt                *time.Time
 	MaxConcurrentConnections *int
@@ -98,6 +99,7 @@ type SubscriptionListPage struct {
 }
 
 type UpdateSubscriptionInput struct {
+	Label                    *string
 	Formats                  *[]string
 	ExpiresAt                *time.Time
 	ClearExpiresAt           bool
@@ -230,17 +232,16 @@ func (s *Service) CreateSubscription(ctx context.Context, principal *Principal, 
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Subscriptions().GetActiveByUser(ctx, scope, userID); err == nil {
-			return domain.ConflictError("user already has an active subscription")
-		} else if !domain.IsCode(err, domain.ProblemNotFound) {
-			return err
-		}
 		formats, err := subscriptionFormatsOrProfile(profile.SubscriptionFormats, input.Formats)
 		if err != nil {
 			return err
 		}
+		label := strings.TrimSpace(input.Label)
+		if len(label) > 128 || strings.ContainsAny(label, "\x00\r\n") {
+			return domain.ValidationError("label", "invalid label")
+		}
 		sub := domain.Subscription{
-			ID: subID, TenantID: scope.TenantID, UserID: userID, AccessProfileID: profile.ID,
+			ID: subID, TenantID: scope.TenantID, UserID: userID, AccessProfileID: profile.ID, Label: label,
 			TokenPrefix: prefix, TokenHash: s.subscriptionTokenHash(token), TokenCiphertext: tokenCiphertext,
 			Status: domain.SubscriptionActive, Formats: formats, ExpiresAt: expiresAt,
 			MaxConcurrentConnections: maxConcurrent, CreatedAt: now, UpdatedAt: now, Version: 1,
@@ -250,6 +251,37 @@ func (s *Service) CreateSubscription(ctx context.Context, principal *Principal, 
 		}
 		if err := tx.Subscriptions().Create(ctx, scope, sub); err != nil {
 			return err
+		}
+		// Subscription-bound credential: independent per subscription and never
+		// shared with sibling subscriptions or legacy user-bound credentials.
+		cred, _, _, err := s.newCredential(ctx, scope, userID, &subID, domain.CredentialUserPass, 1, "", nil, now)
+		if err != nil {
+			return err
+		}
+		if err := tx.Credentials().Create(ctx, scope, cred); err != nil {
+			return err
+		}
+		// Clone enabled access-profile quotas into subscription-scoped quotas.
+		profileQuotas, err := tx.Accounting().ListQuotasBySubject(ctx, scope, domain.QuotaSubjectAccessProfile, profile.ID)
+		if err != nil {
+			return err
+		}
+		for _, pq := range profileQuotas {
+			if !pq.Enabled {
+				continue
+			}
+			qid, err := s.nextID()
+			if err != nil {
+				return err
+			}
+			q := domain.TrafficQuota{
+				ID: qid, TenantID: scope.TenantID, SubjectType: domain.QuotaSubjectSubscription, SubjectID: subID,
+				OriginKey: "access_profile:" + string(pq.ID), Period: pq.Period, LimitBytes: pq.LimitBytes,
+				ResetAnchor: pq.ResetAnchor, Action: pq.Action, Enabled: true, CreatedAt: now, UpdatedAt: now, Version: 1,
+			}
+			if err := tx.Accounting().CreateQuota(ctx, scope, q); err != nil {
+				return err
+			}
 		}
 		_, err = s.auditTx(ctx, tx, domain.AuditAppend{
 			TenantID: &scope.TenantID, ActorType: principal.ActorType, ActorID: principal.ActorID(),
@@ -388,6 +420,14 @@ func (s *Service) UpdateSubscription(ctx context.Context, principal *Principal, 
 			return domain.NewError(domain.ProblemPreconditionFailed, "subscription version conflict")
 		}
 		changes := map[string]any{}
+		if input.Label != nil {
+			label := strings.TrimSpace(*input.Label)
+			if len(label) > 128 || strings.ContainsAny(label, "\x00\r\n") {
+				return domain.ValidationError("label", "invalid label")
+			}
+			sub.Label = label
+			changes["label"] = label
+		}
 		if input.Formats != nil {
 			formats, err := domain.SubscriptionFormatsJSON(*input.Formats, true)
 			if err != nil {
@@ -842,13 +882,20 @@ func (s *Service) renderSubscriptionTx(ctx context.Context, tx store.Store, scop
 	if err != nil {
 		return result, err
 	}
-	creds, err := tx.Credentials().ListByUser(ctx, scope, user.ID)
+	creds, err := tx.Credentials().ListBySubscription(ctx, scope, sub.ID)
 	if err != nil {
 		return result, err
 	}
+	if len(creds) == 0 {
+		creds, err = tx.Credentials().ListByUser(ctx, scope, user.ID)
+		if err != nil {
+			return result, err
+		}
+	}
 	var chosen *domain.UserCredential
-	// Deterministic selection: userpass first, then proxy_password; only
-	// recoverable generated credentials can be rendered into client configs.
+	// Deterministic selection: subscription-bound credentials first (fallback
+	// legacy user-bound only when no subscription credential exists), userpass
+	// first then proxy_password; only recoverable active credentials render.
 	for i := range creds {
 		c := creds[i]
 		if c.Status != domain.UserCredentialActive || len(c.SecretCiphertext) == 0 {
@@ -1109,4 +1156,55 @@ func (s *Service) ProfileInstanceIDs(ctx context.Context, principal *Principal, 
 		out = append(out, string(link.InstanceID))
 	}
 	return out, nil
+}
+
+// DeleteSubscriptionResult is the safe result of a hard subscription delete.
+type DeleteSubscriptionResult struct {
+	Deleted        bool        `json:"deleted"`
+	SubscriptionID domain.ID   `json:"subscription_id"`
+	UserID         domain.ID   `json:"user_id"`
+	AuthID         domain.ID   `json:"auth_id"`
+	EffectIDs      []domain.ID `json:"effect_ids"`
+}
+
+// DeleteSubscription hard-deletes one subscription and subscription-owned
+// ephemeral state while preserving the H2MP User, sibling subscriptions,
+// orders, claims, ledger and historical usage references.
+func (s *Service) DeleteSubscription(ctx context.Context, principal *Principal, id domain.ID) (DeleteSubscriptionResult, error) {
+	var result DeleteSubscriptionResult
+	if err := s.Authorize(ctx, principal, "subscription:write"); err != nil {
+		return result, err
+	}
+	scope, err := domain.NewTenantScope(principal.TenantID)
+	if err != nil {
+		return result, err
+	}
+	now := s.now()
+	var userID domain.ID
+	var effectIDs []domain.ID
+	err = s.store.WithTx(ctx, func(tx store.Store) error {
+		if _, err := tx.Subscriptions().Get(ctx, scope, id); err != nil {
+			return err
+		}
+		uid, effects, err := tx.Subscriptions().Delete(ctx, scope, id, now)
+		if err != nil {
+			return err
+		}
+		userID = uid
+		effectIDs = effects
+		_, err = s.auditTx(ctx, tx, domain.AuditAppend{
+			TenantID: &scope.TenantID, ActorType: principal.ActorType, ActorID: principal.ActorID(),
+			Action: "subscription.deleted", ResourceType: "subscription", ResourceID: stringPtr(string(id)),
+			Outcome: domain.AuditSuccess, Metadata: profileAuditMetadata(map[string]any{
+				"user_id": string(uid), "auth_id": string(id), "effect_ids": effectIDs,
+			}),
+		})
+		return err
+	})
+	if err != nil {
+		return result, err
+	}
+	s.triggerAuthdSync()
+	result = DeleteSubscriptionResult{Deleted: true, SubscriptionID: id, UserID: userID, AuthID: id, EffectIDs: effectIDs}
+	return result, nil
 }

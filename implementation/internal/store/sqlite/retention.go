@@ -83,12 +83,12 @@ func (r retentionRepo) PruneUsageBefore(ctx context.Context, scope domain.Tenant
 		// Roll up raw events into day buckets before deleting them.
 		rawCut := formatTS(rawCutoff)
 		_, err := tx.q().ExecContext(ctx, `INSERT INTO traffic_usage_buckets
-			(tenant_id, user_id, instance_id, bucket_start, granularity, tx_bytes, rx_bytes, updated_at)
-			SELECT tenant_id, user_id, instance_id, substr(window_start, 1, 10) || 'T00:00:00Z', 'day',
+			(tenant_id, user_id, instance_id, subscription_key, bucket_start, granularity, tx_bytes, rx_bytes, updated_at)
+			SELECT tenant_id, user_id, instance_id, COALESCE(subscription_id,''), substr(window_start, 1, 10) || 'T00:00:00Z', 'day',
 			       COALESCE(SUM(tx_bytes), 0), COALESCE(SUM(rx_bytes), 0), ?
 			FROM traffic_usage_events WHERE tenant_id=? AND window_start < ?
-			GROUP BY tenant_id, user_id, instance_id, substr(window_start, 1, 10)
-			ON CONFLICT(tenant_id, user_id, instance_id, bucket_start, granularity)
+			GROUP BY tenant_id, user_id, instance_id, COALESCE(subscription_id,''), substr(window_start, 1, 10)
+			ON CONFLICT(tenant_id, user_id, instance_id, subscription_key, bucket_start, granularity)
 			DO UPDATE SET tx_bytes = traffic_usage_buckets.tx_bytes + excluded.tx_bytes,
 			              rx_bytes = traffic_usage_buckets.rx_bytes + excluded.rx_bytes,
 			              updated_at = excluded.updated_at`,

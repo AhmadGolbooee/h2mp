@@ -232,7 +232,7 @@ func (s *Service) resolveAuthPolicyTx(ctx context.Context, tx store.Store, scope
 	return &policyID, nil
 }
 
-func (s *Service) newCredential(ctx context.Context, scope domain.TenantScope, userID domain.ID, kind domain.UserCredentialKind, version int64, password string, expiresAt *time.Time, now time.Time) (domain.UserCredential, string, bool, error) {
+func (s *Service) newCredential(ctx context.Context, scope domain.TenantScope, userID domain.ID, subscriptionID *domain.ID, kind domain.UserCredentialKind, version int64, password string, expiresAt *time.Time, now time.Time) (domain.UserCredential, string, bool, error) {
 	var zero domain.UserCredential
 	_ = ctx
 	if kind == "" {
@@ -249,7 +249,7 @@ func (s *Service) newCredential(ctx context.Context, scope domain.TenantScope, u
 		return zero, "", false, err
 	}
 	cred := domain.UserCredential{
-		ID: credID, TenantID: scope.TenantID, UserID: userID, Kind: kind, Version: version,
+		ID: credID, TenantID: scope.TenantID, UserID: userID, SubscriptionID: subscriptionID, Kind: kind, Version: version,
 		Status: domain.UserCredentialActive, ExpiresAt: expiresAt, CreatedAt: now,
 	}
 	secretOut := ""
@@ -377,7 +377,7 @@ func (s *Service) CreateUser(ctx context.Context, principal *Principal, input Cr
 		if err := tx.Users().Create(ctx, scope, user); err != nil {
 			return err
 		}
-		cred, secret, shown, err := s.newCredential(ctx, scope, userID, input.CredentialKind, 1, input.Password, nil, now)
+		cred, secret, shown, err := s.newCredential(ctx, scope, userID, nil, input.CredentialKind, 1, input.Password, nil, now)
 		if err != nil {
 			return err
 		}
@@ -744,7 +744,7 @@ func (s *Service) RotateUserCredential(ctx context.Context, principal *Principal
 				}
 			}
 		}
-		cred, secret, shown, err := s.newCredential(ctx, scope, id, kind, nextVersion, input.Password, input.ExpiresAt, now)
+		cred, secret, shown, err := s.newCredential(ctx, scope, id, nil, kind, nextVersion, input.Password, input.ExpiresAt, now)
 		if err != nil {
 			return err
 		}
@@ -1230,22 +1230,36 @@ func userEligibilityDecision(user domain.ClientUser, cred domain.UserCredential,
 }
 
 func (s *Service) verifyDBUserpass(ctx context.Context, scope domain.TenantScope, user domain.ClientUser, password string) (bool, domain.UserCredential, string) {
-	cred, err := s.store.Credentials().GetActiveForUser(ctx, scope, user.ID, domain.CredentialUserPass)
-	if err != nil || cred.Status != domain.UserCredentialActive {
-		return false, cred, authd.ReasonBadCredential
-	}
-	if strings.HasPrefix(cred.LookupHash, "$argon2id$") {
-		ok, err := crypto.VerifyPassword(password, cred.LookupHash)
-		if err != nil || !ok {
-			return false, cred, authd.ReasonBadCredential
-		}
-		return true, cred, authd.ReasonOK
+	creds, err := s.store.Credentials().ListByUser(ctx, scope, user.ID)
+	if err != nil {
+		return false, domain.UserCredential{}, authd.ReasonBadCredential
 	}
 	pepper := authd.DeriveCredentialPepper(s.master)
-	if !authd.VerifyCredentialLookup(pepper, string(scope.TenantID), string(user.ID), user.Username, string(cred.Kind), cred.Version, password, cred.LookupHash) {
-		return false, cred, authd.ReasonBadCredential
+	var last domain.UserCredential
+	matched := 0
+	var matchedCred domain.UserCredential
+	for _, cred := range creds {
+		if cred.Kind != domain.CredentialUserPass || cred.Status != domain.UserCredentialActive {
+			continue
+		}
+		last = cred
+		if strings.HasPrefix(cred.LookupHash, "$argon2id$") {
+			ok, err := crypto.VerifyPassword(password, cred.LookupHash)
+			if err == nil && ok {
+				matched++
+				matchedCred = cred
+			}
+			continue
+		}
+		if authd.VerifyCredentialLookup(pepper, string(scope.TenantID), string(user.ID), user.Username, string(cred.Kind), cred.Version, password, cred.LookupHash) {
+			matched++
+			matchedCred = cred
+		}
 	}
-	return true, cred, authd.ReasonOK
+	if matched == 1 {
+		return true, matchedCred, authd.ReasonOK
+	}
+	return false, last, authd.ReasonBadCredential
 }
 
 func (s *Service) verifyDBProxy(ctx context.Context, scope domain.TenantScope, candidate string) (domain.ClientUser, domain.UserCredential, bool) {

@@ -3,7 +3,9 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -22,7 +24,7 @@ func subscriptionCiphertextBytes(b []byte) []byte {
 
 func (s *Store) Subscriptions() store.SubscriptionRepository { return subscriptionRepo{s: s} }
 
-const subscriptionColumns = `id, tenant_id, user_id, access_profile_id, token_prefix, token_hash, token_ciphertext, status, formats,
+const subscriptionColumns = `id, tenant_id, user_id, access_profile_id, label, token_prefix, token_hash, token_ciphertext, status, formats,
 	expires_at, last_fetched_at, fetch_count, rotated_at, max_concurrent_connections, created_at, updated_at, version`
 
 func scanSubscription(row interface{ Scan(...any) error }) (domain.Subscription, error) {
@@ -30,7 +32,7 @@ func scanSubscription(row interface{ Scan(...any) error }) (domain.Subscription,
 	var status string
 	var expires, lastFetched, rotated sql.NullTime
 	var version int64
-	if err := row.Scan(&s.ID, &s.TenantID, &s.UserID, &s.AccessProfileID, &s.TokenPrefix, &s.TokenHash, &s.TokenCiphertext,
+	if err := row.Scan(&s.ID, &s.TenantID, &s.UserID, &s.AccessProfileID, &s.Label, &s.TokenPrefix, &s.TokenHash, &s.TokenCiphertext,
 		&status, &s.Formats, &expires, &lastFetched, &s.FetchCount, &rotated, &s.MaxConcurrentConnections, &s.CreatedAt, &s.UpdatedAt, &version); err != nil {
 		return s, store.MapError(err)
 	}
@@ -58,10 +60,10 @@ func (r subscriptionRepo) Create(ctx context.Context, scope domain.TenantScope, 
 		return err
 	}
 	_, err := r.s.q().ExecContext(ctx, `INSERT INTO subscriptions
-		(id, tenant_id, user_id, access_profile_id, token_prefix, token_hash, token_ciphertext, status, formats,
+		(id, tenant_id, user_id, access_profile_id, label, token_prefix, token_hash, token_ciphertext, status, formats,
 		 expires_at, last_fetched_at, fetch_count, rotated_at, max_concurrent_connections, created_at, updated_at, version)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,$17)`,
-		string(subscription.ID), string(subscription.TenantID), string(subscription.UserID), string(subscription.AccessProfileID),
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,$16,$17,$18)`,
+		string(subscription.ID), string(subscription.TenantID), string(subscription.UserID), string(subscription.AccessProfileID), subscription.Label,
 		subscription.TokenPrefix, subscription.TokenHash, subscriptionCiphertextBytes(subscription.TokenCiphertext), string(subscription.Status), subscription.Formats,
 		pgTimePtr(subscription.ExpiresAt), pgTimePtr(subscription.LastFetchedAt), subscription.FetchCount,
 		pgTimePtr(subscription.RotatedAt), subscription.MaxConcurrentConnections, subscription.CreatedAt.UTC(), subscription.UpdatedAt.UTC(), int64(subscription.Version))
@@ -99,8 +101,28 @@ func (r subscriptionRepo) GetActiveByUser(ctx context.Context, scope domain.Tena
 		return domain.Subscription{}, err
 	}
 	row := r.s.q().QueryRowContext(ctx, `SELECT `+subscriptionColumns+` FROM subscriptions
-		WHERE tenant_id=$1 AND user_id=$2 AND status='active'`, string(scope.TenantID), string(userID))
+		WHERE tenant_id=$1 AND user_id=$2 AND status='active' ORDER BY created_at ASC, id ASC LIMIT 1`, string(scope.TenantID), string(userID))
 	return scanSubscription(row)
+}
+
+func (r subscriptionRepo) ListActiveByUser(ctx context.Context, scope domain.TenantScope, userID domain.ID) ([]domain.Subscription, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	rows, err := r.s.q().QueryContext(ctx, `SELECT `+subscriptionColumns+` FROM subscriptions WHERE tenant_id=$1 AND user_id=$2 AND status='active' ORDER BY created_at ASC, id ASC`, string(scope.TenantID), string(userID))
+	if err != nil {
+		return nil, store.MapError(err)
+	}
+	defer rows.Close()
+	var out []domain.Subscription
+	for rows.Next() {
+		item, e := scanSubscription(rows)
+		if e != nil {
+			return nil, e
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
 }
 
 func (r subscriptionRepo) List(ctx context.Context, scope domain.TenantScope, filter store.SubscriptionFilter) ([]domain.Subscription, error) {
@@ -190,9 +212,9 @@ func (r subscriptionRepo) Update(ctx context.Context, scope domain.TenantScope, 
 	if err := subscription.Validate(); err != nil {
 		return err
 	}
-	res, err := r.s.q().ExecContext(ctx, `UPDATE subscriptions SET formats=$1::jsonb, status=$2, expires_at=$3, token_ciphertext=$4, max_concurrent_connections=$5, updated_at=$6, version=version+1
-		WHERE tenant_id=$7 AND id=$8 AND version=$9`,
-		subscription.Formats, string(subscription.Status), pgTimePtr(subscription.ExpiresAt), subscriptionCiphertextBytes(subscription.TokenCiphertext),
+	res, err := r.s.q().ExecContext(ctx, `UPDATE subscriptions SET label=$1, formats=$2::jsonb, status=$3, expires_at=$4, token_ciphertext=$5, max_concurrent_connections=$6, updated_at=$7, version=version+1
+		WHERE tenant_id=$8 AND id=$9 AND version=$10`,
+		subscription.Label, subscription.Formats, string(subscription.Status), pgTimePtr(subscription.ExpiresAt), subscriptionCiphertextBytes(subscription.TokenCiphertext),
 		subscription.MaxConcurrentConnections, subscription.UpdatedAt.UTC(), string(scope.TenantID), string(subscription.ID), int64(subscription.Version))
 	if err != nil {
 		return store.MapError(err)
@@ -242,6 +264,119 @@ func (r subscriptionRepo) IncrementFetch(ctx context.Context, scope domain.Tenan
 	_, err := r.s.q().ExecContext(ctx, `UPDATE subscriptions SET last_fetched_at=$1, fetch_count=fetch_count+1
 		WHERE tenant_id=$2 AND id=$3`, now.UTC(), string(scope.TenantID), string(id))
 	return store.MapError(err)
+}
+
+func (r subscriptionRepo) Delete(ctx context.Context, scope domain.TenantScope, id domain.ID, now time.Time) (domain.ID, []domain.ID, error) {
+	if err := scope.Validate(); err != nil {
+		return "", nil, err
+	}
+	var userID domain.ID
+	var effectIDs []domain.ID
+	err := r.s.WithTx(ctx, func(txStore store.Store) error {
+		tx := txStore.(*Store)
+		sub, err := r.Get(ctx, scope, id)
+		if err != nil {
+			return err
+		}
+		userID = sub.UserID
+		var blockers int
+		check := func(q string, args ...any) error {
+			return tx.q().QueryRowContext(ctx, pgRebind(q), args...).Scan(&blockers)
+		}
+		if err := check(`SELECT COUNT(*) FROM order_fulfillments WHERE tenant_id=? AND h2mp_subscription_id=? AND status IN ('effect_pending','retrying','failed_retryable','dead_letter','manual_review')`, string(scope.TenantID), string(id)); err != nil {
+			return store.MapError(err)
+		}
+		if blockers > 0 {
+			return domain.ConflictError("subscription delete blocked by active order fulfillment")
+		}
+		if err := check(`SELECT COUNT(*) FROM refunds r JOIN orders o ON o.id=r.order_id AND o.tenant_id=r.tenant_id WHERE r.tenant_id=? AND r.status IN ('requested','approved') AND (o.target_h2mp_subscription_id=? OR o.id IN (SELECT order_id FROM order_fulfillments WHERE tenant_id=? AND h2mp_subscription_id=?))`, string(scope.TenantID), string(id), string(scope.TenantID), string(id)); err != nil {
+			return store.MapError(err)
+		}
+		if blockers > 0 {
+			return domain.ConflictError("subscription delete blocked by active refund")
+		}
+		if err := check(`SELECT COUNT(*) FROM sensitive_operation_requests WHERE tenant_id=? AND status IN ('pending_confirmation','challenge_issued') AND ((resource_type='subscription' AND resource_id=?) OR (resource_type='order' AND resource_id IN (SELECT id FROM orders WHERE tenant_id=? AND target_h2mp_subscription_id=?)))`, string(scope.TenantID), string(id), string(scope.TenantID), string(id)); err != nil {
+			return store.MapError(err)
+		}
+		if blockers > 0 {
+			return domain.ConflictError("subscription delete blocked by pending sensitive operation")
+		}
+		for _, stmt := range []string{
+			`DELETE FROM connection_reservations WHERE tenant_id=? AND subscription_id=?`,
+			`DELETE FROM subscription_delivery_stats WHERE tenant_id=? AND subscription_id=?`,
+			`DELETE FROM online_sessions WHERE tenant_id=? AND (subscription_id=? OR auth_id=?)`,
+			`DELETE FROM quota_reservations WHERE tenant_id=? AND subscription_id=?`,
+			`DELETE FROM user_credentials WHERE tenant_id=? AND subscription_id=?`,
+		} {
+			args := []any{string(scope.TenantID), string(id)}
+			if strings.Contains(stmt, "online_sessions") {
+				args = append(args, string(id))
+			}
+			if _, err := tx.q().ExecContext(ctx, pgRebind(stmt), args...); err != nil {
+				return store.MapError(err)
+			}
+		}
+		for _, table := range []string{"traffic_usage_events", "usage_resets", "offline_overruns", "offline_conflicts", "accounting_gaps"} {
+			if _, err := tx.q().ExecContext(ctx, pgRebind(`UPDATE `+table+` SET subscription_id=NULL WHERE tenant_id=? AND subscription_id=?`), string(scope.TenantID), string(id)); err != nil {
+				return store.MapError(err)
+			}
+		}
+		if _, err := tx.q().ExecContext(ctx, pgRebind(`DELETE FROM subscriptions WHERE tenant_id=? AND id=?`), string(scope.TenantID), string(id)); err != nil {
+			return store.MapError(err)
+		}
+		insertEffect := func(effectType, aggregateType, aggregateID, dedupe string, payload map[string]any) error {
+			effectID, err := tx.nextID()
+			if err != nil {
+				return err
+			}
+			raw, err := json.Marshal(payload)
+			if err != nil {
+				return err
+			}
+			_, err = tx.q().ExecContext(ctx, pgRebind(`INSERT INTO external_effect_outbox
+				(id,tenant_id,effect_type,aggregate_type,aggregate_id,dedupe_key,payload_version,payload,status,attempts,max_attempts,generation,next_attempt_at,created_at,updated_at)
+				VALUES (?,?,?,?,?,?,1,?,'pending',0,8,1,?,?,?)`),
+				string(effectID), string(scope.TenantID), effectType, aggregateType, aggregateID, dedupe, string(raw), now.UTC(), now.UTC(), now.UTC())
+			if err != nil {
+				return store.MapError(err)
+			}
+			effectIDs = append(effectIDs, effectID)
+			return nil
+		}
+		eventID, err := tx.nextID()
+		if err != nil {
+			return err
+		}
+		if err := insertEffect("authd_sync", "subscription", string(id), fmt.Sprintf("authd_sync:%s:local:delete:%s", scope.TenantID, eventID), map[string]any{"reason": "subscription_deleted", "subscription_id": id, "user_id": userID, "auth_id": id, "business_event_id": eventID}); err != nil {
+			return err
+		}
+		type instanceRow struct{ id, name string }
+		rows, err := tx.q().QueryContext(ctx, pgRebind(`SELECT id,name FROM hysteria_instances WHERE tenant_id=? AND enabled=TRUE AND status<>'decommissioned'`), string(scope.TenantID))
+		if err != nil {
+			return store.MapError(err)
+		}
+		var instances []instanceRow
+		for rows.Next() {
+			var ir instanceRow
+			if err := rows.Scan(&ir.id, &ir.name); err != nil {
+				rows.Close()
+				return store.MapError(err)
+			}
+			instances = append(instances, ir)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return store.MapError(err)
+		}
+		rows.Close()
+		for _, inst := range instances {
+			if err := insertEffect("agent_kick", "subscription", string(id), fmt.Sprintf("kick:%s:%s:%s:delete:%s", scope.TenantID, inst.id, id, eventID), map[string]any{"instance_id": inst.id, "instance_name": inst.name, "auth_ids": []string{string(id)}, "reason": "subscription_deleted", "business_event_id": eventID}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return userID, effectIDs, err
 }
 
 // --- profile instance links ---

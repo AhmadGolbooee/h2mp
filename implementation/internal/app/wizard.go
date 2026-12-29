@@ -260,6 +260,22 @@ func (s *Service) ensureWizardACMEAccount(ctx context.Context, principal *Princi
 					return existing, domain.ConflictError("wizard ACME account already exists for a different directory URL")
 				}
 			}
+			// Heal/update the stored contact email when the operator supplies a
+			// valid new one (for example after a previous attempt failed on a
+			// non-ASCII/invisible-character email address).
+			if rawEmail := strings.TrimSpace(contactEmail); rawEmail != "" {
+				normalizedEmail, emailErr := acme.ValidateContactEmail(rawEmail)
+				if emailErr != nil {
+					return existing, domain.ValidationError("contact_email", "%s", emailErr)
+				}
+				if account.ContactEmail != normalizedEmail {
+					account.ContactEmail = normalizedEmail
+					account.UpdatedAt = s.now()
+					if updateErr := s.store.ACMEAccounts().Update(ctx, scope, account); updateErr != nil {
+						return existing, updateErr
+					}
+				}
+			}
 			return account, nil
 		}
 	}
@@ -270,6 +286,9 @@ func (s *Service) ensureWizardACMEAccount(ctx context.Context, principal *Princi
 	}
 	if contactEmail == "" {
 		return existing, domain.ValidationError("contact_email", "a contact email is required on first wizard use")
+	}
+	if _, emailErr := acme.ValidateContactEmail(contactEmail); emailErr != nil {
+		return existing, domain.ValidationError("contact_email", "%s", emailErr)
 	}
 	created, err := s.CreateACMEAccount(ctx, principal, ACMEAccountInput{
 		Name: wizardACMEAccountName, DirectoryURL: directoryURL, ContactEmail: contactEmail,

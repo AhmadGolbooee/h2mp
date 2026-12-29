@@ -58,9 +58,9 @@ func (r usageRepo) InsertEvent(ctx context.Context, scope domain.TenantScope, ev
 		}
 		bucketStart := event.WindowStart.UTC().Truncate(time.Hour)
 		_, err = tx.q().ExecContext(ctx, `INSERT INTO traffic_usage_buckets
-			(tenant_id, user_id, instance_id, bucket_start, granularity, tx_bytes, rx_bytes, updated_at)
-			VALUES (?, ?, ?, ?, 'hour', ?, ?, ?)
-			ON CONFLICT(tenant_id, user_id, instance_id, bucket_start, granularity)
+			(tenant_id, user_id, instance_id, subscription_key, bucket_start, granularity, tx_bytes, rx_bytes, updated_at)
+			VALUES (?, ?, ?, '', ?, 'hour', ?, ?, ?)
+			ON CONFLICT(tenant_id, user_id, instance_id, subscription_key, bucket_start, granularity)
 			DO UPDATE SET tx_bytes = traffic_usage_buckets.tx_bytes + excluded.tx_bytes,
 			              rx_bytes = traffic_usage_buckets.rx_bytes + excluded.rx_bytes,
 			              updated_at = excluded.updated_at`,

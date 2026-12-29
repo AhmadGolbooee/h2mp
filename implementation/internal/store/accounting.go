@@ -30,6 +30,7 @@ type AccountingRepository interface {
 	DisableQuota(ctx context.Context, scope domain.TenantScope, id domain.ID, now time.Time) error
 	ListQuotasBySubject(ctx context.Context, scope domain.TenantScope, subjectType domain.QuotaSubjectType, subjectID domain.ID) ([]domain.TrafficQuota, error)
 	ListEnabledQuotasForUser(ctx context.Context, scope domain.TenantScope, userID, accessProfileID domain.ID) ([]domain.TrafficQuota, error)
+	ListEnabledQuotasForSubscription(ctx context.Context, scope domain.TenantScope, subscriptionID domain.ID) ([]domain.TrafficQuota, error)
 
 	// Usage aggregation/reset markers.
 	UsageBytes(ctx context.Context, scope domain.TenantScope, userID domain.ID, start, end *time.Time) (int64, error)

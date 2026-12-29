@@ -783,6 +783,12 @@ func wizardTLSStage(opts *wizardOptions, state *wizardState, client **wizardAPIC
 			fmt.Fprintln(stderr, "error: a contact email is required for the ACME account")
 			return 2
 		}
+		normalizedEmail, emailErr := validateACMEContactEmail(email)
+		if emailErr != nil {
+			fmt.Fprintf(stderr, "error: %v\n", emailErr)
+			return 2
+		}
+		email = normalizedEmail
 		directory := leProductionDirectory
 		if opts.Staging {
 			directory = leStagingDirectory
@@ -1187,6 +1193,12 @@ func wizardApexDomainProvision(opts *wizardOptions, state *wizardState, c *wizar
 		fmt.Fprintln(stderr, "error: a contact email is required for the ACME account")
 		return 2
 	}
+	normalizedEmail, emailErr := validateACMEContactEmail(email)
+	if emailErr != nil {
+		fmt.Fprintf(stderr, "error: %v\n", emailErr)
+		return 2
+	}
+	email = normalizedEmail
 	directory := leProductionDirectory
 	if opts.Staging {
 		directory = leStagingDirectory

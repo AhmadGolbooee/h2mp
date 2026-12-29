@@ -30,7 +30,7 @@ func TestSQLiteM17PanelSubdomainAndFirewallVerificationMigration(t *testing.T) {
 	if _, err := st.DB().ExecContext(ctx, `INSERT INTO tenant_domain_mappings (tenant_id, apex_domain, panel_label, panel_hostname, created_at, updated_at, version) VALUES (?, 'example.com', 'ab12c', 'ab12c.example.com', ?, ?, 1)`, string(tenantID), now, now); err != nil {
 		t.Fatal(err)
 	}
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 17 {
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 20 {
 		t.Fatalf("upgrade to v17: v=%d err=%v", v, err)
 	}
 	// Existing 5-char mapping preserved; explicit arbitrary subdomain accepted.

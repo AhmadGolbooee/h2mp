@@ -468,3 +468,67 @@ func TestWizardPanelCertificateHTTP01RequiresNoDNSProvider(t *testing.T) {
 		t.Fatalf("http01 must not create a provider row: %d %s", resp.StatusCode, body)
 	}
 }
+
+func TestWizardACMEAccountContactEmailUpdatedOnResume(t *testing.T) {
+	t.Setenv("H2MP_ACME_ALLOW_LOOPBACK", "1")
+	t.Setenv("H2MP_ACME_SKIP_DNS_PROPAGATION", "1")
+	e := newAPIEnv(t, nil)
+	owner, _ := e.loggedInOwner()
+	ca, caServer := newManualMockCA(t, e.clock.Now())
+
+	// Non-ASCII contact email (e.g. hidden bidi mark) is rejected at the API.
+	resp, body := e.request(owner, http.MethodPost, "/api/v1/acme-accounts", map[string]any{
+		"name": "wizard", "directory_url": caServer.URL + "/directory", "contact_email": "bad\u200f@example.com",
+	}, withCSRF(e, owner))
+	expectProblem(t, resp, body, http.StatusUnprocessableEntity, "validation_failed")
+	if !strings.Contains(string(body), "ASCII") {
+		t.Fatalf("expected ASCII contact validation detail, got: %s", body)
+	}
+
+	// Create a valid wizard account, then run manual domain setup with a new
+	// contact email: the stored wizard account email must be updated and used.
+	resp, body = e.request(owner, http.MethodPost, "/api/v1/acme-accounts", map[string]any{
+		"name": "wizard", "directory_url": caServer.URL + "/directory", "contact_email": "old@example.com",
+	}, withCSRF(e, owner))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create wizard account: %d %s", resp.StatusCode, body)
+	}
+	apex := "heal.example.test"
+	panelHost := "panelheal." + apex
+	t.Setenv("H2MP_ACME_DNS_FIXTURE", apex+"=203.0.113.30,"+panelHost+"=203.0.113.30")
+	listen := fmt.Sprintf("127.0.0.1:%d", ca.port)
+	resp, body = e.request(owner, http.MethodPut, "/api/v1/domains/configuration", map[string]any{
+		"apex_domain": apex, "panel_label": "panelheal", "dns_method": "manual",
+		"ipv4": "203.0.113.30", "http01_listen": listen,
+		"directory_url": caServer.URL + "/directory", "contact_email": "new@example.com",
+		"auto_renew": true, "verify_dns": true, "dns_timeout": "1s",
+	}, withCSRF(e, owner))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("manual setup with updated contact email: %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.request(owner, http.MethodGet, "/api/v1/acme-accounts", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("list acme accounts: %d %s", resp.StatusCode, body)
+	}
+	var accounts struct {
+		Items []struct {
+			Name         string `json:"name"`
+			ContactEmail string `json:"contact_email"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &accounts); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, a := range accounts.Items {
+		if a.Name == "wizard" {
+			found = true
+			if a.ContactEmail != "new@example.com" {
+				t.Fatalf("wizard contact email=%q want new@example.com", a.ContactEmail)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("wizard account missing: %s", body)
+	}
+}

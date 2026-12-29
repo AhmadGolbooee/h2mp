@@ -10,12 +10,14 @@ import (
 type SubscriptionStatus string
 
 const (
-	SubscriptionActive  SubscriptionStatus = "active"
-	SubscriptionRevoked SubscriptionStatus = "revoked"
+	SubscriptionActive        SubscriptionStatus = "active"
+	SubscriptionExpired       SubscriptionStatus = "expired"
+	SubscriptionQuotaExceeded SubscriptionStatus = "quota_exceeded"
+	SubscriptionRevoked       SubscriptionStatus = "revoked"
 )
 
 func (s SubscriptionStatus) Valid() bool {
-	return s == SubscriptionActive || s == SubscriptionRevoked
+	return s == SubscriptionActive || s == SubscriptionExpired || s == SubscriptionQuotaExceeded || s == SubscriptionRevoked
 }
 
 // Subscription format identifiers accepted by the renderer/public endpoint.
@@ -104,6 +106,7 @@ type Subscription struct {
 	TenantID        ID                 `json:"tenant_id"`
 	UserID          ID                 `json:"user_id"`
 	AccessProfileID ID                 `json:"access_profile_id"`
+	Label           string             `json:"label"`
 	TokenPrefix     string             `json:"token_prefix"`
 	TokenHash       string             `json:"-"`
 	TokenCiphertext []byte             `json:"-"`
@@ -203,6 +206,9 @@ func (s Subscription) Validate() error {
 	if err := s.AccessProfileID.Validate("access_profile_id"); err != nil {
 		return err
 	}
+	if len(s.Label) > 128 || strings.ContainsAny(s.Label, "\x00\r\n") {
+		return ValidationError("label", "invalid label")
+	}
 	if len(s.TokenPrefix) < 1 || len(s.TokenPrefix) > 32 || strings.ContainsAny(s.TokenPrefix, "\x00\r\n") {
 		return ValidationError("token_prefix", "invalid token prefix")
 	}
@@ -213,7 +219,7 @@ func (s Subscription) Validate() error {
 		return ValidationError("token_ciphertext", "exceeds limit")
 	}
 	if !s.Status.Valid() {
-		return ValidationError("status", "must be active or revoked")
+		return ValidationError("status", "invalid subscription status")
 	}
 	if _, err := ParseSubscriptionFormats(s.Formats, true); err != nil {
 		return err

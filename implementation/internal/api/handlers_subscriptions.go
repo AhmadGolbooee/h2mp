@@ -16,6 +16,7 @@ type subscriptionDTO struct {
 	TenantID                 string            `json:"tenant_id"`
 	UserID                   string            `json:"user_id"`
 	AccessProfileID          string            `json:"access_profile_id"`
+	Label                    string            `json:"label"`
 	TokenPrefix              string            `json:"token_prefix"`
 	Status                   string            `json:"status"`
 	Formats                  []string          `json:"formats"`
@@ -38,7 +39,7 @@ func (h *Handler) subscriptionDTOFrom(s domain.Subscription) subscriptionDTO {
 	}
 	urlPath, urlPaths := h.svc.SubscriptionLinks(s)
 	return subscriptionDTO{
-		ID: string(s.ID), TenantID: string(s.TenantID), UserID: string(s.UserID), AccessProfileID: string(s.AccessProfileID),
+		ID: string(s.ID), TenantID: string(s.TenantID), UserID: string(s.UserID), AccessProfileID: string(s.AccessProfileID), Label: s.Label,
 		TokenPrefix: s.TokenPrefix, Status: string(s.Status), Formats: formats, ExpiresAt: s.ExpiresAt,
 		LastFetchedAt: s.LastFetchedAt, FetchCount: s.FetchCount, RotatedAt: s.RotatedAt,
 		MaxConcurrentConnections: s.MaxConcurrentConnections,
@@ -49,6 +50,7 @@ func (h *Handler) subscriptionDTOFrom(s domain.Subscription) subscriptionDTO {
 
 type createSubscriptionRequest struct {
 	UserID                   string     `json:"user_id"`
+	Label                    string     `json:"label"`
 	Formats                  []string   `json:"formats"`
 	ExpiresAt                *time.Time `json:"expires_at"`
 	MaxConcurrentConnections *int       `json:"max_concurrent_connections"`
@@ -94,7 +96,7 @@ func (h *Handler) handleCreateSubscription(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	result, err := h.svc.CreateSubscription(r.Context(), principalFromContext(r.Context()), app.CreateSubscriptionInput{
-		UserID: req.UserID, Formats: req.Formats, ExpiresAt: req.ExpiresAt,
+		UserID: req.UserID, Label: req.Label, Formats: req.Formats, ExpiresAt: req.ExpiresAt,
 		MaxConcurrentConnections: req.MaxConcurrentConnections,
 	})
 	if err != nil {
@@ -126,6 +128,7 @@ func (h *Handler) handleGetSubscription(w http.ResponseWriter, r *http.Request) 
 }
 
 type updateSubscriptionRequest struct {
+	Label                    *string    `json:"label"`
 	Formats                  *[]string  `json:"formats"`
 	ExpiresAt                *time.Time `json:"expires_at"`
 	ClearExpiresAt           bool       `json:"clear_expires_at"`
@@ -152,12 +155,12 @@ func (h *Handler) handleUpdateSubscription(w http.ResponseWriter, r *http.Reques
 		h.writeProblem(w, r, err)
 		return
 	}
-	if req.Formats == nil && req.ExpiresAt == nil && !req.ClearExpiresAt && req.MaxConcurrentConnections == nil {
+	if req.Label == nil && req.Formats == nil && req.ExpiresAt == nil && !req.ClearExpiresAt && req.MaxConcurrentConnections == nil {
 		h.writeProblem(w, r, domain.ValidationError("body", "no updatable fields provided"))
 		return
 	}
 	sub, err := h.svc.UpdateSubscription(r.Context(), principalFromContext(r.Context()), id, app.UpdateSubscriptionInput{
-		Formats: req.Formats, ExpiresAt: req.ExpiresAt, ClearExpiresAt: req.ClearExpiresAt,
+		Label: req.Label, Formats: req.Formats, ExpiresAt: req.ExpiresAt, ClearExpiresAt: req.ClearExpiresAt,
 		MaxConcurrentConnections: req.MaxConcurrentConnections, ExpectedVersion: expected,
 	})
 	if err != nil {
@@ -436,4 +439,36 @@ func (h *Handler) handleRenderSubscriptionQR(w http.ResponseWriter, r *http.Requ
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
+}
+
+type deleteSubscriptionRequest struct {
+	Reason  string `json:"reason"`
+	Confirm string `json:"confirm"`
+}
+
+func (h *Handler) handleDeleteSubscription(w http.ResponseWriter, r *http.Request) {
+	id, err := parsePathID(r)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	var req deleteSubscriptionRequest
+	if err := decodeJSON(r, &req, true); err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	if strings.TrimSpace(req.Reason) == "" || len(req.Reason) > 200 {
+		h.writeProblem(w, r, domain.ValidationError("reason", "must be 1..200 characters"))
+		return
+	}
+	if req.Confirm != "DELETE "+string(id) {
+		h.writeProblem(w, r, domain.ValidationError("confirm", "must equal DELETE <subscription-id>"))
+		return
+	}
+	result, err := h.svc.DeleteSubscription(r.Context(), principalFromContext(r.Context()), id)
+	if err != nil {
+		h.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }

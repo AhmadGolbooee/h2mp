@@ -127,6 +127,7 @@ type UserCredential struct {
 	ID               ID                   `json:"id"`
 	TenantID         ID                   `json:"tenant_id"`
 	UserID           ID                   `json:"user_id"`
+	SubscriptionID   *ID                  `json:"subscription_id,omitempty"`
 	Kind             UserCredentialKind   `json:"kind"`
 	SecretCiphertext []byte               `json:"-"`
 	LookupHash       string               `json:"-"`
@@ -147,6 +148,11 @@ func (c UserCredential) Validate() error {
 	}
 	if err := c.UserID.Validate("user_id"); err != nil {
 		return err
+	}
+	if c.SubscriptionID != nil {
+		if err := c.SubscriptionID.Validate("subscription_id"); err != nil {
+			return err
+		}
 	}
 	if !c.Kind.Valid() {
 		return ValidationError("kind", "invalid credential kind")

@@ -41,8 +41,8 @@ func testM8Contracts(t *testing.T, env *Env) {
 	// Token hash is unique and one active subscription per user is enforced.
 	dupToken := newSub(newID(t), refs.UserID, refs.ProfileID, "a1b2c3d5", tokenHash("ab"), now, `["uri"]`)
 	reqErr(t, subs.Create(ctx, scope, dupToken), "duplicate token hash must fail")
-	dupActive := newSub(newID(t), refs.UserID, refs.ProfileID, "deadbeef", tokenHash("cd"), now, `["uri"]`)
-	reqCode(t, subs.Create(ctx, scope, dupActive), domain.ProblemConflict, "duplicate active subscription for user")
+	dupActive := newSub(newID(t), refs.UserID, refs.ProfileID, "deadbeef", tokenHash("cd"), now.Add(time.Second), `["uri"]`)
+	reqNoErr(t, subs.Create(ctx, scope, dupActive), "multiple active subscriptions per user are allowed")
 
 	got, err := subs.Get(ctx, scope, subID)
 	reqNoErr(t, err, "get subscription")
@@ -120,12 +120,12 @@ func testM8Contracts(t *testing.T, env *Env) {
 	}
 	all, err := subs.List(ctx, scope, store.SubscriptionFilter{Limit: 10})
 	reqNoErr(t, err, "list subscriptions")
-	if len(all) != 3 {
-		t.Fatalf("list subscriptions=%d want 3", len(all))
+	if len(all) != 4 {
+		t.Fatalf("list subscriptions=%d want 4", len(all))
 	}
 	allUnbounded, err := subs.ListAll(ctx, scope)
 	reqNoErr(t, err, "list all subscriptions")
-	reqEqual(t, len(allUnbounded), 3, "list all subscriptions")
+	reqEqual(t, len(allUnbounded), 4, "list all subscriptions")
 	otherAll, err := subs.ListAll(ctx, otherScope)
 	reqNoErr(t, err, "list all other tenant subscriptions")
 	reqEqual(t, len(otherAll), 0, "list all tenant isolation")
@@ -139,8 +139,8 @@ func testM8Contracts(t *testing.T, env *Env) {
 	nextID := firstPage[0].ID
 	secondPage, err := subs.List(ctx, scope, store.SubscriptionFilter{Limit: 10, BeforeTS: &nextCursor, BeforeID: &nextID})
 	reqNoErr(t, err, "list second page")
-	if len(secondPage) != 2 {
-		t.Fatalf("second page=%d want 2", len(secondPage))
+	if len(secondPage) != 3 {
+		t.Fatalf("second page=%d want 3", len(secondPage))
 	}
 	revoked := domain.SubscriptionRevoked
 	revokedOnly, err := subs.List(ctx, scope, store.SubscriptionFilter{Status: &revoked, Limit: 10})
@@ -154,6 +154,11 @@ func testM8Contracts(t *testing.T, env *Env) {
 	rotated.Status = domain.SubscriptionRevoked
 	rotated.UpdatedAt = now.Add(5 * time.Minute)
 	reqNoErr(t, subs.Update(ctx, scope, rotated), "revoke subscription")
+	gotDup, err := subs.Get(ctx, scope, dupActive.ID)
+	reqNoErr(t, err, "get second active subscription")
+	gotDup.Status = domain.SubscriptionRevoked
+	gotDup.UpdatedAt = now.Add(5 * time.Minute)
+	reqNoErr(t, subs.Update(ctx, scope, gotDup), "revoke second active subscription")
 	_, err = subs.GetActiveByUser(ctx, scope, refs.UserID)
 	reqCode(t, err, domain.ProblemNotFound, "no active subscription after revoke")
 	revokedAt, err := subs.GetByTokenHash(ctx, tokenHash("12"))

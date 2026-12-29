@@ -352,6 +352,7 @@ type UserCredentialRepository interface {
 	GetActiveForUser(ctx context.Context, scope domain.TenantScope, userID domain.ID, kind domain.UserCredentialKind) (domain.UserCredential, error)
 	GetByLookupHash(ctx context.Context, scope domain.TenantScope, lookupHash string) (domain.UserCredential, error)
 	ListByUser(ctx context.Context, scope domain.TenantScope, userID domain.ID) ([]domain.UserCredential, error)
+	ListBySubscription(ctx context.Context, scope domain.TenantScope, subscriptionID domain.ID) ([]domain.UserCredential, error)
 	Revoke(ctx context.Context, scope domain.TenantScope, id domain.ID, revokedAt time.Time) error
 	UpdateSecretCiphertext(ctx context.Context, scope domain.TenantScope, id domain.ID, ciphertext []byte) error
 }

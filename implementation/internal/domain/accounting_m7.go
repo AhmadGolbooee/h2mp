@@ -15,10 +15,11 @@ type QuotaSubjectType string
 const (
 	QuotaSubjectUser          QuotaSubjectType = "user"
 	QuotaSubjectAccessProfile QuotaSubjectType = "access_profile"
+	QuotaSubjectSubscription  QuotaSubjectType = "subscription"
 )
 
 func (s QuotaSubjectType) Valid() bool {
-	return s == QuotaSubjectUser || s == QuotaSubjectAccessProfile
+	return s == QuotaSubjectUser || s == QuotaSubjectAccessProfile || s == QuotaSubjectSubscription
 }
 
 // QuotaAction is the closed quota enforcement action.
@@ -56,6 +57,7 @@ func (a QuotaAction) BlocksAuth() bool {
 // TrafficQuota is one active/inactive quota definition. LimitBytes may be zero.
 type TrafficQuota struct {
 	ID          ID               `json:"id"`
+	OriginKey   string           `json:"origin_key,omitempty"`
 	TenantID    ID               `json:"tenant_id"`
 	SubjectType QuotaSubjectType `json:"subject_type"`
 	SubjectID   ID               `json:"subject_id"`
@@ -317,6 +319,7 @@ func (s ReservationSource) Valid() bool {
 // reconciliation resolves them.
 type QuotaReservation struct {
 	ID             ID                     `json:"id"`
+	SubscriptionID *ID                    `json:"subscription_id,omitempty"`
 	TenantID       ID                     `json:"tenant_id"`
 	UserID         ID                     `json:"user_id"`
 	InstanceID     *ID                    `json:"instance_id,omitempty"`
@@ -396,6 +399,7 @@ func (s AccountingGapStatus) Valid() bool { return s == GapOpen || s == GapRecon
 // unknown. Unknown bytes are never converted to zero and gaps are never deleted.
 type AccountingGap struct {
 	ID             ID                  `json:"id"`
+	SubscriptionID *ID                 `json:"subscription_id,omitempty"`
 	TenantID       ID                  `json:"tenant_id"`
 	AgentID        ID                  `json:"agent_id"`
 	UserID         *ID                 `json:"user_id,omitempty"`
@@ -467,6 +471,7 @@ func (g AccountingGap) Validate() error {
 // latest reset timestamp inside the current window.
 type UsageReset struct {
 	ID             ID         `json:"id"`
+	SubscriptionID *ID        `json:"subscription_id,omitempty"`
 	TenantID       ID         `json:"tenant_id"`
 	UserID         ID         `json:"user_id"`
 	ResetAt        time.Time  `json:"reset_at"`
@@ -489,9 +494,11 @@ type AccountingCheckpoint struct {
 
 // OnlineSession is Agent-derived /online evidence for one user/instance.
 type OnlineSession struct {
-	TenantID    ID        `json:"tenant_id"`
-	InstanceID  ID        `json:"instance_id"`
-	UserID      ID        `json:"user_id"`
+	TenantID       ID        `json:"tenant_id"`
+	InstanceID     ID        `json:"instance_id"`
+	AuthID         ID        `json:"auth_id,omitempty"`
+	UserID         ID        `json:"user_id"`
+	SubscriptionID *ID       `json:"subscription_id,omitempty"`
 	OnlineCount int64     `json:"online_count"`
 	ObservedAt  time.Time `json:"observed_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
@@ -499,9 +506,10 @@ type OnlineSession struct {
 
 // OfflineOverrun records an offline quota overrun reported by authd.
 type OfflineOverrun struct {
-	ID         string    `json:"id"`
-	TenantID   ID        `json:"tenant_id"`
-	UserID     ID        `json:"user_id"`
+	ID             string    `json:"id"`
+	TenantID       ID        `json:"tenant_id"`
+	UserID         ID        `json:"user_id"`
+	SubscriptionID *ID       `json:"subscription_id,omitempty"`
 	InstanceID *ID       `json:"instance_id,omitempty"`
 	QuotaID    *ID       `json:"quota_id,omitempty"`
 	Bytes      int64     `json:"bytes"`
@@ -512,9 +520,10 @@ type OfflineOverrun struct {
 // OfflineConflict records a stale/lower CP snapshot baseline compared with
 // authd's durable local maximum (local maximum wins until reconciliation).
 type OfflineConflict struct {
-	ID            string    `json:"id"`
-	TenantID      ID        `json:"tenant_id"`
-	UserID        ID        `json:"user_id"`
+	ID             string    `json:"id"`
+	TenantID       ID        `json:"tenant_id"`
+	UserID         ID        `json:"user_id"`
+	SubscriptionID *ID       `json:"subscription_id,omitempty"`
 	InstanceID    *ID       `json:"instance_id,omitempty"`
 	QuotaID       *ID       `json:"quota_id,omitempty"`
 	SnapshotBytes int64     `json:"snapshot_bytes"`

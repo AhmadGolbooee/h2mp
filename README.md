@@ -6,7 +6,7 @@ hardened control panel, manages Hysteria 2 server instances, issues and renews
 TLS certificates through Cloudflare DNS-01, and can manage remote worker nodes
 from one control plane.
 
-**Current release candidate:** `1.0.0-m17.1` (Linux amd64, schema 17).
+**Current release candidate:** `1.0.0-m17.2` (Linux amd64, schema 17).
 
 **Status:** release candidate published on GitHub as a pre-release. The bundles
 are signed with a disposable campaign Ed2..19 test key; the production
@@ -136,9 +136,9 @@ commands there.
 
 | Profile | Use it when | What gets installed | Bundle to download |
 |---|---|---|---|
-| **Standalone** | One server runs the panel and Hysteria 2 instances. This is the most common choice. | Panel + local Agent + Hysteria core + instance units | `h2mp-1.0.0-m17.1-linux-amd64.tar.gz` |
-| **Control Plane only** | You want a web panel that only manages separate remote nodes. | Panel only (`h2mp`, `h2mp-helper`, `h2mp-authd`, `h2mp-server`); **no** `h2mp-agent`, **no** Hysteria core, **no** local instance units; creates only panel DNS records | `h2mp-1.0.0-m17.1-linux-amd64.tar.gz` |
-| **Remote Node** | You are adding a worker server to an existing Control Plane. | Agent + authd + helper + Hysteria core + instance units; **no** `h2mp-server`; asks apex domain + Cloudflare token and creates its own apex A/AAAA records | `h2mp-agent-1.0.0-m17.1-linux-amd64.tar.gz` |
+| **Standalone** | One server runs the panel and Hysteria 2 instances. This is the most common choice. | Panel + local Agent + Hysteria core + instance units | `h2mp-1.0.0-m17.2-linux-amd64.tar.gz` |
+| **Control Plane only** | You want a web panel that only manages separate remote nodes. | Panel only (`h2mp`, `h2mp-helper`, `h2mp-authd`, `h2mp-server`); **no** `h2mp-agent`, **no** Hysteria core, **no** local instance units; creates only panel DNS records | `h2mp-1.0.0-m17.2-linux-amd64.tar.gz` |
+| **Remote Node** | You are adding a worker server to an existing Control Plane. | Agent + authd + helper + Hysteria core + instance units; **no** `h2mp-server`; asks apex domain + Cloudflare token and creates its own apex A/AAAA records | `h2mp-agent-1.0.0-m17.2-linux-amd64.tar.gz` |
 
 The standalone bundle is used for Standalone and Control Plane only profiles,
 and contains the full binary set; the Control Plane profile installs only the
@@ -174,7 +174,7 @@ For panel profiles (1 and 2) the script asks only for the profile-specific input
    - **Manual DNS** — no Cloudflare account or token needed; the installer displays every required A/AAAA (and, for Control Plane-only apex certificates, `_acme-challenge` TXT) record with type/name/value/TTL/proxy/purpose, waits for you to create them at your DNS provider, verifies public propagation, and issues certificates via ACME HTTP-01.
 
 It then automatically installs `nftables` and basic prerequisites if needed,
-downloads and verifies the signed standalone bundle `1.0.0-m17.1`, creates or
+downloads and verifies the signed standalone bundle `1.0.0-m17.2`, creates or
 verifies the required DNS records (Standalone: apex A/AAAA + panel A/AAAA;
 Control Plane only: panel A/AAAA only, with apex endpoint records created by
 the Remote Node installer; exact per-record purpose), issues separate trusted certificates through Let's Encrypt DNS-01
@@ -493,7 +493,7 @@ CLI commands remain available as an advanced/debugging alternative:
 - [Backup and disaster recovery](implementation/docs/backup-and-recovery.md)
 - [Troubleshooting](implementation/docs/troubleshooting.md)
 - [Release artifacts and reproducible builds](implementation/docs/release-artifacts.md)
-- [Release notes 1.0.0-m17.1](implementation/docs/release-notes-m13.md)
+- [Release notes 1.0.0-m17.2](implementation/docs/release-notes-m13.md)
 - [Installer and first-run automation report](research/installer-and-onboarding-automation-report.md)
 - [Security runbook](implementation/docs/security-runbook.md)
 - [Known limitations](implementation/docs/known-limitations.md)
@@ -504,15 +504,20 @@ CLI commands remain available as an advanced/debugging alternative:
 ## Known limitations
 
 These are honest boundaries of the current release candidate
-`1.0.0-m17.1`:
+`1.0.0-m17.2`:
 
 - **Signing/ceremony:** bundles are signed with a disposable campaign Ed2..19
   key outside the repository. The production key ceremony and out-of-band trust
   root distribution have **not** been executed. Do not present these campaign
   bundles as production-signed releases until the owner completes
   [`implementation/docs/release-ceremony.md`](implementation/docs/release-ceremony.md).
-- **Pre-release:** `v1.0.0-m17.1` is published on GitHub as a pre-release; it
+- **Pre-release:** `v1.0.0-m17.2` is published on GitHub as a pre-release; it
   is campaign-signed and not a production-signed GA release.
+- **New in 1.0.0-m17.2:** ACME contact email validation and healing: `install.sh`
+  and the wizard require an ASCII-only Let's Encrypt email (rejecting invisible
+  RTL/bidi marks or non-ASCII digits before calling the API); the panel
+  validates ACME contacts and updates the stored `wizard` ACME account contact
+  email on resume so a previously stored bad contact is fixed.
 - **New in 1.0.0-m17.1:** hotfix for `h2mp-server` failing to start after TLS
   wiring (`website files: lstat /usr/local/share/h2mp/cloud-panah: permission
   denied`): the installer now creates `/usr/local/share/h2mp` with mode 0755 so
@@ -605,4 +610,4 @@ These are honest boundaries of the current release candidate
   and non-Cloudflare automatic DNS providers are not implemented.
 
 Repository: <https://github.com/AhmadGolbooee/h2mp> (published history up to
-`v1.0.0-m17.1`, a campaign-signed pre-release).
+`v1.0.0-m17.2`, a campaign-signed pre-release).

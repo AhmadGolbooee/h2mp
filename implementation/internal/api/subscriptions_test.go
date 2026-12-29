@@ -92,6 +92,7 @@ type subscriptionEnvelope struct {
 		ID              string     `json:"id"`
 		UserID          string     `json:"user_id"`
 		AccessProfileID string     `json:"access_profile_id"`
+		Label           string     `json:"label"`
 		TokenPrefix     string     `json:"token_prefix"`
 		Status          string     `json:"status"`
 		Formats         []string   `json:"formats"`
@@ -132,9 +133,15 @@ func TestM8SubscriptionLifecyclePublicDeliveryAndEligibility(t *testing.T) {
 	token := created.Token
 	subID := created.Subscription.ID
 
-	// Second active subscription for the same user is rejected.
-	resp, body = e.request(owner, http.MethodPost, "/api/v1/subscriptions", map[string]any{"user_id": fx.userID}, withCSRF(e, owner))
-	expectProblem(t, resp, body, http.StatusConflict, "conflict")
+	// Multiple independent active subscriptions per user are supported.
+	resp, body = e.request(owner, http.MethodPost, "/api/v1/subscriptions", map[string]any{"user_id": fx.userID, "label": "second"}, withCSRF(e, owner))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create second active subscription: %d %s", resp.StatusCode, body)
+	}
+	createdSecond := decodeBody[subscriptionEnvelope](t, body)
+	if createdSecond.Subscription.ID == subID || createdSecond.Token == token || createdSecond.Subscription.Label != "second" {
+		t.Fatalf("second subscription not independent: %s", body)
+	}
 
 	// GET/list return persistent recoverable subscription links but never the hash.
 	resp, body = e.request(owner, http.MethodGet, "/api/v1/subscriptions/"+subID, nil)

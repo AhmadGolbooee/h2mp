@@ -328,8 +328,8 @@ func TestM13SystemInfoReportsLiveSchemaVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.SchemaVersion != 17 {
-		t.Fatalf("system info schema_version=%d, want live schema 17", info.SchemaVersion)
+	if info.SchemaVersion != 20 {
+		t.Fatalf("system info schema_version=%d, want live schema 20", info.SchemaVersion)
 	}
 }
 

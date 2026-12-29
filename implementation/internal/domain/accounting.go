@@ -104,9 +104,10 @@ func (g BucketGranularity) Valid() bool {
 
 // TrafficUsageEvent is an immutable raw traffic delta event from an agent.
 type TrafficUsageEvent struct {
-	ID            ID        `json:"id"`
-	TenantID      ID        `json:"tenant_id"`
-	UserID        ID        `json:"user_id"`
+	ID             ID        `json:"id"`
+	TenantID       ID        `json:"tenant_id"`
+	UserID         ID        `json:"user_id"`
+	SubscriptionID *ID       `json:"subscription_id,omitempty"`
 	InstanceID    ID        `json:"instance_id"`
 	ServerID      ID        `json:"server_id"`
 	AgentID       ID        `json:"agent_id"`
@@ -174,10 +175,11 @@ func (e TrafficUsageEvent) Validate() error {
 
 // TrafficUsageBucket is a rollup bucket.
 type TrafficUsageBucket struct {
-	TenantID    ID                `json:"tenant_id"`
-	UserID      ID                `json:"user_id"`
-	InstanceID  ID                `json:"instance_id"`
-	BucketStart time.Time         `json:"bucket_start"`
+	TenantID        ID                `json:"tenant_id"`
+	UserID          ID                `json:"user_id"`
+	InstanceID      ID                `json:"instance_id"`
+	SubscriptionKey string            `json:"subscription_key,omitempty"`
+	BucketStart     time.Time         `json:"bucket_start"`
 	Granularity BucketGranularity `json:"granularity"`
 	TxBytes     int64             `json:"tx_bytes"`
 	RxBytes     int64             `json:"rx_bytes"`

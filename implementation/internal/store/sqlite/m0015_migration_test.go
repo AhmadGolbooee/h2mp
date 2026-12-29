@@ -36,7 +36,7 @@ func TestSQLiteM15DomainAccountingLimitsMigrationPreservesData(t *testing.T) {
 	exec(`INSERT INTO users (id, tenant_id, username, status, access_profile_id, created_at, updated_at, version) VALUES (?, ?, 'm15user', 'active', ?, ?, ?, 1)`, string(userID), string(tenantID), string(profileID), now, now)
 	exec(`INSERT INTO subscriptions (id, tenant_id, user_id, access_profile_id, token_prefix, token_hash, status, formats, fetch_count, created_at, updated_at, version) VALUES (?, ?, ?, ?, 'a1b2c3d4', ?, 'active', '["uri"]', 3, ?, ?, 1)`,
 		string(subID), string(tenantID), string(userID), string(profileID), strings.Repeat("cd", 32), now, now)
-	if v, err := st.Migrate(ctx, 0); err != nil || v != 17 {
+	if v, err := st.Migrate(ctx, 0); err != nil || v != 20 {
 		t.Fatalf("upgrade to v15: v=%d err=%v", v, err)
 	}
 	var limit int

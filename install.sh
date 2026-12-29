@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# H2MP one-command installer (1.0.0-m17.1) for Standalone, Control Plane only
+# H2MP one-command installer (1.0.0-m17.2) for Standalone, Control Plane only
 # and Remote Node profiles. (All-in-one is a legacy alias for Standalone and is
 # no longer shown as a separate profile.)
 # Downloads and verifies the signed release bundle, installs nftables if needed,
@@ -9,8 +9,8 @@
 set -Eeuo pipefail
 umask 077
 
-VERSION="1.0.0-m17.1"
-TAG="v1.0.0-m17.1"
+VERSION="1.0.0-m17.2"
+TAG="v1.0.0-m17.2"
 REPO="AhmadGolbooee/h2mp"
 STANDALONE_BUNDLE="h2mp-${VERSION}-linux-amd64"
 STANDALONE_TAR="${STANDALONE_BUNDLE}.tar.gz"
@@ -257,7 +257,7 @@ if [ -n "$PANEL_SUBDOMAIN" ]; then
   printf '%s' "$PANEL_SUBDOMAIN" | grep -Eq '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$' || die "invalid panel subdomain: $PANEL_SUBDOMAIN"
 fi
 EMAIL_VALUE="$(ask 'Email address for Let'\''s Encrypt: ')"
-printf '%s' "$EMAIL_VALUE" | grep -Eq '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' || die "invalid email address"
+printf '%s' "$EMAIL_VALUE" | grep -Eq '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' || die "invalid email address (use ASCII characters only, e.g. name@example.com)"
 
 while :; do
   ADMIN_PASSWORD="$(ask_secret 'New admin password (at least 12 characters): ')"

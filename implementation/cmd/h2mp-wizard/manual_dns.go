@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 	"time"
+
+	"h2mp.local/h2mp/internal/acme"
 )
 
 var (
@@ -17,6 +19,10 @@ var (
 	// (default empty -> panel default :80); tests point it at a loopback port.
 	wizardHTTP01Listen = ""
 )
+
+func validateACMEContactEmail(raw string) (string, error) {
+	return acme.ValidateContactEmail(raw)
+}
 
 // resolveDNSMethod resolves the installer DNS configuration method. Backward
 // compatible: supplying a Cloudflare token via env/fd implies cloudflare.

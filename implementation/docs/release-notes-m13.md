@@ -1,3 +1,52 @@
+# H2MP 1.0.0-m17.2 Release Candidate Notes - ACME Contact Email Validation Hotfix
+
+## Release identifier and status
+
+- **Version:** `1.0.0-m17.2`
+- **Channel:** `standalone` (`h2mp-1.0.0-m17.2-linux-amd64`) and `agent`
+  (`h2mp-agent-1.0.0-m17.2-linux-amd64`), Linux `amd64`.
+- **Schema:** 17 (unchanged from `1.0.0-m17.1`).
+- **Status:** campaign-signed release candidate published on GitHub as a
+  **pre-release** (`v1.0.0-m17.2`). Supersedes `1.0.0-m17.1`.
+- **Baseline:** preserves all `1.0.0-m17.1` / `1.0.0-m17` features.
+
+## What changed in 1.0.0-m17.2
+
+- **Fix ACME contact email validation/retry:** Let's Encrypt rejects ACME
+  account contacts containing non-ASCII characters (for example an invisible
+  RTL/bidi mark or Persian digit accidentally pasted into the email field):
+  `ACME account registration failed: 400 ... contact email contains non-ASCII
+  characters`. `install.sh` now requires an ASCII-only email address and the
+  wizard validates `--email` before calling the panel API. The panel now
+  validates ACME contacts with `acme.ValidateContactEmail` before creating an
+  account or issuing certificates, and `ensureWizardACMEAccount` updates the
+  stored reserved `wizard` account's contact email when a valid new address is
+  supplied, so re-running the resumable installer heals a previously stored
+  bad contact instead of failing forever.
+- **Recovery for hosts that already stored the bad wizard account:** update
+  `acme_accounts.contact_email` for the `wizard` row to the valid ASCII address
+  (or use the new version) and re-run the installer/wizard with the ASCII email.
+- **Tests:** added `TestValidateContactEmailRejectsNonASCIIAndMalformed` and
+  `TestWizardACMEAccountContactEmailUpdatedOnResume`.
+
+## Verification summary
+
+- Full `go test ./... -count=1`, `go vet ./...`, `bash -n install.sh` PASS.
+- Reproducible signed standalone/agent builds match with `DIFFERENCES=0`;
+  bundle and public download verification PASS.
+
+## Assets
+
+- `h2mp-1.0.0-m17.2-linux-amd64.tar.gz` — standalone/control-plane bundle
+  (includes `website/cloud-panah/`)
+- `h2mp-agent-1.0.0-m17.2-linux-amd64.tar.gz` — remote node bundle (no
+  `h2mp-server` binary/unit, no website files)
+- `install.sh`, `public.key`, `RELEASE-NOTES.md`, `DEPENDENCY-INVENTORY.md`,
+  per-channel `manifest.json`/`manifest.sig`/`SHA256SUMS`/`sbom.json`/
+  `BUILD-INFO.txt`, and `release-assets.sha256`.
+
+---
+
 # H2MP 1.0.0-m17.1 Release Candidate Notes - Website Directory Permission Hotfix
 
 ## Release identifier and status

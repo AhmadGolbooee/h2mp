@@ -1,6 +1,6 @@
 # Standalone Installation and Uninstall
 
-Release candidate: **`1.0.0-m17.1`** (Linux amd64; schema 17).
+Release candidate: **`1.0.0-m17.2`** (Linux amd64; schema 17).
 
 The recommended path is the guided `h2mp-wizard` inside the signed bundle.
 The main installation walkthrough is in the root
@@ -35,7 +35,7 @@ A release consists of:
 release public key through a separate trusted channel and pass it explicitly
 with `--public-key`.
 
-The current `1.0.0-m17.1` candidate is signed with a disposable campaign Ed25519
+The current `1.0.0-m17.2` candidate is signed with a disposable campaign Ed25519
 test key; production signing-key generation, custody and ceremony remain
 owner-controlled (`release-ceremony.md`). For build/verification commands see
 `release-artifacts.md`.
@@ -62,8 +62,8 @@ Extract the standalone bundle and run its wizard as root:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y nftables
-tar -xzf h2mp-1.0.0-m17.1-linux-amd64.tar.gz
-cd h2mp-1.0.0-m17.1-linux-amd64
+tar -xzf h2mp-1.0.0-m17.2-linux-amd64.tar.gz
+cd h2mp-1.0.0-m17.2-linux-amd64
 read -rsp 'Cloudflare API token: ' H2MP_CF_TOKEN; echo
 export H2MP_CF_TOKEN
 sudo --preserve-env=H2MP_CF_TOKEN ./bin/h2mp-wizard install \

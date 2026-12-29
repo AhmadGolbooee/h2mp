@@ -85,9 +85,9 @@ func (s *Service) CreateACMEAccount(ctx context.Context, principal *Principal, i
 	if err != nil {
 		return ACMEAccountView{}, domain.ValidationError("directory_url", "%s", err.Error())
 	}
-	email := strings.ToLower(strings.TrimSpace(input.ContactEmail))
-	if err := domain.ValidateEmail("contact_email", email); err != nil {
-		return ACMEAccountView{}, err
+	email, emailErr := acme.ValidateContactEmail(input.ContactEmail)
+	if emailErr != nil {
+		return ACMEAccountView{}, domain.ValidationError("contact_email", "%s", emailErr)
 	}
 	key, err := acme.NewAccountKey()
 	if err != nil {
@@ -169,6 +169,9 @@ func (s *Service) issueACME(ctx context.Context, scope domain.TenantScope, accou
 	}
 	if len(normalized) == 0 || len(normalized) > 32 {
 		return domain.Certificate{}, domain.ValidationError("domains", "1-32 domains are required")
+	}
+	if _, contactErr := acme.ValidateContactEmail(account.ContactEmail); contactErr != nil {
+		return domain.Certificate{}, domain.ValidationError("contact_email", "%s", contactErr)
 	}
 	keyPEM, err := s.DecryptSecret(account.AccountKeyCiphertext, acmeAccountKeyAAD(scope.TenantID, account.ID))
 	if err != nil {

@@ -8,7 +8,7 @@ loopback panel API, and the `h2mp` CLI — and holds no install logic of its own
 It never performs privileged mutation outside the helper verbs, and it never
 runs a parallel install engine. The release build stamps the binary's version
 with `-X main.version=<release version>`; `h2mp-wizard version` reports the
-bundle release version (`1.0.0-m17.1` for the current candidate).
+bundle release version (`1.0.0-m17.2` for the current candidate).
 
 ## 1. Commands
 
@@ -285,6 +285,9 @@ server.
   upsert and preflight are covered by `internal/api/wizard_endpoints_test.go`
   and `cmd/h2mp-wizard/{wizard,acceptance}_test.go` against in-process mock
   Cloudflare + ACME CA fixtures.
+- `1.0.0-m17.2` validates the ACME contact email as ASCII-only before account
+  registration/issuance and heals the reserved `wizard` ACME account contact
+  email when the installer is resumed with a valid address.
 - `1.0.0-m17.1` fixes the website parent directory permissions
   (`/usr/local/share/h2mp` was created 0700 root:root under the installer's
   umask 077, blocking the `h2mp` server user; now 0755 root:root on install and

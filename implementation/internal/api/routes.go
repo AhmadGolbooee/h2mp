@@ -340,6 +340,8 @@ func (h *Handler) registerRoutes() {
 		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "updateSubscription", Summary: "Update subscription formats/expiry", Tags: []string{"subscriptions"}, RequestBody: "UpdateSubscriptionRequest"})
 	h.register(route{Method: http.MethodDelete, Path: "/api/v1/subscriptions/{id}", Handler: h.handleRevokeSubscription, Auth: authAny, Permission: "subscription:write",
 		Idempotent: true, CacheResponse: true, Documented: true, OperationID: "revokeSubscription", Summary: "Revoke subscription token", Tags: []string{"subscriptions"}, SuccessStatus: http.StatusNoContent})
+	h.register(route{Method: http.MethodPost, Path: "/api/v1/subscriptions/{id}/delete", Handler: h.handleDeleteSubscription, Auth: authAny, Permission: "subscription:write",
+		JSONBody: true, Idempotent: true, CacheResponse: true, Documented: true, OperationID: "deleteSubscription", Summary: "Hard-delete subscription preserving user and sibling subscriptions", Tags: []string{"subscriptions"}, RequestBody: "DeleteSubscriptionRequest", SuccessStatus: http.StatusOK})
 	h.register(route{Method: http.MethodPost, Path: "/api/v1/subscriptions/{id}/rotate", Handler: h.handleRotateSubscription, Auth: authAny, Permission: "subscription:write",
 		Idempotent: true, CacheResponse: false, Documented: true, OperationID: "rotateSubscription", Summary: "Rotate subscription token (old link invalid)", Tags: []string{"subscriptions"}, RequestBody: "RotateSubscriptionRequest", SuccessStatus: http.StatusCreated})
 	h.register(route{Method: http.MethodGet, Path: "/api/v1/subscriptions/{id}/usage", Handler: h.handleGetSubscriptionUsage, Auth: authAny, Permission: "subscription:read",

@@ -150,15 +150,95 @@ func (r *Runner) applyLoaded(ctx context.Context, list []Migration, target int) 
 		}
 		current = migration.Version
 	}
+	if current >= 18 {
+		if err := r.backfillMultisub(ctx, queryer); err != nil {
+			return current, err
+		}
+	}
 	return current, nil
 }
 
-func (r *Runner) applyOne(ctx context.Context, db Queryer, migration Migration) error {
+func migrationDisablesForeignKeys(sqlText string) bool {
+	for _, line := range strings.Split(strings.ReplaceAll(sqlText, "\r\n", "\n"), "\n") {
+		if strings.TrimSpace(line) == "-- h2mp:foreign_keys=off" {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *Runner) applyOne(ctx context.Context, q Queryer, migration Migration) error {
 	statements := Statements(migration.SQL)
 	if len(statements) == 0 {
 		return domain.NewErrorf(domain.ProblemMigrationFailed, "migration %04d_%s has no statements", migration.Version, migration.Name)
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	// SQLite migrations that rebuild parent tables must run on a dedicated
+	// connection with foreign_keys=OFF outside the transaction, then validate
+	// with PRAGMA foreign_key_check before committing.
+	if r.Dialect == DialectSQLite && migrationDisablesForeignKeys(migration.SQL) {
+		var conn *sql.Conn
+		var err error
+		type connProvider interface {
+			Conn(context.Context) (*sql.Conn, error)
+		}
+		if provider, ok := q.(connProvider); ok {
+			conn, err = provider.Conn(ctx)
+			if err != nil {
+				return domain.WrapError(domain.ProblemMigrationFailed, "acquire migration connection", err)
+			}
+			defer conn.Close()
+		} else if c, ok := q.(*sql.Conn); ok {
+			conn = c
+		} else {
+			return domain.NewErrorf(domain.ProblemMigrationFailed, "migration %04d_%s requires a dedicated sqlite connection", migration.Version, migration.Name)
+		}
+		if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys=OFF"); err != nil {
+			return domain.WrapError(domain.ProblemMigrationFailed, "disable sqlite foreign keys for migration", err)
+		}
+		defer func() { _, _ = conn.ExecContext(context.Background(), "PRAGMA foreign_keys=ON") }()
+		tx, err := conn.BeginTx(ctx, nil)
+		if err != nil {
+			return domain.WrapError(domain.ProblemMigrationFailed, fmt.Sprintf("begin migration %04d_%s", migration.Version, migration.Name), err)
+		}
+		committed := false
+		defer func() {
+			if !committed {
+				_ = tx.Rollback()
+			}
+		}()
+		for i, statement := range statements {
+			if _, err := tx.ExecContext(ctx, statement); err != nil {
+				return domain.WrapError(domain.ProblemMigrationFailed,
+					fmt.Sprintf("migration %04d_%s statement %d failed", migration.Version, migration.Name, i+1), err)
+			}
+		}
+		rows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
+		if err != nil {
+			return domain.WrapError(domain.ProblemMigrationFailed, "foreign_key_check failed", err)
+		}
+		violation := rows.Next()
+		rowsErr := rows.Err()
+		rows.Close()
+		if rowsErr != nil {
+			return domain.WrapError(domain.ProblemMigrationFailed, "foreign_key_check failed", rowsErr)
+		}
+		if violation {
+			return domain.NewErrorf(domain.ProblemMigrationFailed, "migration %04d_%s foreign_key_check found violations", migration.Version, migration.Name)
+		}
+		now := r.now()
+		if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations(version, name, checksum, applied_at) VALUES (?, ?, ?, ?)",
+			migration.Version, migration.Name, migration.Checksum, domain.FormatTimestamp(now)); err != nil {
+			return domain.WrapError(domain.ProblemMigrationFailed,
+				fmt.Sprintf("record migration %04d_%s", migration.Version, migration.Name), err)
+		}
+		if err := tx.Commit(); err != nil {
+			return domain.WrapError(domain.ProblemMigrationFailed,
+				fmt.Sprintf("commit migration %04d_%s", migration.Version, migration.Name), err)
+		}
+		committed = true
+		return nil
+	}
+	tx, err := q.BeginTx(ctx, nil)
 	if err != nil {
 		return domain.WrapError(domain.ProblemMigrationFailed, fmt.Sprintf("begin migration %04d_%s", migration.Version, migration.Name), err)
 	}
