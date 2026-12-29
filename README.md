@@ -6,7 +6,7 @@ hardened control panel, manages Hysteria 2 server instances, issues and renews
 TLS certificates through Cloudflare DNS-01, and can manage remote worker nodes
 from one control plane.
 
-**Current release candidate:** `1.0.0-m17.2` (Linux amd64, schema 17).
+**Current release candidate:** `1.0.0-m17.2` (Linux amd64, schema 20).
 
 **Status:** release candidate published on GitHub as a pre-release. The bundles
 are signed with a disposable campaign Ed2..19 test key; the production
@@ -513,7 +513,10 @@ These are honest boundaries of the current release candidate
   [`implementation/docs/release-ceremony.md`](implementation/docs/release-ceremony.md).
 - **Pre-release:** `v1.0.0-m17.2` is published on GitHub as a pre-release; it
   is campaign-signed and not a production-signed GA release.
-- **New in 1.0.0-m17.2:** ACME contact email validation and healing: `install.sh`
+- **New in 1.0.0-m17.2:** SoosisVPN Phase 1A multisubscription foundation
+  (multiple independent subscriptions per user with cloned quota/credentials and
+  isolated accounting; schema 20 with migrations 0018–0020) plus ACME contact
+  email validation and healing: `install.sh`
   and the wizard require an ASCII-only Let's Encrypt email (rejecting invisible
   RTL/bidi marks or non-ASCII digits before calling the API); the panel
   validates ACME contacts and updates the stored `wizard` ACME account contact

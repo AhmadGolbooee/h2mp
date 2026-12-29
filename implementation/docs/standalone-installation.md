@@ -1,6 +1,6 @@
 # Standalone Installation and Uninstall
 
-Release candidate: **`1.0.0-m17.2`** (Linux amd64; schema 17).
+Release candidate: **`1.0.0-m17.2`** (Linux amd64; schema 20).
 
 The recommended path is the guided `h2mp-wizard` inside the signed bundle.
 The main installation walkthrough is in the root

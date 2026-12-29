@@ -5,13 +5,22 @@
 - **Version:** `1.0.0-m17.2`
 - **Channel:** `standalone` (`h2mp-1.0.0-m17.2-linux-amd64`) and `agent`
   (`h2mp-agent-1.0.0-m17.2-linux-amd64`), Linux `amd64`.
-- **Schema:** 17 (unchanged from `1.0.0-m17.1`).
+- **Schema:** 20 (adds migrations `0018_multisub_schema`, `0019_commerce_schema`,
+  `0020_retention_triggers_grants`; forward-only from schema 17).
 - **Status:** campaign-signed release candidate published on GitHub as a
   **pre-release** (`v1.0.0-m17.2`). Supersedes `1.0.0-m17.1`.
 - **Baseline:** preserves all `1.0.0-m17.1` / `1.0.0-m17` features.
 
 ## What changed in 1.0.0-m17.2
 
+- **SoosisVPN Phase 1A — multisubscription foundation:** users can hold
+  multiple independent active subscriptions, each with its own credentials,
+  cloned access-profile quota and isolated accounting; hard delete of one
+  subscription cleans up its dependent records without affecting the user or
+  other subscriptions. Adds internal multisubscription APIs/tests, migration
+  `0018_multisub_schema`, commerce schema `0019_commerce_schema`, retention
+  triggers/grants `0020_retention_triggers_grants`, plus the SoosisVPN design
+  and audit documentation baseline (`docs/soosisvpn/`).
 - **Fix ACME contact email validation/retry:** Let's Encrypt rejects ACME
   account contacts containing non-ASCII characters (for example an invisible
   RTL/bidi mark or Persian digit accidentally pasted into the email field):
