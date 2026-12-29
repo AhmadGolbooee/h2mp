@@ -966,3 +966,71 @@ startup failure after TLS wiring:
   `22b07e3f9f6fa0c6e439e0e3c21bff404621e2a46b5624d682c5492403f91f23`.
 - Evidence copies live outside git in `dist/m17.1-release-evidence/` and
   `dist/release-assets-m17.1/`.
+
+---
+
+## 17. ACME contact email hotfix and SoosisVPN Phase 1A foundation (`1.0.0-m17.2`)
+
+Live standalone installation on a VPS failed during certificate issuance:
+
+`error: domain provisioning failed: PUT /api/v1/domains/configuration failed (422 Validation failed): ACME account registration failed: 400 urn:ietf:params:acme:error:invalidContact: Error validating contact(s) :: contact email contains non-ASCII characters`
+
+- **Cause:** the submitted email contained non-ASCII characters (for example an
+  invisible RTL/bidi mark or Persian digit pasted into the address), which
+  Let's Encrypt rejects. Because the installation was resumable and had already
+  stored the reserved `wizard` ACME account, later attempts kept reusing the bad
+  contact and failed forever.
+- **Fix:** `acme.ValidateContactEmail` trims/lowercases and requires an
+  ASCII-only, well-formed address (rejects empty, overlong, non-ASCII,
+  non-printable, malformed local/domain parts). `install.sh` prompts with an
+  ASCII-only regex; the wizard validates `--email` before calling the API; panel
+  account creation and certificate issuance validate contacts; and
+  `ensureWizardACMEAccount` updates an existing `wizard` account's stored
+  contact email when resumed with a valid address, healing previously stored bad
+  contacts.
+- **Tests added:** `TestValidateContactEmailRejectsNonASCIIAndMalformed` and
+  `TestWizardACMEAccountContactEmailUpdatedOnResume`. Full `go test ./... -count=1`,
+  `go vet ./...` and `bash -n install.sh` PASS.
+- **Also included in this release:** SoosisVPN Phase 1A multisubscription
+  foundation from the user-committed `8be9cb8` (multiple independent active
+  subscriptions per user with cloned quota/credentials and isolated accounting;
+  forward-only migrations `0018_multisub_schema`, `0019_commerce_schema`,
+  `0020_retention_triggers_grants`, schema 20; `docs/soosisvpn/` baseline).
+- **Honest boundary:** automated ACME/DNS validation uses loopback mocks and
+  deterministic fixtures; a real production Let's Encrypt issuance on public DNS
+  was not re-run in this environment.
+
+### Release publication evidence (`1.0.0-m17.2`)
+
+- **Source commit:** `308b3442e5f4e26beb72b83cc8db85a673e5b3cf`
+  (`docs: describe 1.0.0-m17.2 multisubscription changes and schema 20`), on top
+  of `8be9cb8` (`feat(soosisvpn): implement phase 1A multisubscription foundation`),
+  pushed to `origin master`.
+- **Release tag:** annotated tag `v1.0.0-m17.2` (tag object
+  `461356ccb3d94260deb5e6d41a5fc114a498d4f6` -> commit
+  `308b3442e5f4e26beb72b83cc8db85a673e5b3cf`), pushed to `origin`.
+- **GitHub pre-release:** <https://github.com/AhmadGolbooee/h2mp/releases/tag/v1.0.0-m17.2>
+  (release ID `501724642`, `draft=false`, `prerelease=true`, 17 uploaded assets).
+- **Reproducible clean-clone builds:** build date `2026-12-29T01:33:35Z`,
+  `dirty=false`; standalone manifest
+  `be2a165be4431b7332f1d8bf2489eb3031cb9fb001b2bcd40809ae42df394161`,
+  standalone tar
+  `592211105f1e55818e58aa14b7cf490dfebed7bb43beded8a936382388ae58d0`
+  (`46359423` bytes); agent manifest
+  `e2aee1f16a1e63b55ff8bc68ec9cadea3ded0f1073cc9cbd19baabbce92f8952`,
+  agent tar
+  `8df17d0f77bc221713eb04014ca5ee9fb00b3c153346bcccf27dddabd2240e66`
+  (`36847160` bytes); `DIFFERENCES=0` (43 files compared).
+- **Bundle and public verification:** standalone `h2mp update verify` PASS
+  (19 artifacts), agent `release-tool verify` PASS (14 artifacts) and excludes
+  `h2mp-server`/`website/`; public release API digests and unauthenticated
+  downloads of both tarballs, `install.sh`, `public.key` and
+  `release-assets.sha256` matched local hashes (`PUBLIC_RELEASE_VERIFY=PASS`).
+- **Key asset SHA-256:** `install.sh`
+  `88621272ed8ff2b18ffad798651ebe716f480ef30d20c1209599605b3d124120`,
+  `public.key`
+  `691a87060db3fb39a7b01bb90eabdc977ad5214a2b3a388e084e98e97b5ff9b5`,
+  `release-assets.sha256`
+  `659014646f3246e1e9cc3dfc72054a117aad624d2c06bd01e4f40ab91c5be223`.
+- Evidence copies live outside git in `dist/m17.2-release-evidence/` and
+  `dist/release-assets-m17.2/`.
